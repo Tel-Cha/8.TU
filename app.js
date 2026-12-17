@@ -5,9 +5,9 @@
 // anche la luce della struttura (cattura cubica dal centro); il corpo del fruitore spinge la rete in tempo reale
 // (linearizzazione attorno all'equilibrio calcolato per ogni fotogramma) e getta un'ombra che la memoria conserva.
 // Versioni precedenti della parete in _varianti/.
-// Navigazione (17/12, seconda versione): volo libero in tutte le direzioni, con «segui il film» all'ingresso; trascinare
-// guarda, W A S D o frecce muovono, E e Q salgono e scendono, doppio clic vola in un punto; vedi «navigazione: volo
-// libero». Barra spaziatrice: pausa.
+// Navigazione (17/12, terza versione): volo libero in tutte le direzioni con la ghiera e la barra in basso a sinistra,
+// sei modi (segui il film, giro, verso il presente, dentro, volo col mouse, voltati, inizio), tastiera, doppio clic;
+// vedi «navigazione: volo libero». Barra spaziatrice: pausa.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -1042,83 +1042,43 @@ composer.addPass(new ShaderPass({
 composer.addPass(new OutputPass());
 
 // ------------------------------------------------------------------ sovraimpressione: contatori e frase di Sinossi
-let filmOn = true, contOn = true;
+let filmOn = true, contOn = true, fraseOn = true, fraseCentro = false;
 const sinC = document.createElement('canvas'); sinC.width = 1024; sinC.height = 54;
 const sx = sinC.getContext('2d');
-// la frase di Sinossi (l'autore, 17/12): prima «si colori dei colori delle immagini in armonia con essi», poi «la cosa
-// cromatica serviva per renderlo più leggibile. agisci in contrasto». Ora la frase sta su un suo strato, non piu' in
-// «schiarire» sopra la scena (che sulle parti chiare la cancellava): le lettere prendono il colore complementare di quello
-// del fotogramma presente, colonna per colonna (16 colonne; tinta media pesata da luce e saturazione, il nero non tinge),
-// chiaro (L 0,8) e tanto piu' saturo quanto piu' lo e' l'immagine; un'ombra scura e morbida le stacca da qualunque fondo.
-// Un'immagine grigia lascia la frase bianca. Il colore segue l'immagine in ~0,25 s. Scelta di resa.
-const NCOL = 16, campC = document.createElement('canvas'); campC.width = NCOL; campC.height = 6;
-const cx2 = campC.getContext('2d', { willReadFrequently: true });
-const tintaFrase = Array.from({ length: NCOL }, () => [1, 1, 1]);
-function hsl(h, s, l) {                                          // h in giri, s e l in [0,1] -> rgb in [0,1]
-  const k = (n) => (n + h * 12) % 12, a = s * Math.min(l, 1 - l);
-  return [0, 8, 4].map((n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
-}
-function coloriFrase(subito) {
-  const r = M.REG.foto;
-  cx2.drawImage(video, r[0], r[1], r[2], r[3], 0, 0, NCOL, 6);
-  const px = cx2.getImageData(0, 0, NCOL, 6).data, q = subito ? 1 : 0.15;
-  for (let i = 0; i < NCOL; i++) {
-    let R = 0, G = 0, B = 0, Wt = 0;
-    for (let j = 0; j < 6; j++) {
-      const o = (j * NCOL + i) * 4, cr = px[o] / 255, cg = px[o + 1] / 255, cb = px[o + 2] / 255;
-      const mx = Math.max(cr, cg, cb), w = mx * (0.25 + mx - Math.min(cr, cg, cb));
-      R += cr * w; G += cg * w; B += cb * w; Wt += w;
-    }
-    let c = [0.96, 0.96, 0.96];
-    if (Wt > 0.01) {
-      const r0 = R / Wt, g0 = G / Wt, b0 = B / Wt, mx = Math.max(r0, g0, b0), mn = Math.min(r0, g0, b0), sat = mx > 1e-3 ? (mx - mn) / mx : 0;
-      if (sat > 0.06) {
-        const d = mx - mn;
-        let h = mx === r0 ? ((g0 - b0) / d) % 6 : mx === g0 ? (b0 - r0) / d + 2 : (r0 - g0) / d + 4;
-        h = ((h / 6) + 1.5) % 1;                                 // + mezzo giro: il complementare
-        const m = liscio((sat - 0.06) / 0.3);
-        const k = hsl(h, 0.35 + 0.45 * Math.min(1, sat * 1.4), 0.8);
-        c = c.map((v, j) => v + (k[j] - v) * m);
-      }
-    }
-    for (let k = 0; k < 3; k++) tintaFrase[i][k] += (c[k] - tintaFrase[i][k]) * q;
-  }
-}
-const frase = document.getElementById('frase'), fx = frase.getContext('2d');
-let hudN = -2, hudF = null, hudC = null;                      // si ridisegna solo quando cambia il fotogramma del video
+// la frase di Sinossi. L'autore, 17/12, dopo le prove di colore: «togli per il testo qualunque scelta cromatica.
+// riportalo bianco»; e tre tasti al posto di «film e frase»: la frase al centro, la frase accesa o spenta, il film
+// separato dalla frase. La frase e' bianca; sta su un suo strato a fusione normale (non piu' in «schiarire» sopra la
+// scena, che sulle parti chiare la cancellava) e un'ombra scura e morbida, senza colore, la stacca dal fondo.
+// Al centro: stessa grandezza, a meta' altezza dello schermo.
+const frase = document.getElementById('frase'), fx = frase.getContext('2d'), guidaEl = document.getElementById('guida');
+let hudN = -2, hudS = '';                                     // si ridisegna solo quando cambia il fotogramma o un tasto
 function sovra(forza) {
   const W = hud.width, H = hud.height;
-  const n = indice();
-  if (!forza && n === hudN && filmOn === hudF && contOn === hudC && video.readyState >= 2) return;
-  const salto = Math.abs(n - hudN) > 3;
-  hudN = n; hudF = filmOn; hudC = contOn;
+  const n = indice(), stato = `${contOn}|${fraseOn}|${fraseCentro}`;
+  if (!forza && n === hudN && stato === hudS && video.readyState >= 2) return;
+  hudN = n; hudS = stato;
   hx.clearRect(0, 0, W, H); fx.clearRect(0, 0, frase.width, frase.height);
   if (video.readyState < 2) { hudN = -2; return; }
-  // i pannelli finiscono sopra i tasti (navigazione a sinistra, musica/film/testo a destra: 14 + 82 px piu' un margine)
-  const k = Math.min(H / 1080, W / 1920 * 1.25, (H - 110 * W / innerWidth) / 960), hh = 900 * k;
+  // i pannelli finiscono sopra la ghiera e i tasti
+  const gb = guidaEl.getBoundingClientRect(), basso = gb.height ? Math.max(110, innerHeight - gb.top + 14) : 110;
+  const k = Math.min(H / 1080, W / 1920 * 1.25, (H - basso * W / innerWidth) / 960), hh = 900 * k;
   if (contOn) [[M.REG.pannelloL, M.PANNELLI[0], 0], [M.REG.pannelloR, M.PANNELLI[1], 1]].forEach(([r, s, j]) => {
     const ww = (s[1] * hh) / s[0];
     hx.drawImage(video, r[0], r[1], s[1], s[0], j === 0 ? 14 * k : W - 14 * k - ww, 60 * k, ww, hh);
   });
-  if (!filmOn) return;
+  if (!fraseOn) return;
   const a = M.REG.sinA, b = M.REG.sinB;
   sx.clearRect(0, 0, 1024, 54);
   sx.drawImage(video, a[0], a[1], a[2], a[3], 0, 0, 512, 54); sx.drawImage(video, b[0], b[1], b[2], b[3], 512, 0, 512, 54);
   const w = Math.max(1, SINW[Math.min(n, SINW.length - 1)]), sc = 1.5 * k;
-  coloriFrase(salto);
-  // le lettere (bianche sul nero nel film) diventano trasparenza; il colore e' quello della colonna
+  // le lettere (bianche sul nero nel film) diventano bianco con la loro trasparenza
   const img = sx.getImageData(0, 0, w, 54), d = img.data;
-  for (let x = 0; x < w; x++) {
-    const p = x / Math.max(1, w - 1) * (NCOL - 1), i0 = Math.floor(p), i1 = Math.min(NCOL - 1, i0 + 1), u = p - i0;
-    const c0 = tintaFrase[i0], c1 = tintaFrase[i1];
-    const R = (c0[0] + (c1[0] - c0[0]) * u) * 255, G = (c0[1] + (c1[1] - c0[1]) * u) * 255, B = (c0[2] + (c1[2] - c0[2]) * u) * 255;
-    for (let y = 0; y < 54; y++) {
-      const o = (y * w + x) * 4, m = Math.max(d[o], d[o + 1], d[o + 2]);
-      d[o] = R; d[o + 1] = G; d[o + 2] = B; d[o + 3] = Math.max(0, Math.min(255, (m - 22) * 1.3));
-    }
+  for (let o = 0; o < d.length; o += 4) {
+    const m = Math.max(d[o], d[o + 1], d[o + 2]);
+    d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = Math.max(0, Math.min(255, (m - 22) * 1.3));
   }
   sx.putImageData(img, 0, 0);
-  const X = (W - w * sc) / 2, Y = 14 * k;
+  const X = (W - w * sc) / 2, Y = fraseCentro ? (H - 54 * sc) / 2 : 14 * k;
   fx.save(); fx.shadowColor = 'rgba(0, 0, 0, 0.9)'; fx.shadowBlur = Math.max(4, 9 * k);
   fx.drawImage(sinC, 0, 0, w, 54, X, Y, w * sc, 54 * sc); fx.drawImage(sinC, 0, 0, w, 54, X, Y, w * sc, 54 * sc);
   fx.restore();
@@ -1141,6 +1101,15 @@ function sovra(forza) {
 // curve in moto inclinano lo sguardo di pochi gradi, come in volo; da fermi si galleggia appena (pochi centimetri della
 // stanza, periodi di 9, 11 e 13 s), cosi' la parallasse fa leggere la profondita' della struttura anche senza muoversi.
 // Sguardo, passo e inclinazione inseguono il comando con molle smorzate; vicino alla parete si scivola lungo di essa.
+// Poi (17/12 notte): «la navigazione continua a non funzionare. più creatività ... i movimenti possibili devono essere
+// quelli e anche di più ma serve un'interfaccia più bella». Al posto dei tasti da tenere premuti:
+// - la ghiera: un disco da trascinare; il pomo si sposta, un filo di luce lo lega al centro, e si vola in quella
+//   direzione (su = avanti, giu' = indietro, lati = di lato), tanto piu' veloci quanto piu' lontano dal centro; lasciato,
+//   il pomo torna al centro; accanto, una barra da trascinare in su o in giu' per salire e scendere;
+// - sei modi: segui il film; giro (si gira da soli attorno alla struttura, guardandola, salendo e scendendo piano; la
+//   rotella o due dita stringono e allargano il giro); verso il presente (si vola davanti all'immagine sulla parete);
+//   dentro (nel cuore della struttura, col film davanti); voltati (mezzo giro dello sguardo); torna all'inizio.
+// - quando nulla si muove per 4 s i tasti si attenuano, e tornano al primo gesto.
 // molla a smorzamento critico (forma stabile per ogni passo di tempo): insegue il bersaglio con velocita' continua
 function molla(x, bersaglio, v, tau, dt) {
   const w = 2 / tau, a = w * dt, e = 1 / (1 + a + 0.48 * a * a + 0.235 * a * a * a), d = x - bersaglio, q = (v + w * d) * dt;
@@ -1148,7 +1117,8 @@ function molla(x, bersaglio, v, tau, dt) {
 }
 const nav = { yaw: 0, pitch: 0, yawT: 0, pitchT: 0, vY: 0, vP: 0, wY: 0, wP: 0, tMossa: 0, roll: 0, vR: 0, fov: 60, vF: 0,
               pos: new THREE.Vector3(), vel: new THREE.Vector3(), acc: new THREE.Vector3(), spinta: 0, sposta: new THREE.Vector3(),
-              tasti: new Set(), tTenuto: 0, quiete: 0, segui: true, copia: 0, volo: null, prima: new THREE.Vector3(), vVolo: 0 };
+              tasti: new Set(), tTenuto: 0, quiete: 0, segui: true, copia: 0, volo: null, prima: new THREE.Vector3(), vVolo: 0,
+              leva: { x: 0, y: 0 }, quota: 0, giro: null, mouseVolo: false };
 const PMAX = 1.5, LIM = SR - 0.7, MORBIDO = SR - 2.4, FOV0 = 60, PASSO = 3.4, D_CENTRO = 7.5;
 // centro della struttura: media delle estremita' delle aste su tutto il film (coordinate del calcolo -> mondo)
 const CENTRO = (() => {
@@ -1189,14 +1159,43 @@ function interrompi() {                                           // un gesto du
   if (!nav.volo) return;
   nav.volo = null; nav.yawT = nav.yaw; nav.pitchT = nav.pitch; fermo();
 }
-const bSegui = document.getElementById('segui');
-function segui(si) { nav.segui = si; bSegui.classList.toggle('attivo', si); }
+const bSegui = document.getElementById('segui'), bGiro = document.getElementById('giro');
+function smettiGiro() { if (!nav.giro) return; nav.giro = null; bGiro.classList.remove('attivo'); nav.yawT = nav.yaw; nav.pitchT = nav.pitch; }
+function segui(si) { nav.segui = si; bSegui.classList.toggle('attivo', si); if (si) smettiGiro(); }
+function avviaGiro() {                                            // giro attorno alla struttura, dal punto in cui si e'
+  interrompi(); segui(false);
+  const d = _g.copy(nav.pos).sub(CENTRO);
+  nav.giro = { ang: Math.atan2(d.x, d.z), r: THREE.MathUtils.clamp(Math.hypot(d.x, d.z), 3.2, 7.5), h: THREE.MathUtils.clamp(d.y, -2.5, 2.5), t: 0 };
+  nav.vel.set(0, 0, 0); nav.acc.set(0, 0, 0); bGiro.classList.add('attivo');
+}
+// direzione (dal punto p) dell'immagine del presente piu' vicina allo sguardo
+function versoPresente(p, out) {
+  const fT = avanti(nav.yaw, nav.pitch, _s);
+  const dA = _a.copy(cA).multiplyScalar(SR).add(SCw).sub(p).normalize(), dB = _b.copy(cB).multiplyScalar(SR).add(SCw).sub(p).normalize();
+  return out.copy(fT.dot(dB) > fT.dot(dA) + 0.02 ? cB : cA).normalize();
+}
 function torna() {                                                // alla vista d'ingresso, col film davanti
-  segui(true);
+  smettiGiro(); segui(true);
   const d = _a.copy(nav.copia ? cB : cA).multiplyScalar(SR).add(SCw).sub(CENTRO).normalize();
   viaggio(puntoIngresso(d), CENTRO);
 }
+function alPresente() {                                           // davanti all'immagine del presente, sulla parete
+  smettiGiro(); segui(true);
+  const u = versoPresente(nav.pos, new THREE.Vector3());
+  viaggio(SCw.clone().addScaledVector(u, SR - 3.4), SCw.clone().addScaledVector(u, SR));
+}
+function dentro() {                                               // nel cuore della struttura, col film davanti
+  smettiGiro(); segui(true);
+  const d = versoPresente(CENTRO, new THREE.Vector3()).multiplyScalar(SR).add(SCw).sub(CENTRO).normalize();
+  viaggio(CENTRO.clone().addScaledVector(d, -0.7), CENTRO.clone().addScaledVector(d, 5));
+}
+function voltati() {                                              // mezzo giro dello sguardo, all'orizzonte
+  smettiGiro(); segui(false);
+  const fw = avanti(nav.yaw, nav.pitch, _f);
+  viaggio(nav.pos.clone(), nav.pos.clone().add(_g.set(-fw.x, 0, -fw.z).normalize()));
+}
 function scivola(dx, dy) {                                        // il tasto destro o due dita: si afferra e si sposta
+  smettiGiro();
   const s = 12 / innerHeight, fw = avanti(nav.yaw, nav.pitch, _f), rg = destra(nav.yaw, _r), up = _s.crossVectors(rg, fw);
   nav.sposta.addScaledVector(rg, -dx * s).addScaledVector(up, dy * s);
 }
@@ -1217,7 +1216,7 @@ function vaiA(x, y) {
     if (t <= 0.2 || t >= tBest) continue;
     if (_g.copy(o).addScaledVector(d, t).distanceTo(P) < 0.35 + 0.02 * t) { tBest = t; punto = P; }
   }
-  segui(false);
+  smettiGiro(); segui(false);
   if (punto) viaggio(o.clone().addScaledVector(d, Math.max(0.3 * tBest, tBest - 2.4)), punto);
   else { const W = o.clone().addScaledVector(d, tW); viaggio(o.clone().addScaledVector(d, Math.max(0.4 * tW, tW - 3.6)), W); }
 }
@@ -1226,29 +1225,52 @@ let prec = null, tocco = null, ultimoTocco = null;
 const centro = () => { const p = [...puntatori.values()]; return p.length < 2 ? null :
   { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2, d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) }; };
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
+// volo col mouse (l'autore, 17/12 notte: «tra i tasti di navigazione metti anche quello che permetta a uno di spostarsi
+// col mouse»): col tasto acceso si preme e si trascina nella direzione in cui si vuole andare (su = avanti, giu' =
+// indietro, lati = di lato), tanto piu' veloci quanto piu' ci si allontana dal punto premuto; un filo di luce va dal
+// punto premuto al puntatore; la rotella sale e scende; il tasto destro guarda. Vale anche per un dito.
+const bMouse = document.getElementById('mouse'), scia = document.getElementById('scia'), sciaL = scia.querySelector('line'), sciaC = scia.querySelector('circle');
+function guardaDi(dx, dy) {                                       // guardare: si afferra la stanza
+  const k = 3.1 * (FOV0 * Math.PI / 180) / innerHeight, aY = dx * k, aP = dy * k;
+  smettiGiro(); nav.yawT += aY; nav.pitchT = clampP(nav.pitchT + aP); if (nav.segui) segui(false);
+  const ora = performance.now(), dtm = Math.max(8, ora - nav.tMossa) / 1000; nav.tMossa = ora;
+  nav.wY = 0.6 * nav.wY + 0.4 * aY / dtm; nav.wP = 0.6 * nav.wP + 0.4 * aP / dtm;   // velocita' per l'inerzia
+}
+function volaDi(p, x, y) {
+  const R = Math.min(innerWidth, innerHeight) * 0.2;
+  let dx = x - p.ox, dy = y - p.oy; const L = Math.hypot(dx, dy), m = Math.min(1, L / R);
+  const k = m < 0.06 ? 0 : Math.pow((m - 0.06) / 0.94, 1.3) / Math.max(L, 1e-6);
+  nav.leva.x = dx * k; nav.leva.y = -dy * k; smettiGiro();
+  scia.style.display = 'block'; sciaC.setAttribute('cx', p.ox); sciaC.setAttribute('cy', p.oy);
+  sciaL.setAttribute('x1', p.ox); sciaL.setAttribute('y1', p.oy); sciaL.setAttribute('x2', x); sciaL.setAttribute('y2', y);
+  sciaL.style.opacity = 0.25 + 0.75 * m;
+}
 cv.addEventListener('pointerdown', (e) => {
   cv.setPointerCapture(e.pointerId); interrompi(); nav.quiete = 0;
-  puntatori.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.pointerType === 'mouse' ? e.button : 0, sh: e.shiftKey }); prec = centro();
+  const p = { x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY, b: e.pointerType === 'mouse' ? e.button : 0, sh: e.shiftKey };
+  p.vola = nav.mouseVolo && p.b === 0 && !p.sh && puntatori.size === 0;
+  puntatori.set(e.pointerId, p); prec = centro();
+  if (puntatori.size > 1) for (const q of puntatori.values()) if (q.vola) { q.vola = false; nav.leva.x = nav.leva.y = 0; scia.style.display = 'none'; }
   tocco = puntatori.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), mosso: 0 } : null;
 });
 cv.addEventListener('pointermove', (e) => {
   const p = puntatori.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; nav.quiete = 0;
   if (tocco) tocco.mosso += Math.abs(dx) + Math.abs(dy);
-  if (puntatori.size === 1 && p.b === 0 && !p.sh) {               // guardare: si afferra la stanza
-    if (tocco && tocco.mosso < 4) return;                         // un tocco fermo non sposta lo sguardo
-    const k = 3.1 * (FOV0 * Math.PI / 180) / innerHeight, aY = dx * k, aP = dy * k;
-    nav.yawT += aY; nav.pitchT = clampP(nav.pitchT + aP); if (nav.segui) segui(false);
-    const ora = performance.now(), dtm = Math.max(8, ora - nav.tMossa) / 1000; nav.tMossa = ora;
-    nav.wY = 0.6 * nav.wY + 0.4 * aY / dtm; nav.wP = 0.6 * nav.wP + 0.4 * aP / dtm;   // velocita' per l'inerzia
-  } else if (puntatori.size === 1) scivola(dx, dy);              // tasto destro o centrale, o Maiuscolo
-  else {                                                          // due dita: spostarle insieme sposta, allargarle avanza
+  if (puntatori.size === 1) {
+    const sinistro = p.b === 0 && !p.sh;
+    if (p.vola) volaDi(p, e.clientX, e.clientY);
+    else if (sinistro || nav.mouseVolo) { if (tocco && tocco.mosso < 4) return; guardaDi(dx, dy); }   // un tocco fermo non sposta lo sguardo
+    else scivola(dx, dy);                                         // tasto destro o centrale, o Maiuscolo
+  } else {                                                        // due dita: spostarle insieme sposta, allargarle avanza
     const c = centro(); if (!c || !prec) { prec = c; return; }
     scivola(c.x - prec.x, c.y - prec.y); nav.spinta += (c.d - prec.d) * 0.035;
     nav.wY = nav.wP = 0; prec = c;
   }
 });
 const fine = (e) => {
+  const p = puntatori.get(e.pointerId);
+  if (p && p.vola) { nav.leva.x = nav.leva.y = 0; scia.style.display = 'none'; }
   puntatori.delete(e.pointerId); prec = centro();
   if (performance.now() - nav.tMossa > 70) nav.wY = nav.wP = 0;        // fermo prima di lasciare: nessuna inerzia
   const ora = performance.now();
@@ -1262,8 +1284,9 @@ const fine = (e) => {
 cv.addEventListener('pointerup', fine); cv.addEventListener('pointercancel', fine);
 cv.addEventListener('wheel', (e) => {
   e.preventDefault(); interrompi(); nav.quiete = 0;
-  const q = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;          // righe -> pixel
-  nav.spinta += -THREE.MathUtils.clamp(q, -240, 240) * 0.008;
+  const q = THREE.MathUtils.clamp(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY, -240, 240);   // righe -> pixel
+  if (nav.mouseVolo && !nav.giro) { smettiGiro(); nav.sposta.addScaledVector(SU, -q * 0.008); }  // col volo col mouse: sale e scende
+  else nav.spinta += -q * 0.008;
 }, { passive: false });
 const testo = document.getElementById('testo');
 const aperto = () => testo.classList.contains('aperto');
@@ -1274,23 +1297,53 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && aperto()) { leggi(false); return; }
   if (aperto() || avvioEl.style.display !== 'none') return;
   if (e.code === 'Space') { e.preventDefault(); video.paused ? video.play() : video.pause(); return; }
-  if (TASTI_NAV.has(e.code)) { e.preventDefault(); interrompi(); }
+  if (TASTI_NAV.has(e.code)) { e.preventDefault(); interrompi(); smettiGiro(); }
   nav.tasti.add(e.code);
 });
 addEventListener('keyup', (e) => nav.tasti.delete(e.code));
 addEventListener('blur', () => nav.tasti.clear());
-// tasti in basso a sinistra (l'autore, 16/12): finche' si tiene premuto valgono come il tasto della tastiera
-for (const b of document.querySelectorAll('#pad button[data-k]')) {
-  const k = b.dataset.k;
-  const via = () => { nav.tasti.delete(k); b.classList.remove('premuto'); };
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); interrompi(); nav.tasti.add(k); b.classList.add('premuto');
-    try { b.setPointerCapture(e.pointerId); } catch (_) { /* senza cattura vale comunque finche' non si rilascia */ } });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, via);
-  b.addEventListener('contextmenu', (e) => e.preventDefault());
+// la ghiera (volo) e la barra (quota): si trascina il pomo; la risposta e' morbida vicino al centro (zona morta 12%,
+// poi potenza 1,4), piena al bordo
+function leva(el, scrivi) {
+  const pomo = el.querySelector('.pomo'), filo = el.querySelector('.filo'), soloY = el.id === 'quota';
+  let id = null, c = null;
+  const R = () => (soloY ? el.clientHeight * 0.38 : el.clientWidth * 0.345);
+  const muovi = (e) => {
+    let dx = soloY ? 0 : e.clientX - c.x, dy = e.clientY - c.y;
+    const r = R(), L = Math.hypot(dx, dy); if (L > r) { dx *= r / L; dy *= r / L; }
+    pomo.style.transform = `translate(${dx}px, ${dy}px)`;
+    const vb = el.querySelector('svg').viewBox.baseVal, kx = vb.width / el.clientWidth, ky = vb.height / el.clientHeight;
+    filo.setAttribute('x2', vb.width / 2 + dx * kx); filo.setAttribute('y2', vb.height / 2 + dy * ky);
+    const m = Math.hypot(dx, dy) / r, k = m < 0.12 ? 0 : Math.pow((m - 0.12) / 0.88, 1.4) / m;
+    scrivi(dx / r * k, -dy / r * k);
+  };
+  const via = (e) => {
+    if (e.pointerId !== id) return; id = null; el.classList.remove('attiva'); pomo.style.transform = '';
+    const vb = el.querySelector('svg').viewBox.baseVal; filo.setAttribute('x2', vb.width / 2); filo.setAttribute('y2', vb.height / 2); scrivi(0, 0);
+  };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation(); if (id !== null) return;
+    interrompi(); smettiGiro(); id = e.pointerId; try { el.setPointerCapture(id); } catch (_) { /* vale lo stesso */ }
+    const b = el.getBoundingClientRect(); c = { x: b.left + b.width / 2, y: b.top + b.height / 2 }; el.classList.add('attiva'); muovi(e);
+  });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId === id) muovi(e); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, via);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
-bSegui.addEventListener('click', () => { interrompi(); segui(!nav.segui); bSegui.blur(); });
-document.getElementById('centro').addEventListener('click', (e) => { torna(); e.currentTarget.blur(); });
+leva(document.getElementById('leva'), (x, y) => { nav.leva.x = x; nav.leva.y = y; });
+leva(document.getElementById('quota'), (x, y) => { nav.quota = y; });
+const modo = (id, f) => document.getElementById(id).addEventListener('click', (e) => { f(); e.currentTarget.blur(); });
+modo('segui', () => { interrompi(); segui(!nav.segui); });
+modo('mouse', () => { nav.mouseVolo = !nav.mouseVolo; bMouse.classList.toggle('attivo', nav.mouseVolo); cv.classList.toggle('vola', nav.mouseVolo); });
+modo('giro', () => { if (nav.giro) smettiGiro(); else avviaGiro(); });
+modo('presente', alPresente); modo('dentro', dentro); modo('voltati', voltati); modo('centro', torna);
 segui(true);
+// i tasti si attenuano dopo 4 s senza gesti e tornano al primo movimento
+const quieti = [document.getElementById('guida'), document.getElementById('tasti')];
+let tGesto = performance.now();
+const sveglia = () => { tGesto = performance.now(); for (const q of quieti) q.classList.remove('quieto'); };
+for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, sveglia, { passive: true });
+setInterval(() => { if (performance.now() - tGesto > 4000 && !aperto()) for (const q of quieti) q.classList.add('quieto'); }, 500);
 const premuto = (lista) => lista.some((k) => nav.tasti.has(k));
 function vola(dt) {
   const ora = performance.now();
@@ -1304,27 +1357,41 @@ function vola(dt) {
     nav.quiete = 0;
   } else {
     const t = nav.tasti;
-    const f = (premuto(AVANTI) ? 1 : 0) - (premuto(INDIETRO) ? 1 : 0), l = (premuto(DESTRA) ? 1 : 0) - (premuto(SINISTRA) ? 1 : 0),
-          h = (premuto(SALI) ? 1 : 0) - (premuto(SCENDI) ? 1 : 0);
-    const muove = f !== 0 || l !== 0 || h !== 0;
+    // tastiera, ghiera e barra si sommano (la ghiera e la barra danno valori intermedi: si va piano o forte)
+    const f = (premuto(AVANTI) ? 1 : 0) - (premuto(INDIETRO) ? 1 : 0) + nav.leva.y,
+          l = (premuto(DESTRA) ? 1 : 0) - (premuto(SINISTRA) ? 1 : 0) + nav.leva.x,
+          h = (premuto(SALI) ? 1 : 0) - (premuto(SCENDI) ? 1 : 0) + nav.quota;
+    const muove = Math.abs(f) + Math.abs(l) + Math.abs(h) > 0.02;
+    if (muove && nav.giro) smettiGiro();
     nav.tTenuto = muove ? nav.tTenuto + dt : 0;
     if (muove || puntatori.size || Math.abs(nav.spinta) > 1e-3) nav.quiete = 0; else nav.quiete += dt;
     const corsa = t.has('ShiftLeft') || t.has('ShiftRight') ? 2.5 : 1 + 1.5 * liscio((nav.tTenuto - 0.5) / 1.6);
     const fw = avanti(nav.yaw, nav.pitch, _f), rg = destra(nav.yaw, _r);
     _v.set(0, 0, 0).addScaledVector(fw, f).addScaledVector(rg, l).addScaledVector(SU, h);
-    if (_v.lengthSq() > 0) _v.normalize().multiplyScalar(PASSO * corsa);
+    const mag = _v.length(); if (mag > 1) _v.multiplyScalar(1 / mag);
+    _v.multiplyScalar(PASSO * corsa);
     if (dt > 0) { const tau = muove ? 0.16 : 0.3;                 // parte in ~0,3 s, plana ~0,6 s dopo il rilascio
       for (const c of ['x', 'y', 'z']) [nav.vel[c], nav.acc[c]] = molla(nav.vel[c], _v[c], nav.acc[c], tau, dt); }
-    // vicino alla parete la componente verso di essa si smorza: si scivola lungo la sfera
-    const r = _g.copy(nav.pos).sub(SCw), L = r.length();
-    if (L > MORBIDO) { const nr = r.normalize(), vn = nav.vel.dot(nr);
-      if (vn > 0) nav.vel.addScaledVector(nr, -vn * Math.min(1, (L - MORBIDO) / (LIM - MORBIDO))); }
-    nav.pos.addScaledVector(nav.vel, dt);
-    if (nav.spinta) {                                             // rotella e due dita: avanti/indietro, smorzato
-      const q = nav.spinta * (1 - Math.exp(-dt * 8)); nav.pos.addScaledVector(fw, q); nav.spinta -= q;
-      if (Math.abs(nav.spinta) < 1e-4) nav.spinta = 0;
+    if (nav.giro) {                                               // giro: attorno alla struttura, guardandola
+      const G = nav.giro; G.t += dt; G.ang += dt * 0.17;
+      if (nav.spinta) { G.r = THREE.MathUtils.clamp(G.r - nav.spinta, 2.2, 8.2); nav.spinta = 0; }   // rotella: giro piu' stretto o largo
+      nav.sposta.set(0, 0, 0);
+      const T = _o.set(CENTRO.x + Math.sin(G.ang) * G.r, CENTRO.y + G.h + Math.sin(G.t * 0.23) * 1.2, CENTRO.z + Math.cos(G.ang) * G.r);
+      tieniDentro(T, LIM - 0.3); nav.pos.lerp(T, 1 - Math.exp(-dt / 0.9));
+      const d = _a.copy(CENTRO).sub(nav.pos).normalize();
+      nav.yawT = nav.yaw + angolo(yawDi(d) - nav.yaw); nav.pitchT = pitchDi(d); nav.quiete = 0;
+    } else {
+      // vicino alla parete la componente verso di essa si smorza: si scivola lungo la sfera
+      const r = _g.copy(nav.pos).sub(SCw), L = r.length();
+      if (L > MORBIDO) { const nr = r.normalize(), vn = nav.vel.dot(nr);
+        if (vn > 0) nav.vel.addScaledVector(nr, -vn * Math.min(1, (L - MORBIDO) / (LIM - MORBIDO))); }
+      nav.pos.addScaledVector(nav.vel, dt);
+      if (nav.spinta) {                                           // rotella e due dita: avanti/indietro, smorzato
+        const q = nav.spinta * (1 - Math.exp(-dt * 8)); nav.pos.addScaledVector(fw, q); nav.spinta -= q;
+        if (Math.abs(nav.spinta) < 1e-4) nav.spinta = 0;
+      }
+      if (nav.sposta.lengthSq() > 1e-10) { const q = 1 - Math.exp(-dt * 12); nav.pos.addScaledVector(nav.sposta, q); nav.sposta.multiplyScalar(1 - q); }
     }
-    if (nav.sposta.lengthSq() > 1e-10) { const q = 1 - Math.exp(-dt * 12); nav.pos.addScaledVector(nav.sposta, q); nav.sposta.multiplyScalar(1 - q); }
     tieniDentro(nav.pos);
     // segui il film: il presente davanti (la copia piu' vicina allo sguardo, con isteresi), al piu' ~40 gradi al secondo
     if (nav.segui && filmOn && dt > 0) {
@@ -1371,6 +1438,10 @@ bMus.addEventListener('click', () => { video.muted = !video.muted; bMus.classLis
 bFilm.addEventListener('click', () => {
   filmOn = !filmOn; SF.uniforms.filmOn.value = filmOn ? 1 : 0; bFilm.classList.toggle('spento', !filmOn); bFilm.blur();
 });
+// la frase separata dal film (l'autore, 17/12 notte): accesa o spenta, e in alto o al centro dello schermo
+const bFrase = document.getElementById('tasto-frase'), bFraseC = document.getElementById('tasto-centro');
+bFrase.addEventListener('click', () => { fraseOn = !fraseOn; bFrase.classList.toggle('spento', !fraseOn); bFrase.blur(); sovra(true); });
+bFraseC.addEventListener('click', () => { fraseCentro = !fraseCentro; bFraseC.classList.toggle('attivo', fraseCentro); bFraseC.blur(); sovra(true); });
 // contatori in sovraimpressione (l'autore, 17/12: «un tasto che permetta anche di accendere o spegnere i contatori»)
 const bCont = document.getElementById('contatori');
 bCont.addEventListener('click', () => { contOn = !contOn; bCont.classList.toggle('spento', !contOn); bCont.blur(); sovra(true); });

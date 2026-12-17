@@ -33,17 +33,48 @@
   #tasti button.spento { color: rgba(190, 196, 206, 0.32); }
   #tasti svg { width: 18px; height: 18px; display: block; }
   #tasti .barra { display: none; } #tasti button.spento .barra { display: inline; }
-  /* tasti di navigazione in basso a sinistra (tenere premuto): avanti, indietro, di lato; sali e scendi; inizio e segui il film */
-  #pad { position: fixed; left: 14px; bottom: 14px; display: none; grid-template-columns: 38px 38px 38px 2px 38px 2px 38px; gap: 6px; z-index: 2;
-         user-select: none; -webkit-user-select: none; touch-action: none; }
-  body.dentro #pad { display: grid; }
-  #pad button { width: 38px; height: 38px; padding: 0; border: 1px solid rgba(150, 160, 175, 0.28); border-radius: 50%;
-                background: rgba(0, 0, 0, 0.35); color: rgba(190, 196, 206, 0.75); cursor: pointer; display: flex;
-                align-items: center; justify-content: center; touch-action: none; }
-  #pad button:hover, #pad button.premuto { color: #e6e8ec; border-color: rgba(200, 205, 215, 0.6); background: rgba(40, 44, 52, 0.45); }
-  #pad svg { width: 18px; height: 18px; display: block; pointer-events: none; }
-  #pad .vuoto { visibility: hidden; }
-  #pad button.attivo { color: #f2f3f5; border-color: rgba(220, 224, 230, 0.75); background: rgba(60, 66, 78, 0.5); }
+  #tasti { transition: opacity 1.2s ease; }
+  #tasti button.attivo, #modi button.attivo { color: #f4f6f8; border-color: rgba(225, 232, 242, 0.75); background: rgba(70, 78, 92, 0.5);
+                                              box-shadow: 0 0 12px rgba(200, 215, 240, 0.25); }
+  /* navigazione in basso a sinistra: la ghiera (volo), la barra (quota), i modi */
+  #guida { position: fixed; left: 16px; bottom: 16px; display: none; gap: 12px; align-items: flex-end; z-index: 2;
+           user-select: none; -webkit-user-select: none; transition: opacity 1.2s ease; }
+  body.dentro #guida { display: flex; }
+  #guida.quieto, #tasti.quieto { opacity: 0.25; }
+  #leva, #quota { position: relative; flex: none; touch-action: none; cursor: grab; border: 1px solid rgba(190, 200, 215, 0.26);
+                  background: radial-gradient(circle at 50% 50%, rgba(36, 40, 50, 0.45), rgba(6, 7, 10, 0.3) 70%);
+                  box-shadow: inset 0 0 16px rgba(170, 185, 210, 0.07); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+                  transition: border-color 0.3s, box-shadow 0.3s; }
+  #leva { width: 116px; height: 116px; border-radius: 50%; }
+  #quota { width: 30px; height: 116px; border-radius: 15px; }
+  #leva:hover, #quota:hover { border-color: rgba(210, 218, 230, 0.45); }
+  #leva.attiva, #quota.attiva { cursor: grabbing; border-color: rgba(228, 235, 248, 0.62);
+                                box-shadow: inset 0 0 22px rgba(190, 205, 235, 0.16), 0 0 22px rgba(190, 205, 235, 0.16); }
+  #guida svg.guida { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  #guida .anello { fill: none; stroke: rgba(200, 210, 225, 0.16); stroke-width: 1; stroke-dasharray: 2 5; }
+  #guida .segno { fill: none; stroke: rgba(210, 218, 230, 0.45); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  #guida .filo, #scia line { stroke: rgba(235, 242, 255, 0.8); stroke-width: 1.3; stroke-linecap: round;
+                             filter: drop-shadow(0 0 3px rgba(210, 225, 255, 0.9)); }
+  #guida .pomo { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+                 pointer-events: none; box-shadow: 0 0 12px rgba(215, 225, 245, 0.32);
+                 background: radial-gradient(circle at 38% 34%, rgba(255, 255, 255, 0.92), rgba(205, 214, 228, 0.4) 46%, rgba(120, 130, 150, 0.1) 76%);
+                 transition: transform 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.25), box-shadow 0.3s; }
+  #quota .pomo { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+  #leva.attiva .pomo, #quota.attiva .pomo { transition: box-shadow 0.3s; box-shadow: 0 0 22px rgba(228, 236, 255, 0.65); }
+  #modi { display: grid; grid-template-columns: repeat(4, 34px); grid-auto-rows: 34px; gap: 7px; }
+  #modi button { width: 34px; height: 34px; padding: 0; border: 1px solid rgba(150, 160, 175, 0.28); border-radius: 50%;
+                 background: rgba(0, 0, 0, 0.35); color: rgba(190, 196, 206, 0.75); cursor: pointer; display: flex;
+                 align-items: center; justify-content: center; }
+  #modi button:hover { color: #e6e8ec; border-color: rgba(200, 205, 215, 0.55); }
+  #modi svg { width: 18px; height: 18px; display: block; pointer-events: none; }
+  #gl.vola, #gl.vola:active { cursor: crosshair; }
+  #scia { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; z-index: 1; }
+  #scia circle { fill: none; stroke: rgba(225, 232, 245, 0.7); stroke-width: 1.2; }
+  @media (max-height: 480px) {
+    #guida { left: 12px; bottom: 12px; gap: 10px; }
+    #leva { width: 96px; height: 96px; } #quota { width: 28px; height: 96px; }
+    #modi { grid-template-columns: repeat(4, 30px); grid-auto-rows: 30px; gap: 6px; } #modi button { width: 30px; height: 30px; }
+  }
   .firma { text-align: right; letter-spacing: 0.18em; margin-top: 2.2em; color: #c8ccd4; }
   #testo { position: fixed; inset: 0; z-index: 6; background: rgba(0, 0, 0, 0.84); overflow-y: auto; opacity: 0;
            pointer-events: none; transition: opacity 0.5s; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
@@ -79,11 +110,13 @@
       <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.8 7.8 0 0 1 0 11"/>
       <path class="barra" d="M3 3l18 18"/></svg>
   </button>
-  <button id="film" aria-label="film e frase" title="film e frase">
+  <button id="film" aria-label="film" title="film">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M3.5 9h17M3.5 15h17M8 5.5v3.5M12 5.5v3.5M16 5.5v3.5M8 15v3.5M12 15v3.5M16 15v3.5"/>
       <path class="barra" d="M3 3l18 18"/></svg>
   </button>
+  <button id="tasto-frase" aria-label="frase" title="frase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 6.5h13M12 6.5v12"/><path class="barra" d="M3 3l18 18"/></svg></button>
+  <button id="tasto-centro" aria-label="frase al centro" title="frase al centro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v14M20 5v14"/><path d="M8.5 12h7"/><path d="M10 7l2 2 2-2M10 17l2-2 2 2"/></svg></button>
   <button id="contatori" aria-label="contatori" title="contatori">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
       <path d="M3.5 17.5l4.5-6 4 3.5 4.5-8 4 5"/><path d="M3.5 20.5h17"/>
@@ -94,22 +127,26 @@
       <path d="M6 5.5h12M6 9.5h12M6 13.5h12M6 17.5h7"/></svg>
   </button>
 </div>
-<div id="pad">
-  <button class="vuoto" tabindex="-1" aria-hidden="true"></button>
-  <button data-k="KeyW" aria-label="avanti" title="avanti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
-  <button class="vuoto" tabindex="-1" aria-hidden="true"></button>
-  <span></span>
-  <button data-k="KeyE" aria-label="sali" title="sali"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 13l5-5 5 5M7 18l5-5 5 5"/></svg></button>
-  <span></span>
-  <button id="centro" aria-label="torna all'inizio" title="torna all'inizio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 11.5L12 5l7.5 6.5"/><path d="M7 10v8.5h10V10"/></svg></button>
-  <button data-k="KeyA" aria-label="a sinistra" title="a sinistra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
-  <button data-k="KeyS" aria-label="indietro" title="indietro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
-  <button data-k="KeyD" aria-label="a destra" title="a destra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-  <span></span>
-  <button data-k="KeyQ" aria-label="scendi" title="scendi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l5 5 5-5M7 11l5 5 5-5"/></svg></button>
-  <span></span>
-  <button id="segui" aria-label="segui il film" title="segui il film"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.6-6 9.5-6 9.5 6 9.5 6-3.6 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.7"/></svg></button>
+<div id="guida">
+  <div id="leva" aria-label="trascina per volare" title="trascina per volare">
+    <svg class="guida" viewBox="0 0 116 116"><circle class="anello" cx="58" cy="58" r="40"/><path class="segno" d="M53 17l5-5 5 5M53 99l5 5 5-5M17 53l-5 5 5 5M99 53l5 5-5 5"/><line class="filo" x1="58" y1="58" x2="58" y2="58"/></svg>
+    <div class="pomo"></div>
+  </div>
+  <div id="quota" aria-label="trascina in su o in giù per salire e scendere" title="trascina in su o in giù per salire e scendere">
+    <svg class="guida" viewBox="0 0 30 116"><path class="segno" d="M10 17l5-5 5 5M10 99l5 5 5-5"/><path class="anello" d="M9 58h12"/><line class="filo" x1="15" y1="58" x2="15" y2="58"/></svg>
+    <div class="pomo"></div>
+  </div>
+  <div id="modi">
+  <button id="segui" aria-label="segui il film" title="segui il film"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.6-6 9.5-6 9.5 6 9.5 6-3.6 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.7"/></svg></button>
+  <button id="giro" aria-label="giro attorno alla struttura" title="giro attorno alla struttura"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.8"/><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.6 4.2v3.4h-3.4"/></svg></button>
+  <button id="presente" aria-label="verso il presente" title="verso il presente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="11" y="6" width="9.5" height="12" rx="1"/><path d="M3 12h7M7.5 9l3 3-3 3"/></svg></button>
+  <button id="dentro" aria-label="dentro la struttura" title="dentro la struttura"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="1.7"/><circle cx="18" cy="8" r="1.7"/><circle cx="12" cy="18" r="1.7"/><circle cx="12" cy="11.5" r="1.2"/><path d="M7.4 7.9l3.5 2.6M16.5 8.7l-3.4 2.1M12 12.7v3.6"/></svg></button>
+  <button id="mouse" aria-label="vola col mouse" title="vola col mouse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="5.5" width="7" height="12" rx="3.5"/><path d="M12 5.5v3.5"/><path d="M5 10l-2.5 2.5L5 15M19 10l2.5 2.5L19 15"/></svg></button>
+  <button id="voltati" aria-label="voltati" title="voltati"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 19v-9a4 4 0 0 1 8 0v4"/><path d="M13 11.5l3 3 3-3"/></svg></button>
+  <button id="centro" aria-label="torna all'inizio" title="torna all'inizio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 11.5L12 5l7.5 6.5"/><path d="M7 10v8.5h10V10"/></svg></button>
+  </div>
 </div>
+<svg id="scia"><circle r="5"/><line/></svg>
 
 <div id="testo" aria-hidden="true"><div class="pagina">
 <h1>Tu</h1>
@@ -182,7 +219,7 @@
 <ul>
 <li><b>Dato</b>: le fotografie della coltura, il film, ciò che il film misura di sé, lo scarto fra le due bobine a ogni fotogramma.</li>
 <li><b>Calcolato</b>: il modello, la prova senza traccia, il cammino del modello fra i suoi stati, l'equilibrio della struttura a ogni fotogramma, i colpi trovati nel suono.</li>
-<li><b>Scelto</b>: il viaggio della luce lungo i rami, la sua velocità e i suoi colori; la sfera, l'elica e la grandezza delle immagini; quanto si ingrandisce lo scarto fra le bobine; il passo delle immagini piccole, lisciato su un secondo, e il loro raddrizzarsi; i colori della frase, opposti a quelli dell'immagine, e la sua ombra; l'inclinazione e il campo visivo del volo, il lieve galleggiare da fermi; quanto la parete si tende ai fasci; quanto i terminali si aprono, fin dove vanno a prendere le immagini e con quale ritardo; i tempi della memoria della sfera; la spinta del tuo corpo e la tua ombra; il tremito e la scarica dei colpi; la luminosità.</li>
+<li><b>Scelto</b>: il viaggio della luce lungo i rami, la sua velocità e i suoi colori; la sfera, l'elica e la grandezza delle immagini; quanto si ingrandisce lo scarto fra le bobine; il passo delle immagini piccole, lisciato su un secondo, e il loro raddrizzarsi; l'ombra della frase; l'inclinazione e il campo visivo del volo, il lieve galleggiare da fermi, il giro automatico; quanto la parete si tende ai fasci; quanto i terminali si aprono, fin dove vanno a prendere le immagini e con quale ritardo; i tempi della memoria della sfera; la spinta del tuo corpo e la tua ombra; il tremito e la scarica dei colpi; la luminosità.</li>
 </ul>
 <p>Nessuna immagine, qui, prova da sola una tesi. Rende visibile un calcolo, con i suoi limiti.</p>
 <p class="firma">KLEIS per TER</p>
@@ -191,8 +228,8 @@
 <p><span data-n="fotogrammi">1.750</span> fotogrammi. <span data-n="istanti">181</span> istanti reali della coltura, allineati fra loro. 82 regioni e 6.600 vie calcolate a ogni fotogramma. L'equilibrio di 10 aste e <span data-n="cavi">130</span> cavi, risolto <span data-n="fotogrammi">1.750</span> volte.</p>
 
 <h2>Come si guarda</h2>
-<p>Si vola liberamente, in ogni direzione, anche dentro la struttura. All'ingresso lo sguardo segue il film: il presente resta davanti, dietro la struttura. Trascina per guardare intorno: lo sguardo smette di seguire il film. W A S D o le frecce portano avanti, indietro e di lato, e avanti si va dove si guarda; E e Q salgono e scendono. Più a lungo tieni premuto, più acceleri; Maiuscolo va subito veloce. La rotella fa avanzare; il tasto destro fa scivolare di lato, in alto e in basso. Con un doppio clic su un'asta o sulla parete ci voli vicino.</p>
-<p>Sul telefono un dito guarda; due dita che si spostano insieme fanno scivolare, allargate avanzano; un doppio tocco porta nel punto toccato. I tasti in basso a sinistra, da tenere premuti, portano avanti, indietro, di lato, su e giù; la casa riporta all'inizio, l'occhio riaccende «segui il film». La barra spaziatrice mette in pausa. I tasti in basso a destra accendono e spengono la musica, il film con la sua frase, i contatori e questa pagina.</p>
+<p>Si vola liberamente, in ogni direzione, anche dentro la struttura. Trascina per guardare intorno. Per volare trascina il pomo della ghiera in basso a sinistra: in su avanti, in giù indietro, ai lati di lato, e più lo allontani dal centro più vai veloce; la barra accanto, trascinata in su o in giù, fa salire e scendere. Dalla tastiera: W A S D o le frecce, E e Q per salire e scendere; più a lungo tieni premuto, più acceleri, e Maiuscolo va subito veloce. La rotella fa avanzare, il tasto destro fa scivolare. Con un doppio clic su un'asta o sulla parete ci voli vicino. Sul telefono un dito guarda; due dita fanno scivolare e, allargate, avanzano.</p>
+<p>Accanto alla ghiera ci sono i modi. L'occhio segue il film: all'ingresso è acceso e il presente resta davanti. Il giro ti porta da solo attorno alla struttura, e la rotella lo stringe o lo allarga. La freccia verso il riquadro vola davanti all'immagine del presente; i nodi portano nel cuore della struttura. Il mouse fa volare trascinando verso il punto in cui vuoi andare, e allora la rotella sale e scende. La freccia a U ti volta; la casa riporta all'inizio. I tasti in basso a destra accendono e spengono la musica, il film, la frase, che un altro tasto porta al centro dello schermo, i contatori e questa pagina. La barra spaziatrice mette in pausa.</p>
 
 <h2>Riferimenti</h2>
 <p class="piccolo">Coltura: Garbett, Allen et al., «<a href="https://elifesciences.org/articles/107635" target="_blank" rel="noopener">Stable excitatory-inhibitory synapse balance despite dynamic turnover</a>», <i>eLife</i>, 2026. Dati in dominio pubblico su Dryad, <a href="https://doi.org/10.5061/dryad.5qfttdzp5" target="_blank" rel="noopener">doi:10.5061/dryad.5qfttdzp5</a> (DIV11, campo xy3).</p>
@@ -202,12 +239,12 @@
 <button id="chiudi" aria-label="chiudi">×</button>
 
 <div id="avvio">
-  <div class="nota"><span class="mouse">trascina per guardare · W A S D o le frecce per volare · E e Q per salire e scendere · doppio clic per andare in un punto · o i tasti in basso a sinistra</span><span class="tocco">un dito guarda · due dita spostano e avvicinano · doppio tocco per andare in un punto · tieni il telefono in orizzontale</span></div>
+  <div class="nota"><span class="mouse">trascina per guardare · per volare trascina la ghiera in basso a sinistra, e la barra accanto per salire e scendere · o W A S D, E e Q · doppio clic per andare in un punto</span><span class="tocco">un dito guarda · per volare trascina la ghiera in basso a sinistra, e la barra accanto per salire e scendere · doppio tocco per andare in un punto · tieni il telefono in orizzontale</span></div>
   <div id="stato">caricamento</div>
   <button id="entra" disabled>entra</button>
 </div>
 <div id="gira">gira il telefono in orizzontale</div>
 <video id="atl" src="atlante.mp4" playsinline loop preload="auto" style="display:none"></video>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=1712d"></script>
 </body>
 </html>
