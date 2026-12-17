@@ -1891,7 +1891,7 @@ bFraseC.addEventListener('click', () => { fraseCentro = !fraseCentro; bFraseC.cl
   daTasto(m, 'mouse', 'vola col mouse: trascina verso dove vuoi andare', 'mouse'); daTasto(m, 'voltati'); daTasto(m, 'centro');
   const d = colonna('in basso a destra');
   daTasto(d, 'musica'); daTasto(d, 'film'); daTasto(d, 'tasto-frase'); daTasto(d, 'tasto-centro'); daTasto(d, 'contatori'); daTasto(d, 'leggi');
-  for (const t of ['musica, film e frase: spegnendoli li togli a te, non al modello', 'tocca un contatore per isolarlo']) {
+  for (const t of ['musica, film e frase: spegnendoli li togli a te, non al modello', 'tocca un contatore per isolarlo', 'nella presentazione, le parole sottolineate ti portano nel punto di cui parlano']) {
     const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = t; d.appendChild(s);
   }
 }
