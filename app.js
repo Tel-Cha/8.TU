@@ -1042,7 +1042,7 @@ composer.addPass(new ShaderPass({
 composer.addPass(new OutputPass());
 
 // ------------------------------------------------------------------ sovraimpressione: contatori e frase di Sinossi
-let filmOn = true, contOn = true, fraseOn = true, fraseCentro = false;
+let filmOn = true, contOn = true, fraseOn = true, fraseCentro = true;   // la frase parte al centro (l'autore, 17/12 notte)
 const sinC = document.createElement('canvas'); sinC.width = 1024; sinC.height = 54;
 const sx = sinC.getContext('2d');
 // la frase di Sinossi. L'autore, 17/12, dopo le prove di colore: «togli per il testo qualunque scelta cromatica.
