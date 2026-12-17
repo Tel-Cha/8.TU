@@ -23,6 +23,7 @@ dice('caricamento dei dati');
 const M = await (await fetch('meta.json')).json();
 const [BUF, SBUF] = await Promise.all(['dati.bin', 'statico.bin'].map((u) => fetch(u).then((r) => r.arrayBuffer())));
 const SINW = await (await fetch('sinossi.json')).json();      // larghezza della frase di Sinossi per fotogramma
+const [CTJ, CTB] = await Promise.all([fetch('contatori.json').then((r) => r.json()), fetch('contatori.bin').then((r) => r.arrayBuffer())]);   // contatori
 const lettore = (buf, idx) => (k) => {
   const d = idx[k];
   const T = { float32: Float32Array, uint16: Uint16Array, uint8: Uint8Array }[d.dtype];
@@ -170,6 +171,15 @@ vec4 nastro(vec3 P, vec3 dir, float w, float side, out float k){
   float hpx = 0.5 * w * pxs / max(q0.w, 1e-3), h = max(hpx, 0.8); k = hpx / h * smoothstep(0.25, 1.2, q0.w);   // svanisce vicinissimo all'occhio
   q0.xy += vec2(-d.y, d.x) * side * h * 2.0 / res * q0.w;
   return q0;
+}
+// grafici delle aste (17/12 notte, «ricontrolla i grafici»): il valore sposta la linea nel piano dello schermo,
+// perpendicolare all'asta, con i valori alti verso l'alto (a sinistra se l'asta e' verticale sullo schermo). Prima lo
+// spostamento stava su un piano fisso e, visto di taglio, il grafico diventava una riga.
+vec3 versoGrafico(vec3 a){
+  mat3 mv = mat3(modelViewMatrix); vec3 aV = mv * a; vec2 q = vec2(-aV.y, aV.x); float l = length(q);
+  vec3 p = l < 1e-4 ? vec3(0.0, 1.0, 0.0) : vec3(q / l, 0.0);
+  if (p.y < 0.0) p = -p;
+  return transpose(mv) * p;                                      // la vista e lo specchio sono ortogonali
 }
 void telaio(int i, out vec3 El, out vec3 Eu, out vec3 a, out vec3 v, out vec3 n){
   Eu = nodo(float(2 * i)); El = nodo(float(2 * i + 1)); a = normalize(Eu - El);
@@ -340,7 +350,7 @@ vec3 fibraP(float s){
   vec3 P = mix(El, Eu, s) + v * f1.x + n * f1.y;
   if (f1.z > 0.5) {                     // grafico: il tempo corre lungo l'asta, il valore la sposta di lato; il neurite e' solo grana
     float y = texelFetch(curve, ivec2(int(floor(s * ${NF - 1}.0 + 0.5)), int(f1.w + 0.5)), 0).r;
-    P += v * ((y - 0.5) * w * 0.85 + dev * 0.08);
+    P += versoGrafico(a) * ((y - 0.5) * w + dev * 0.08);
   } else P += v * dev * 0.35;
   return P;
 }
@@ -358,7 +368,7 @@ void main(){
     vec3 fc = texelFetch(fcol, ivec2(int(fr), 0), 0).rgb;
     float ora = 1.0 + 1.6 * exp(-abs(fr - nCur) / 2.0);
     vCol = fc * (fr <= nCur ? 1.15 : 0.22) * (0.85 + 0.3 * max(lc.r, max(lc.g, lc.b))) * ora;
-    gl_Position = nastro(P, P1 - P0, 0.018, aSide, k);
+    gl_Position = nastro(P, P1 - P0, 0.024, aSide, k);
   } else {
     vCol = (mix(tc, lc + 0.35 * tc, aS) * 1.2 + tinta * 0.10) * kc;            // in cima la coltura, in fondo il «tu»
     gl_Position = nastro(P, P1 - P0, 0.011, aSide, k);
@@ -402,7 +412,7 @@ attribute float aFrame, aStrut, aAmp, aCurve; attribute vec3 aCol; varying vec3 
 void main(){
   int i = int(aStrut + 0.5); vec3 El, Eu, a, v, n; telaio(i, El, Eu, a, v, n);
   vec3 P = mix(El, Eu, aFrame / ${NF - 1}.0);
-  if (aCurve > -0.5) P += v * (texelFetch(curve, ivec2(int(aFrame + 0.5), int(aCurve + 0.5)), 0).r - 0.5) * astaW[i] * 0.85;
+  if (aCurve > -0.5) P += versoGrafico(a) * (texelFetch(curve, ivec2(int(aFrame + 0.5), int(aCurve + 0.5)), 0).r - 0.5) * astaW[i];
   P += n * 0.02;
   float age = (nCur - aFrame) / ${f(FPS)};
   float fl = age >= 0.0 ? exp(-age / 0.45) : 0.0;
@@ -996,11 +1006,17 @@ function piegaTerminale(d0, k) {
   piega[k].lerp(_Y, q).normalize();
 }// dopo la fisica: nomi, scritte, attacchi, centro e raggio della struttura per l'ombra
 const Tref = Math.max(M.RETE.T_rif_sfera, 1e-6);
+const _nP = new THREE.Vector3(), _nU = new THREE.Vector3();
 function dopoFisica() {
-  for (const [i, sp] of nomi) {                              // nome sotto l'estremita' bassa, lungo l'asse
+  // nome all'inizio del grafico (l'estremita' da cui parte il tempo), sotto di essa sullo schermo; da lontano non scende
+  // sotto ~26 px di altezza (prima, a 8-10 di distanza, le lettere erano di 5-9 px)
+  const tanM = Math.tan(camera.fov * Math.PI / 360); _nU.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  for (const [i, sp] of nomi) {
     vA.set(nodiData[(2 * i + 1) * 4], nodiData[(2 * i + 1) * 4 + 1], nodiData[(2 * i + 1) * 4 + 2]);
     vB.set(nodiData[2 * i * 4], nodiData[2 * i * 4 + 1], nodiData[2 * i * 4 + 2]).sub(vA).normalize();
-    vA.addScaledVector(vB, -0.16); sp.position.set(-vA.x, vA.y - 0.04, vA.z);
+    vA.addScaledVector(vB, -0.1); _nP.set(-vA.x, vA.y, vA.z);
+    const h = Math.max(0.105, 26 * 2 * Math.max(0.3, _nP.distanceTo(camera.position)) * tanM / innerHeight);
+    sp.scale.set(h * 0.56 / 0.105, h, 1); sp.position.copy(_nP).addScaledVector(_nU, -(0.12 + 0.75 * h));
   }
   for (const [i, mat] of scritte) mat.uniforms.k.value = comp[i] < 0.5 ? 0.45 : 1.0;
   const anc = SF.uniforms.anc.value;
@@ -1050,39 +1066,328 @@ const sx = sinC.getContext('2d');
 // separato dalla frase. La frase e' bianca; sta su un suo strato a fusione normale (non piu' in «schiarire» sopra la
 // scena, che sulle parti chiare la cancellava) e un'ombra scura e morbida, senza colore, la stacca dal fondo.
 // Al centro: stessa grandezza, a meta' altezza dello schermo.
-const frase = document.getElementById('frase'), fx = frase.getContext('2d'), guidaEl = document.getElementById('guida');
-let hudN = -2, hudS = '';                                     // si ridisegna solo quando cambia il fotogramma o un tasto
-function sovra(forza) {
-  const W = hud.width, H = hud.height;
-  const n = indice(), stato = `${contOn}|${fraseOn}|${fraseCentro}`;
-  if (!forza && n === hudN && stato === hudS && video.readyState >= 2) return;
-  hudN = n; hudS = stato;
-  hx.clearRect(0, 0, W, H); fx.clearRect(0, 0, frase.width, frase.height);
-  if (video.readyState < 2) { hudN = -2; return; }
-  // i pannelli finiscono sopra la ghiera e i tasti
-  const gb = guidaEl.getBoundingClientRect(), basso = gb.height ? Math.max(110, innerHeight - gb.top + 14) : 110;
-  const k = Math.min(H / 1080, W / 1920 * 1.25, (H - basso * W / innerWidth) / 960), hh = 900 * k;
-  if (contOn) [[M.REG.pannelloL, M.PANNELLI[0], 0], [M.REG.pannelloR, M.PANNELLI[1], 1]].forEach(([r, s, j]) => {
-    const ww = (s[1] * hh) / s[0];
-    hx.drawImage(video, r[0], r[1], s[1], s[0], j === 0 ? 14 * k : W - 14 * k - ww, 60 * k, ww, hh);
-  });
-  if (!fraseOn) return;
-  const a = M.REG.sinA, b = M.REG.sinB;
-  sx.clearRect(0, 0, 1024, 54);
-  sx.drawImage(video, a[0], a[1], a[2], a[3], 0, 0, 512, 54); sx.drawImage(video, b[0], b[1], b[2], b[3], 512, 0, 512, 54);
-  const w = Math.max(1, SINW[Math.min(n, SINW.length - 1)]), sc = 1.5 * k;
-  // le lettere (bianche sul nero nel film) diventano bianco con la loro trasparenza
-  const img = sx.getImageData(0, 0, w, 54), d = img.data;
-  for (let o = 0; o < d.length; o += 4) {
-    const m = Math.max(d[o], d[o + 1], d[o + 2]);
-    d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = Math.max(0, Math.min(255, (m - 22) * 1.3));
+// ------------------------------------------------------------------ i contatori, disegnati dal vivo
+// L'autore, 17/12 notte: «rendi più leggibili i contatori portandoli fino alla base (ma sempre sopra i tasti)», poi
+// «approfittiamone per aggiornare, integrare e migliorare i contatori». Prima erano le immagini di pannelli_tcs.py
+// incollate nell'atlante video a 256 x 691 px: ingranditi si sfocavano, e sulle parti chiare della parete la fusione
+// «schiarire» li sbiadiva. Ora la pagina li disegna con le stesse serie del film intero (contatori.bin, esportate da
+// esporta_contatori.py senza ricalcolo), nitidi a ogni grandezza, su uno strato a fusione normale con un velo scuro morbido,
+// senza colore e senza bordi. Ciascun pannello scende fin sopra i tasti che ha sotto (a sinistra la ghiera e i modi, a
+// destra i tasti): largo al piu' un quarto dello schermo (meno di un terzo sui piccoli), riempie l'altezza allungando i
+// grafici, non le scritte. Colori come nella v7: solo il rosso e il blu del film, la posizione fra i due segue la tinta di
+// ogni fotogramma; in blu cio' che passa (accesso, trasporto, capacita', traccia, traiettoria), in rosso cio' che resiste o
+// costa (inibizione, carico, residuo, perdita); titoli bianchi.
+// Aggiornati sulla ricomposizione estesa TCS0 v0.5 (TCS0_RICOMPOSIZIONE_ESTESA_v0_5.md, l'ultima):
+// - «C · CARICO  T · CAPACITÀ» al posto di «ρ = C/T»: C e T sono profili situati e «non esiste qui un rapporto C/T
+//   universale» (riga 82); il loro rapporto resta come numero di questo modello, senza soglia;
+// - «H · MEMORIA CONFIGURAZIONALE»: H e' «la storia che modifica le prosecuzioni» (§2.7, riga 120); la prova
+//   controfattuale lo mostra: con la traccia azzerata a f417 la prosecuzione e' uguale fino a f421 e diverge da f422;
+// - «Ω · RESIDUO» resta: un residuo relativo a un'articolazione (§2.4, riga 94), qui ai canali del modello.
+// Integrati:
+// - TENSEGRITÀ (a sinistra), dal vivo, dalla fisica della pagina. «La tensegrità interroga il modo in cui una tenuta è
+//   distribuita tra relazioni e portatori» (riga 124): le aste (portatori) e quanto ciascuna e' compressa; i cavi
+//   (relazioni) e quanti portano davvero il carico (numero effettivo, come per W); la parte del carico ridistribuita dal
+//   corpo di chi guarda e dai colpi del suono, negli ultimi 10 s. E' la struttura dell'opera, non il modello del cervello.
+// - Ψ · SINTESI DI SCALA (a destra; l'autore: «a destra c'è ancora spazio per aggiungere qualcosa di fondamentale per la
+//   TCS, forse dalle sue ultime versioni»). §3.4 e A.1: una dinamica macro autonoma esiste solo se stati con la stessa
+//   sintesi hanno, dopo l'aggiornamento, ancora la stessa sintesi; A.4: aggiungere coordinate puo' ridurre una perdita
+//   che dipende dalla grana. Ψ porta gli 82 canali di accesso al solo n_eff: in rosso quanto il passo successivo resta
+//   imprevedibile dalla sola sintesi (a parita' di ingresso), in blu quanto resta aggiungendo le quattro coordinate dello
+//   spazio degli stati. Prova empirica approssimata, calcolata in esporta_contatori.py; il resto non prova un Ω_rac.
+const CTD = lettore(CTB, CTJ.indice), Q = {};
+for (const k of Object.keys(CTJ.indice)) Q[k] = CTD(k);
+const NQ = CTJ.NF, VW = 520, PAD = 16;
+const R0c = [1, 0.65, 0.71], B0c = [0.62, 0.71, 1];
+function col7(m, sat, fam, k = 1) {                              // come colore7 di pannelli_tcs.py
+  if (fam != null) m = 0.4 * m + 0.6 * fam;
+  const b = [0, 1, 2].map((i) => m * R0c[i] + (1 - m) * B0c[i]), mx = Math.max(b[0], b[1], b[2]);
+  const a = Math.min(0.72, Math.max(0.42, 0.42 + sat));
+  return b.map((v) => Math.round(Math.min(255, Math.max(0, 196 * (1 - a + (a * v) / mx) * k))));
+}
+const css = (c, k = 1) => `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`;
+const FILM = [], BLU = [], ROS = [];
+for (let f = 0; f < NQ; f++) { FILM.push(col7(Q.m[f], Q.sat[f])); BLU.push(col7(Q.m[f], Q.sat[f], 0)); ROS.push(col7(Q.m[f], Q.sat[f], 1)); }
+const C_BIANCO = 'rgb(240,240,240)', C_VAL = 'rgb(178,192,200)', C_LAB = 'rgb(138,154,165)', C_DIM = 'rgb(38,46,52)', C_CUR = 'rgb(70,80,88)';
+const FONT = (px) => `${px}px Consolas, "Courier New", monospace`;
+const xf = (f) => (f / (NQ - 1)) * VW;
+const lim01 = (v) => Math.min(1.05, Math.max(0, v));
+const EVL = [0, 1, 2].map((e) => CTJ.eventi.filter((k) => k.l === e));
+const EVC = EVL.map((l) => { const c = new Int16Array(NQ); for (const k of l) c[k.f]++; for (let f = 1; f < NQ; f++) c[f] += c[f - 1]; return c; });
+// ISTANTI (gli istanti reali della coltura) e' gia' definito sopra, da M.ISTANTI: sono gli stessi di CTJ.istanti
+// ---- impaginazione elastica: a allunga i grafici (non le scritte) perche' il pannello arrivi fin sopra i tasti
+function impagina(j, a) {
+  const P = { a, curve: [], titoli: [], basi: [] }; let y = 0;
+  const tit = (t, x, yy) => P.titoli.push([t, x, yy, 30, C_BIANCO]), lab = (t, x, yy) => P.titoli.push([t, x, yy, 24, C_LAB]);
+  if (j === 0) {
+    P.ling = [];
+    ['TESTO', 'MUSICA', 'IMMAGINI'].forEach((nome, e) => {
+      const th = 46 * a, ch = 36 * a, ty = y + 40, cy = ty + th + 8;
+      tit(nome, 0, y + 26); P.basi.push(ty + th);
+      P.curve.push({ x: 0, y: cy, w: VW, h: ch, v: (f) => Q.lang[f * 3 + e], c: FILM, lw: 3 });
+      P.ling.push({ y, ty, th, cy, ch }); y = cy + ch + 20;
+    });
+    P.tempi = y; tit('TEMPI', 0, y + 26);
+    const sh = 24 * a; P.sh = sh;
+    P.righe = [0, 1, 2, 3].map((k) => y + 64 + k * (38 + sh));
+    ['coltura', 'modello', 'racconto', 'adattamento'].forEach((nome, k) => lab(nome, 0, P.righe[k]));
+    P.strisce = P.righe.map((r) => r + 10);
+    P.curve.push({ x: 0, y: P.strisce[2], w: VW, h: sh, v: (f) => Q.rel[f], c: FILM, lw: 2 });
+    P.curve.push({ x: 0, y: P.strisce[3], w: VW, h: sh, v: (f) => Q.adapt[f], c: FILM, lw: 2 });
+    y = P.strisce[3] + sh + 28;
+    const T = (P.tens = { y }); tit('TENSEGRITÀ', 0, y + 26);
+    T.l1 = y + 62; T.h1 = 52 * a; T.b1 = T.l1 + 12 + T.h1;
+    T.l2 = T.b1 + 24; T.h2 = 40 * a; T.b2 = T.l2 + 10 + T.h2;
+    T.l3 = T.b2 + 26; T.y3 = T.l3 + 12; T.h3 = 34 * a;
+    lab('aste', 0, T.l1); lab('cavi', 0, T.l2); lab('ridistribuito', 0, T.l3);
+    y = T.y3 + T.h3 + 14;
+    tit('SCALA  ℓ^Σ = 1', 0, y + 26); y += 34;
+  } else {
+    const A = (P.acc = { y }); tit('W · ACCESSO', 0, y + 26);
+    A.hb = 66 * a; A.b = y + 44 + A.hb; P.basi.push(A.b);
+    P.curve.push({ x: 0, y: A.b + 10, w: VW, h: 30 * a, v: (f) => Q.neff[f], c: BLU, lw: 2 }); y = A.b + 10 + 30 * a + 22;
+    P.tr = y; tit('R · TRASPORTO', 0, y + 26); tit('INIBIZIONE', 262, y + 26);
+    P.curve.push({ x: 0, y: y + 48, w: VW, h: 76 * a, v: (f) => Q.flow[f], c: BLU, lw: 3 });
+    P.curve.push({ x: 0, y: y + 48, w: VW, h: 76 * a, v: (f) => Q.inh[f], c: ROS, lw: 3 }); y += 48 + 76 * a + 16;
+    P.ct = y; tit('C · CARICO', 0, y + 26); tit('T · CAPACITÀ', 262, y + 26);
+    P.curve.push({ x: 0, y: y + 76, w: VW, h: 76 * a, v: (f) => Q.Tn[f], c: BLU, lw: 3 });
+    P.curve.push({ x: 0, y: y + 76, w: VW, h: 76 * a, v: (f) => Q.Cn[f], c: ROS, lw: 3 }); y += 76 + 76 * a + 16;
+    P.mem = y; tit('H · MEMORIA CONFIGURAZIONALE', 0, y + 26);
+    P.curve.push({ x: 0, y: y + 76, w: VW, h: 76 * a, v: (f) => Q.rel[f], c: BLU, lw: 3 });
+    P.curve.push({ x: 0, y: y + 76, w: VW, h: 76 * a, v: (f) => Q.cfd[f], c: BLU, lw: 3, dash: true }); y += 76 + 76 * a + 16;
+    P.om = y; tit('Ω · RESIDUO', 0, y + 26);
+    P.curve.push({ x: 0, y: y + 42, w: VW, h: 64 * a, v: (f) => Q.res[f], c: ROS, lw: 3 }); y += 42 + 64 * a + 16;
+    P.psi = y; tit('Ψ · SINTESI DI SCALA', 0, y + 26);
+    P.curve.push({ x: 0, y: y + 76, w: VW, h: 64 * a, v: (f) => Q.psi1[f] / 0.9, c: ROS, lw: 3 });
+    P.curve.push({ x: 0, y: y + 76, w: VW, h: 64 * a, v: (f) => Q.psi4[f] / 0.9, c: BLU, lw: 3 }); y += 76 + 64 * a + 16;
+    P.sp = y; tit('SPAZIO DEGLI STATI', 0, y + 26);
+    P.titoli.push([`P1:2 · ${(100 * CTJ.pv).toFixed(1)}%`, 0, y + 58, 22, C_VAL], [`P3:4 · ${(100 * CTJ.pv34).toFixed(1)}%`, 270, y + 58, 22, C_VAL]);
+    P.traj = [{ x: 0, y: y + 72, w: 250, h: 176 * a, q: Q.pca, lim: CTJ.pca_lim }, { x: 270, y: y + 72, w: 250, h: 176 * a, q: Q.pca34, lim: CTJ.pca34_lim }];
+    y += 72 + 176 * a + 10;
   }
-  sx.putImageData(img, 0, 0);
-  const X = (W - w * sc) / 2, Y = fraseCentro ? (H - 54 * sc) / 2 : 14 * k;
-  fx.save(); fx.shadowColor = 'rgba(0, 0, 0, 0.9)'; fx.shadowBlur = Math.max(4, 9 * k);
-  fx.drawImage(sinC, 0, 0, w, 54, X, Y, w * sc, 54 * sc); fx.drawImage(sinC, 0, 0, w, 54, X, Y, w * sc, 54 * sc);
-  fx.restore();
-  fx.drawImage(sinC, 0, 0, w, 54, X, Y, w * sc, 54 * sc);
+  P.H = y; return P;
+}
+const LAY = [impagina(0, 1), impagina(1, 1)];
+const ELAST = [0, 1].map((j) => { const h1 = impagina(j, 1).H, h2 = impagina(j, 2).H; return { H0: 2 * h1 - h2, Hs: h2 - h1 }; });
+const pTraj = (t, f) => [t.x + ((t.q[2 * f] - t.lim[0][0]) / Math.max(t.lim[1][0] - t.lim[0][0], 1e-12)) * t.w,
+                         t.y + t.h - ((t.q[2 * f + 1] - t.lim[0][1]) / Math.max(t.lim[1][1] - t.lim[0][1], 1e-12)) * t.h];
+// ---- tratti incrementali: il passato non cambia, si aggiunge solo il pezzo nuovo
+function tratta(g, c, f0, f1) {
+  g.lineWidth = c.lw; g.lineJoin = 'round'; g.lineCap = 'round';
+  let col = null, aperto = false;
+  for (let f = Math.max(0, f0); f < f1; f++) {
+    const a = c.v(f), b = c.v(f + 1);
+    if ((c.dash && Math.floor(f / 3) % 3 === 2) || !(Number.isFinite(a) && Number.isFinite(b))) { if (aperto) g.stroke(); aperto = false; continue; }
+    const cc = css(c.c[f]);
+    if (!aperto || cc !== col) {
+      if (aperto) g.stroke();
+      g.strokeStyle = col = cc; g.beginPath(); g.moveTo(c.x + xf(f), c.y + c.h - lim01(a) * c.h); aperto = true;
+    }
+    g.lineTo(c.x + xf(f + 1), c.y + c.h - lim01(b) * c.h);
+  }
+  if (aperto) g.stroke();
+}
+function aggiungi(j, g, f0, f1) {                                 // tutto cio' che si accumula da f0 (escluso) a f1
+  const P = LAY[j];
+  for (const c of P.curve) tratta(g, c, f0, f1);
+  if (j === 0) {
+    for (let e = 0; e < 3; e++) for (const k of EVL[e]) if (k.f > f0 && k.f <= f1) tacca(g, P.ling[e], k, 1);
+    for (let f = Math.max(0, f0 + 1); f <= f1; f++) {
+      if (ISTANTI.has(f)) { g.strokeStyle = css(FILM[f]); g.lineWidth = 2; g.beginPath(); g.moveTo(xf(f), P.strisce[0]); g.lineTo(xf(f), P.strisce[0] + P.sh); g.stroke(); }
+      if (f > 0) { g.fillStyle = css(FILM[f], 0.8); g.fillRect(xf(f - 1), P.strisce[1] + P.sh / 2 - 6, xf(f) - xf(f - 1) + 0.6, 12); }
+    }
+  } else {
+    g.lineWidth = 2; g.lineCap = 'round';
+    for (const t of P.traj) for (let f = Math.max(1, f0 + 1); f <= f1; f++) {
+      const a = pTraj(t, f - 1), b = pTraj(t, f);
+      g.strokeStyle = css(BLU[f], 0.25 + (0.75 * f) / (NQ - 1)); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+    }
+  }
+}
+function tacca(g, L, k, kk) {                                    // attacco di un linguaggio: colore del film all'attacco
+  const x = xf(k.f), hh = L.th * (0.45 + (0.45 * k.a) / 1.3), c = css(col7(k.m, k.s, null, kk));
+  g.strokeStyle = c; g.lineWidth = 4; g.lineCap = 'butt'; g.beginPath(); g.moveTo(x, L.ty + L.th - hh); g.lineTo(x, L.ty + L.th); g.stroke();
+  if (k.tu) { g.fillStyle = c; g.font = FONT(18); g.fillText('tu', x + 5, L.ty + L.th - hh + 2); }
+}
+function statico(j, g) {
+  const P = LAY[j];
+  g.textBaseline = 'alphabetic';
+  for (const [t, x, y, px, c] of P.titoli) { g.font = FONT(px); g.fillStyle = c; g.fillText(t, x, y); }
+  g.strokeStyle = C_DIM; g.lineWidth = 1;
+  for (const c of P.curve) { g.beginPath(); g.moveTo(c.x, c.y + c.h + 0.5); g.lineTo(c.x + c.w, c.y + c.h + 0.5); g.stroke(); }
+  for (const y of P.basi) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(VW, y + 0.5); g.stroke(); }
+  if (j === 0) {
+    for (let e = 0; e < 3; e++) for (const k of EVL[e]) tacca(g, P.ling[e], k, 0.32);
+    g.strokeStyle = C_DIM; g.lineWidth = 2;
+    for (const f of ISTANTI) { g.beginPath(); g.moveTo(xf(f), P.strisce[0]); g.lineTo(xf(f), P.strisce[0] + P.sh); g.stroke(); }
+    g.lineWidth = 1; g.beginPath(); g.moveTo(0, P.strisce[1] + P.sh / 2 + 6.5); g.lineTo(VW, P.strisce[1] + P.sh / 2 + 6.5); g.stroke();
+  }
+}
+// ---- dal vivo: valori, barre, punto presente, tensegrita'
+const STORIA = new Float32Array(250); let storiaI = 0, storiaT = 0;
+function ultimo(g, c, n) {
+  const v = c.v(n); if (!Number.isFinite(v)) return;
+  g.fillStyle = css(c.c[n]); g.beginPath(); g.arc(c.x + xf(n), c.y + c.h - lim01(v) * c.h, 4.5, 0, 2 * Math.PI); g.fill();
+}
+const tst = (g, t, x, y, px, c) => { g.font = FONT(px); g.fillStyle = c; g.fillText(t, x, y); };
+const campione = (g, x0, x1, y, c, tratteggio) => {
+  g.strokeStyle = c; g.lineWidth = 3; g.lineCap = 'butt'; g.setLineDash(tratteggio ? [9, 7] : []);
+  g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.setLineDash([]);
+};
+function vivo(j, g, n) {
+  const P = LAY[j], x = xf(n);
+  g.textBaseline = 'alphabetic';
+  for (const c of P.curve) ultimo(g, c, n);
+  if (j === 0) {
+    g.strokeStyle = C_CUR; g.lineWidth = 1;
+    P.ling.forEach((L, e) => {
+      tst(g, `${EVC[e][n]}/${EVL[e].length}`, 230, L.y + 26, 26, C_VAL);
+      g.beginPath(); g.moveTo(x, L.ty - 4); g.lineTo(x, L.cy + L.ch); g.stroke();
+    });
+    const tk = Math.floor((180 * n) / 1749);
+    [`t${String(tk).padStart(3, '0')}`, `f${String(n).padStart(4, '0')}`, Q.rel[n].toFixed(2), Q.adapt_raw[n].toFixed(3)]
+      .forEach((v, k) => tst(g, v, 230, P.righe[k], 24, C_VAL));
+    g.strokeStyle = C_CUR; g.lineWidth = 1; g.beginPath(); g.moveTo(x, P.strisce[0] - 4); g.lineTo(x, P.strisce[3] + P.sh + 4); g.stroke();
+    tensegrita(g, P.tens, n);
+  } else {
+    const a0 = n * 82, bw = VW / 82, cb = css(BLU[n]), cr = css(ROS[n]), A = P.acc;
+    tst(g, `n_eff ${Q.neff_raw[n].toFixed(0)} / 82`, 262, A.y + 26, 24, C_VAL);
+    g.fillStyle = cb;
+    for (let i = 0; i < 82; i++) { const h = (Q.access[a0 + i] / 255) * A.hb; g.fillRect(i * bw, A.b - h, bw * 0.62, h); }
+    campione(g, 0, 229, P.tr + 38, cb); campione(g, 262, 438, P.tr + 38, cr);
+    campione(g, 0, 190, P.ct + 38, cr); campione(g, 262, 474, P.ct + 38, cb);
+    tst(g, `C/T ${Q.rho[n].toFixed(2)} · rifiutato ${Q.refused[n].toFixed(1)}`, 0, P.ct + 64, 24, C_VAL);
+    tst(g, `traccia ${Q.rel[n].toFixed(2)}`, 0, P.mem + 56, 24, C_VAL); campione(g, 0, 120, P.mem + 66, cb);
+    const d = Q.cfd_raw[n];
+    tst(g, `differenza ${Number.isFinite(d) ? d.toFixed(3) : '—'}`, 262, P.mem + 56, 24, C_VAL); campione(g, 262, 420, P.mem + 66, cb, true);
+    tst(g, Q.res_raw[n].toFixed(2), 262, P.om + 26, 26, C_VAL);
+    tst(g, `n_eff ${(100 * Q.psi1[n]).toFixed(0)}%`, 0, P.psi + 56, 24, C_VAL); campione(g, 0, 150, P.psi + 66, cr);
+    tst(g, `+ P1:4 ${(100 * Q.psi4[n]).toFixed(0)}%`, 262, P.psi + 56, 24, C_VAL); campione(g, 262, 450, P.psi + 66, cb);
+    g.fillStyle = C_BIANCO;
+    for (const t of P.traj) { const p = pTraj(t, n); g.beginPath(); g.arc(p[0], p[1], 5, 0, 2 * Math.PI); g.fill(); }
+  }
+}
+function tensegrita(g, T, n) {
+  const cr = css(ROS[n]), cb = css(BLU[n]);
+  let car = 0; for (let i = 0; i < 10; i++) if (comp[i] >= 0.5) car++;
+  tst(g, `${car}/10 caricate`, 230, T.l1, 24, C_VAL);
+  const bw = VW / 10;
+  for (let i = 0; i < 10; i++) {                                 // compressione di ciascuna asta (11,8 la massima del calcolo)
+    const h = Math.min(1, comp[i] / 12) * T.h1, x0 = i * bw + bw * 0.22;
+    if (comp[i] >= 0.5) { g.fillStyle = cr; g.fillRect(x0, T.b1 - h, bw * 0.56, h); }
+    else { g.strokeStyle = C_DIM; g.lineWidth = 1.5; g.strokeRect(x0 + 0.75, T.b1 - 5.25, bw * 0.56 - 1.5, 4.5); }
+  }
+  let S = 0, E = 0, dif = 0, base = 0;
+  for (let c = 0; c < NC; c++) S += Math.max(0, fVivo[10 + c]);
+  for (let c = 0; c < NC; c++) { const p = Math.max(0, fVivo[10 + c]) / Math.max(S, 1e-9); if (p > 0) E -= p * Math.log(p); }
+  for (let m = 0; m < 10 + NC; m++) { dif += Math.abs(fVivo[m] - fBase[m]); base += Math.abs(fBase[m]); }
+  tst(g, `n_eff ${Math.exp(E).toFixed(0)} / ${NC}`, 230, T.l2, 24, C_VAL);
+  g.fillStyle = cb; const cw = VW / NC;
+  for (let c = 0; c < NC; c++) {                                 // tensione di ciascun cavo (radice: poche tirano molto)
+    const h = Math.sqrt(Math.min(1, Math.max(0, fVivo[10 + c]) / 28)) * T.h2; g.fillRect(c * cw, T.b2 - h, cw * 0.6, h);
+  }
+  g.strokeStyle = C_DIM; g.lineWidth = 1; g.beginPath(); g.moveTo(0, T.b2 + 0.5); g.lineTo(VW, T.b2 + 0.5); g.stroke();
+  const r = dif / Math.max(base, 1e-9), ora = performance.now();
+  if (ora - storiaT > 40) { storiaT = ora; STORIA[storiaI] = r; storiaI = (storiaI + 1) % STORIA.length; }
+  const chi = spintaMax > 0 ? ' · tu' : scossa.a !== 0 ? ' · colpo' : '';
+  tst(g, `${(100 * r).toFixed(0)}%${chi}`, 230, T.l3, 24, C_VAL);
+  let mx = 0.1; for (let i = 0; i < STORIA.length; i++) mx = Math.max(mx, STORIA[i]);
+  const y0 = T.y3, h = T.h3;
+  g.strokeStyle = C_DIM; g.beginPath(); g.moveTo(0, y0 + h + 0.5); g.lineTo(VW, y0 + h + 0.5); g.stroke();
+  g.strokeStyle = C_VAL; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+  for (let i = 0; i < STORIA.length; i++) {
+    const v = STORIA[(storiaI + i) % STORIA.length], px = (i / (STORIA.length - 1)) * VW, py = y0 + h - (v / mx) * h;
+    if (i) g.lineTo(px, py); else g.moveTo(px, py);
+  }
+  g.stroke();
+}
+// ---- composizione: velo, pannelli (memoria dei tratti + parte viva), frase
+const frase = document.getElementById('frase'), fx = frase.getContext('2d'), guidaEl = document.getElementById('guida'), tastiEl = document.getElementById('tasti');
+const PANC = [0, 1].map(() => ({ cv: document.createElement('canvas'), s: 0, a: 0, n: -1 }));
+const veloC = document.createElement('canvas'); let veloK = '';
+// la frase sulla scheda grafica (17/12 notte). Prima la pagina la rileggeva dal video sul processore a ogni fotogramma
+// (12-15 ms ciascuna): con la frase accesa scendeva a 19-26 quadri al secondo, spenta a 60, e abbassava la risoluzione
+// credendo lenta la scena. Ora la disegna uno shader dalla tessitura del video che la scena ha gia': le lettere bianche
+// con la stessa trasparenza di prima ((m - 22) * 1,3 su 255) e la stessa ombra scura e morbida, senza colore (sfocatura
+// gaussiana di raggio bl, due passate a 0,9).
+let frN = -2;
+const frScene = new THREE.Scene(), frCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const frU = { atl: { value: atl }, rA: { value: V4(M.REG.sinA) }, rB: { value: V4(M.REG.sinB) }, box: { value: new THREE.Vector4() },
+              w: { value: 1 }, sc: { value: 1 }, bl: { value: 4 }, mg: { value: 10 } };
+const frMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  uniforms: frU, transparent: true, depthTest: false, depthWrite: false, premultipliedAlpha: true,
+  blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  vertexShader: `uniform vec4 box; uniform float w, mg; varying vec2 vP;
+    void main(){ vP = vec2(mix(-mg, w + mg, uv.x), mix(54.0 + mg, -mg, uv.y)); gl_Position = vec4(mix(box.xy, box.zw, uv), 0.0, 1.0); }`,
+  fragmentShader: `uniform sampler2D atl; uniform vec4 rA, rB; uniform float w, sc, bl; varying vec2 vP;
+    float lett(vec2 p){                                    // p: pixel della riga composta (1024 x 54), y verso il basso
+      if (p.x < 0.0 || p.y < 0.0 || p.y > 54.0 || p.x > w) return 0.0;
+      bool a = p.x < 512.0; vec4 r = a ? rA : rB; vec2 t = vec2((a ? p.x : p.x - 512.0) / 512.0, p.y / 54.0);
+      vec3 c = texture2D(atl, vec2((r.x + t.x * r.z) / ${f(AW)}, 1.0 - (r.y + t.y * r.w) / ${f(AH)})).rgb;
+      return clamp((max(c.r, max(c.g, c.b)) * 255.0 - 22.0) * 1.3 / 255.0, 0.0, 1.0);
+    }
+    void main(){
+      float a = lett(vP), s = 0.0, ws = 0.0, sg = 0.5 * bl / sc;
+      for (int i = 0; i < 3; i++) for (int j = 0; j < 8; j++) {
+        float r = (float(i) + 0.6) * 0.75 * sg, ang = (float(j) + 0.5 * float(i)) * 0.7853982;
+        float g = exp(-0.5 * r * r / (sg * sg)) * r; s += g * lett(vP + r * vec2(cos(ang), sin(ang))); ws += g;
+      }
+      s = s / ws; float o = 1.0 - (1.0 - 0.9 * s) * (1.0 - 0.9 * s);
+      gl_FragColor = vec4(vec3(a), a + o * (1.0 - a));
+    }`,
+}));
+frMesh.frustumCulled = false; frScene.add(frMesh);
+function pannello(j, s, a, n) {                                  // la memoria dei tratti di un pannello, fino a n
+  const p = PANC[j], g = p.cv.getContext('2d');
+  if (p.s !== s || p.a !== a || n < p.n) {
+    if (p.a !== a) LAY[j] = impagina(j, a);
+    p.cv.width = Math.ceil((VW + 2 * PAD) * s); p.cv.height = Math.ceil((LAY[j].H + 2 * PAD) * s);
+    p.s = s; p.a = a; g.setTransform(s, 0, 0, s, PAD * s, PAD * s); statico(j, g); p.n = -1;
+  }
+  if (n > p.n) { g.setTransform(s, 0, 0, s, PAD * s, PAD * s); aggiungi(j, g, p.n, n); p.n = n; }
+  return p.cv;
+}
+function sovra(forza) {
+  const W = frase.width, H = frase.height, n = Math.max(0, Math.min(NQ - 1, indice()));
+  fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, 0, W, H);
+  const gb = guidaEl.getBoundingClientRect(), tb = tastiEl.getBoundingClientRect(), dpr = W / innerWidth;
+  const basso = gb.height ? Math.max(110, innerHeight - gb.top + 14) : 110;
+  const k = Math.min(H / 1080, (W / 1920) * 1.25, (H - (basso * W) / innerWidth) / 960);   // misura della frase
+  const larg = [0, 0];
+  if (contOn) {
+    const mg = 12 * dpr, cima = fraseOn && !fraseCentro ? Math.max(mg, 60 * k) : mg, quota = innerWidth < 900 ? 0.3 : 0.25;
+    const fondo = [(gb.height ? gb.top : innerHeight - 110) * dpr - mg, (tb.height ? tb.top : innerHeight - 60) * dpr - mg];
+    const rett = [0, 1].map((j) => {
+      // larghezza al piu' quota dello schermo; i grafici si allungano (a fino a 2,4) o si accorciano (fino a 0,45)
+      // perche' il pannello occupi l'altezza disponibile; le scritte restano della stessa misura
+      const hAv = fondo[j] - cima, sw = (W * quota) / (VW + 2 * PAD), E = ELAST[j];
+      let a = (hAv / sw - 2 * PAD - E.H0) / E.Hs;
+      a = Math.round(Math.min(2.4, Math.max(0.45, a)) * 50) / 50;
+      const s = Math.max(0.05, Math.min(sw, hAv / (E.H0 + a * E.Hs + 2 * PAD)));
+      const ww = (VW + 2 * PAD) * s; larg[j] = ww + mg;
+      return [j, j === 0 ? mg - PAD * s * 0.5 : W - mg - ww + PAD * s * 0.5, s, a];
+    });
+    const chiave = `${W}x${H}|${Math.round(cima)}|` + rett.map((q) => `${Math.round(q[1])},${q[2].toFixed(4)},${q[3]}`).join('|');
+    if (chiave !== veloK) {                                      // il velo si ridisegna solo se cambiano le misure
+      veloK = chiave; veloC.width = W; veloC.height = H; const vx = veloC.getContext('2d'), F = 1e5;
+      vx.shadowColor = 'rgba(0, 0, 0, 0.7)'; vx.shadowBlur = 30 * dpr; vx.shadowOffsetX = F;   // solo l'ombra, sfumata
+      for (const [j, X, s, a] of rett) vx.fillRect(X - F + 6 * s, cima + 6 * s, (VW + 2 * PAD - 12) * s, (ELAST[j].H0 + a * ELAST[j].Hs + 2 * PAD - 12) * s);
+    }
+    fx.drawImage(veloC, 0, 0);
+    for (const [j, X, s, a] of rett) {
+      fx.drawImage(pannello(j, s, a, n), Math.round(X), Math.round(cima));
+      fx.setTransform(s, 0, 0, s, Math.round(X) + PAD * s, Math.round(cima) + PAD * s); vivo(j, fx, n); fx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+  }
+  if (!fraseOn || video.readyState < 2) return;
+  // al centro la frase sta fra i due pannelli: stessa grandezza per tutte le righe, ridotta (al piu' del 40%) quanto serve
+  // perche' la riga piu' lunga (895 px) non copra i contatori
+  const spazio = W - 2 * Math.max(larg[0], larg[1]);
+  const sc = fraseCentro && contOn ? Math.min(1.5 * k, Math.max(0.9 * k, spazio / 895)) : 1.5 * k;
+  const w = Math.max(1, SINW[Math.min(n, SINW.length - 1)]), bl = Math.max(4, 9 * k), mg = Math.ceil(bl * 2.5);
+  const X = Math.round((W - w * sc) / 2), Y = Math.round(fraseCentro ? (H - 54 * sc) / 2 : 14 * k);
+  frU.box.value.set(((X - mg) / W) * 2 - 1, 1 - ((Y + 54 * sc + mg) / H) * 2, ((X + w * sc + mg) / W) * 2 - 1, 1 - ((Y - mg) / H) * 2);
+  frU.w.value = w; frU.sc.value = sc; frU.bl.value = bl; frU.mg.value = mg / sc;
+  const ac = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(null); renderer.render(frScene, frCam); renderer.autoClear = ac;
 }
 
 // ------------------------------------------------------------------ navigazione: volo libero, con «segui il film»
@@ -1333,7 +1638,7 @@ function leva(el, scrivi) {
 leva(document.getElementById('leva'), (x, y) => { nav.leva.x = x; nav.leva.y = y; });
 leva(document.getElementById('quota'), (x, y) => { nav.quota = y; });
 const modo = (id, f) => document.getElementById(id).addEventListener('click', (e) => { f(); e.currentTarget.blur(); });
-modo('segui', () => { interrompi(); segui(!nav.segui); });
+modo('segui', () => { interrompi(); segui(!nav.segui); nav.seguiTolto = !nav.segui; });
 modo('mouse', () => { nav.mouseVolo = !nav.mouseVolo; bMouse.classList.toggle('attivo', nav.mouseVolo); cv.classList.toggle('vola', nav.mouseVolo); });
 modo('giro', () => { if (nav.giro) smettiGiro(); else avviaGiro(); });
 modo('presente', alPresente); modo('dentro', dentro); modo('voltati', voltati); modo('centro', torna);
@@ -1344,6 +1649,13 @@ let tGesto = performance.now();
 const sveglia = () => { tGesto = performance.now(); for (const q of quieti) q.classList.remove('quieto'); };
 for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, sveglia, { passive: true });
 setInterval(() => { if (performance.now() - tGesto > 4000 && !aperto()) for (const q of quieti) q.classList.add('quieto'); }, 500);
+// «segui il film» riparte da solo (l'autore, 17/12 notte: «fai partire in automatico anche quello del segui filmato»):
+// all'ingresso e' acceso; se un gesto lo ha spento (guardarsi intorno, il doppio clic), torna dopo 12 s senza gesti.
+// Non torna se lo si e' spento col suo tasto, ne' durante il giro.
+setInterval(() => {
+  if (!nav.segui && !nav.seguiTolto && !nav.giro && !nav.volo && !puntatori.size && !nav.tasti.size && !aperto()
+      && performance.now() - tGesto > 12000) segui(true);
+}, 500);
 const premuto = (lista) => lista.some((k) => nav.tasti.has(k));
 function vola(dt) {
   const ora = performance.now();
@@ -1495,7 +1807,7 @@ function misura() {
   const dpr = renderer.getPixelRatio();
   renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  hud.width = frase.width = Math.round(innerWidth * dpr); hud.height = frase.height = Math.round(innerHeight * dpr); hudN = -2;
+  hud.width = frase.width = Math.round(innerWidth * dpr); hud.height = frase.height = Math.round(innerHeight * dpr); frN = -2;
   res.set(innerWidth * dpr, innerHeight * dpr);
   pxs.value = res.y * camera.projectionMatrix.elements[5] / 2;
 }
