@@ -5,9 +5,9 @@
 // anche la luce della struttura (cattura cubica dal centro); il corpo del fruitore spinge la rete in tempo reale
 // (linearizzazione attorno all'equilibrio calcolato per ogni fotogramma) e getta un'ombra che la memoria conserva.
 // Versioni precedenti della parete in _varianti/.
-// Navigazione (17/12): si gira attorno a un perno, all'inizio il centro della struttura, col film davanti («segui il
-// film»). Trascinare gira attorno; rotella o due dita avvicinano; doppio clic o doppio tocco vola in un punto; vedi
-// «navigazione: girare attorno a un punto». Barra spaziatrice: pausa.
+// Navigazione (17/12, seconda versione): volo libero in tutte le direzioni, con «segui il film» all'ingresso; trascinare
+// guarda, W A S D o frecce muovono, E e Q salgono e scendono, doppio clic vola in un punto; vedi «navigazione: volo
+// libero». Barra spaziatrice: pausa.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -1045,14 +1045,19 @@ composer.addPass(new OutputPass());
 let filmOn = true, contOn = true;
 const sinC = document.createElement('canvas'); sinC.width = 1024; sinC.height = 54;
 const sx = sinC.getContext('2d');
-// la frase prende i colori dell'immagine (l'autore, 17/12: «il testo di sinossi si colori dei colori delle immagini in
-// armonia con essi»). Il fotogramma presente, ridotto a NCOL colonne, da' una sfumatura da sinistra a destra: in ogni
-// colonna il colore medio pesato da luce e saturazione (il nero non tinge), portato a piena luce e schiarito di un
-// terzo verso il bianco perche' la frase resti leggibile sul nero; segue l'immagine in ~0,25 s, senza sfarfallio.
-// Un'immagine grigia lascia la frase bianca. Scelta di resa.
+// la frase di Sinossi (l'autore, 17/12): prima «si colori dei colori delle immagini in armonia con essi», poi «la cosa
+// cromatica serviva per renderlo più leggibile. agisci in contrasto». Ora la frase sta su un suo strato, non piu' in
+// «schiarire» sopra la scena (che sulle parti chiare la cancellava): le lettere prendono il colore complementare di quello
+// del fotogramma presente, colonna per colonna (16 colonne; tinta media pesata da luce e saturazione, il nero non tinge),
+// chiaro (L 0,8) e tanto piu' saturo quanto piu' lo e' l'immagine; un'ombra scura e morbida le stacca da qualunque fondo.
+// Un'immagine grigia lascia la frase bianca. Il colore segue l'immagine in ~0,25 s. Scelta di resa.
 const NCOL = 16, campC = document.createElement('canvas'); campC.width = NCOL; campC.height = 6;
 const cx2 = campC.getContext('2d', { willReadFrequently: true });
 const tintaFrase = Array.from({ length: NCOL }, () => [1, 1, 1]);
+function hsl(h, s, l) {                                          // h in giri, s e l in [0,1] -> rgb in [0,1]
+  const k = (n) => (n + h * 12) % 12, a = s * Math.min(l, 1 - l);
+  return [0, 8, 4].map((n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
+}
 function coloriFrase(subito) {
   const r = M.REG.foto;
   cx2.drawImage(video, r[0], r[1], r[2], r[3], 0, 0, NCOL, 6);
@@ -1064,12 +1069,22 @@ function coloriFrase(subito) {
       const mx = Math.max(cr, cg, cb), w = mx * (0.25 + mx - Math.min(cr, cg, cb));
       R += cr * w; G += cg * w; B += cb * w; Wt += w;
     }
-    let c = Wt > 0.01 ? [R / Wt, G / Wt, B / Wt] : [1, 1, 1];
-    const m = Math.max(c[0], c[1], c[2], 1e-4);
-    c = c.map((v) => 0.34 + 0.66 * v / m);
+    let c = [0.96, 0.96, 0.96];
+    if (Wt > 0.01) {
+      const r0 = R / Wt, g0 = G / Wt, b0 = B / Wt, mx = Math.max(r0, g0, b0), mn = Math.min(r0, g0, b0), sat = mx > 1e-3 ? (mx - mn) / mx : 0;
+      if (sat > 0.06) {
+        const d = mx - mn;
+        let h = mx === r0 ? ((g0 - b0) / d) % 6 : mx === g0 ? (b0 - r0) / d + 2 : (r0 - g0) / d + 4;
+        h = ((h / 6) + 1.5) % 1;                                 // + mezzo giro: il complementare
+        const m = liscio((sat - 0.06) / 0.3);
+        const k = hsl(h, 0.35 + 0.45 * Math.min(1, sat * 1.4), 0.8);
+        c = c.map((v, j) => v + (k[j] - v) * m);
+      }
+    }
     for (let k = 0; k < 3; k++) tintaFrase[i][k] += (c[k] - tintaFrase[i][k]) * q;
   }
 }
+const frase = document.getElementById('frase'), fx = frase.getContext('2d');
 let hudN = -2, hudF = null, hudC = null;                      // si ridisegna solo quando cambia il fotogramma del video
 function sovra(forza) {
   const W = hud.width, H = hud.height;
@@ -1077,7 +1092,7 @@ function sovra(forza) {
   if (!forza && n === hudN && filmOn === hudF && contOn === hudC && video.readyState >= 2) return;
   const salto = Math.abs(n - hudN) > 3;
   hudN = n; hudF = filmOn; hudC = contOn;
-  hx.clearRect(0, 0, W, H);
+  hx.clearRect(0, 0, W, H); fx.clearRect(0, 0, frase.width, frase.height);
   if (video.readyState < 2) { hudN = -2; return; }
   // i pannelli finiscono sopra i tasti (navigazione a sinistra, musica/film/testo a destra: 14 + 82 px piu' un margine)
   const k = Math.min(H / 1080, W / 1920 * 1.25, (H - 110 * W / innerWidth) / 960), hh = 900 * k;
@@ -1089,101 +1104,107 @@ function sovra(forza) {
   const a = M.REG.sinA, b = M.REG.sinB;
   sx.clearRect(0, 0, 1024, 54);
   sx.drawImage(video, a[0], a[1], a[2], a[3], 0, 0, 512, 54); sx.drawImage(video, b[0], b[1], b[2], b[3], 512, 0, 512, 54);
-  const w = SINW[Math.min(n, SINW.length - 1)], sc = 1.5 * k;
+  const w = Math.max(1, SINW[Math.min(n, SINW.length - 1)]), sc = 1.5 * k;
   coloriFrase(salto);
-  const g = sx.createLinearGradient(0, 0, Math.max(w, 1), 0);
-  tintaFrase.forEach((c, i) => g.addColorStop(i / (NCOL - 1), `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`));
-  sx.globalCompositeOperation = 'multiply'; sx.fillStyle = g; sx.fillRect(0, 0, w, 54); sx.globalCompositeOperation = 'source-over';
-  hx.drawImage(sinC, 0, 0, w, 54, (W - w * sc) / 2, 14 * k, w * sc, 54 * sc);
+  // le lettere (bianche sul nero nel film) diventano trasparenza; il colore e' quello della colonna
+  const img = sx.getImageData(0, 0, w, 54), d = img.data;
+  for (let x = 0; x < w; x++) {
+    const p = x / Math.max(1, w - 1) * (NCOL - 1), i0 = Math.floor(p), i1 = Math.min(NCOL - 1, i0 + 1), u = p - i0;
+    const c0 = tintaFrase[i0], c1 = tintaFrase[i1];
+    const R = (c0[0] + (c1[0] - c0[0]) * u) * 255, G = (c0[1] + (c1[1] - c0[1]) * u) * 255, B = (c0[2] + (c1[2] - c0[2]) * u) * 255;
+    for (let y = 0; y < 54; y++) {
+      const o = (y * w + x) * 4, m = Math.max(d[o], d[o + 1], d[o + 2]);
+      d[o] = R; d[o + 1] = G; d[o + 2] = B; d[o + 3] = Math.max(0, Math.min(255, (m - 22) * 1.3));
+    }
+  }
+  sx.putImageData(img, 0, 0);
+  const X = (W - w * sc) / 2, Y = 14 * k;
+  fx.save(); fx.shadowColor = 'rgba(0, 0, 0, 0.9)'; fx.shadowBlur = Math.max(4, 9 * k);
+  fx.drawImage(sinC, 0, 0, w, 54, X, Y, w * sc, 54 * sc); fx.drawImage(sinC, 0, 0, w, 54, X, Y, w * sc, 54 * sc);
+  fx.restore();
+  fx.drawImage(sinC, 0, 0, w, 54, X, Y, w * sc, 54 * sc);
 }
 
-// ------------------------------------------------------------------ navigazione: girare attorno a un punto
-// L'autore (17/12): «una navigazione ancora più facile, intuitiva». Prima (16/12) era un volo libero: trascinare
-// girava lo sguardo, ci si spostava con la tastiera. Ora si gira attorno a un perno, come attorno a una scultura:
-// - all'ingresso il perno e' il centro della struttura e lo sguardo «segue il film»: il presente sta davanti, dietro la
-//   struttura (la camera gira attorno al perno quanto serve per tenerlo li'). Quando le bobine si separano segue la
-//   copia piu' vicina allo sguardo; l'altra e' alle spalle;
-// - trascinare (un dito) gira attorno al perno e spegne «segui il film»; la rotella o due dita avvicinano e
-//   allontanano; arrivati vicino al perno si prosegue in avanti, quindi si puo' attraversare la struttura;
-// - doppio clic o doppio tocco su un'asta o sulla parete: si vola li' e quel punto diventa il perno;
-// - tasto destro (o due dita che si spostano insieme): sposta il perno;
-// - tasti in basso a sinistra e tastiera: avanti e indietro (W S, frecce su e giu'), gira attorno (A D, frecce),
-//   Q ed E giu' e su attorno al perno, Maiuscolo piu' veloce; «torna al centro»; «segui il film».
-// Sguardo, perno e distanza inseguono il comando con molle smorzate (niente strappi); i voli sono un'interpolazione
-// di ~1 s interrotta da qualunque gesto. La camera resta sempre dentro la sfera.
-const nav = { yaw: 0, pitch: 0, yawT: 0, pitchT: 0, vY: 0, vP: 0, wY: 0, wP: 0, tMossa: 0,
-              T: new THREE.Vector3(), Tt: new THREE.Vector3(), vT: new THREE.Vector3(),
-              dist: 7.5, distT: 7.5, vD: 0, tasti: new Set(), segui: true, copia: 0, volo: null };
+// ------------------------------------------------------------------ navigazione: volo libero, con «segui il film»
+// L'autore, 17/12: «una navigazione ancora più facile, intuitiva»; poi, sul giro attorno a un perno: «così non ci si
+// può spostare più in verticale ... devi rendere la navigazione molto più figa», tenendo il tasto «segui il film».
+// - Si vola liberamente in tutte le direzioni. Trascinare guarda (si afferra la stanza); W A S D o le frecce portano
+//   avanti, indietro e di lato (avanti va dove si guarda, anche in alto o in basso); E e Q, o Pagina su e giu', salgono
+//   e scendono in verticale; la rotella o due dita che si allargano avanzano; il tasto destro o due dita che si
+//   spostano insieme fanno scivolare di lato, in alto e in basso.
+// - Tenendo premuto un tasto di moto si accelera: da 3,4 a circa 8,5 in 1,6 s (sul telefono non c'e' il Maiuscolo).
+// - Doppio clic o doppio tocco su un'asta o sulla parete: si vola li' con una curva, guardando il punto.
+// - «Segui il film», acceso all'ingresso: lo sguardo tiene davanti il presente (la copia piu' vicina quando si sdoppia)
+//   e ci si puo' muovere lo stesso; trascinare per guardare lo spegne, l'occhio lo riaccende; la casa riporta alla
+//   vista d'ingresso (la struttura in mezzo, il presente dietro).
+// Resa, scelte dichiarate: la velocita' allarga un poco il campo visivo (60 -> 70 gradi); gli spostamenti laterali e le
+// curve in moto inclinano lo sguardo di pochi gradi, come in volo; da fermi si galleggia appena (pochi centimetri della
+// stanza, periodi di 9, 11 e 13 s), cosi' la parallasse fa leggere la profondita' della struttura anche senza muoversi.
+// Sguardo, passo e inclinazione inseguono il comando con molle smorzate; vicino alla parete si scivola lungo di essa.
 // molla a smorzamento critico (forma stabile per ogni passo di tempo): insegue il bersaglio con velocita' continua
 function molla(x, bersaglio, v, tau, dt) {
   const w = 2 / tau, a = w * dt, e = 1 / (1 + a + 0.48 * a * a + 0.235 * a * a * a), d = x - bersaglio, q = (v + w * d) * dt;
   return [bersaglio + (d + q) * e, (v - w * q) * e];
 }
-const PMAX = 1.5, DMIN = 0.35, LIM = SR - 0.7, D_CENTRO = 7.5;
+const nav = { yaw: 0, pitch: 0, yawT: 0, pitchT: 0, vY: 0, vP: 0, wY: 0, wP: 0, tMossa: 0, roll: 0, vR: 0, fov: 60, vF: 0,
+              pos: new THREE.Vector3(), vel: new THREE.Vector3(), acc: new THREE.Vector3(), spinta: 0, sposta: new THREE.Vector3(),
+              tasti: new Set(), tTenuto: 0, quiete: 0, segui: true, copia: 0, volo: null, prima: new THREE.Vector3(), vVolo: 0 };
+const PMAX = 1.5, LIM = SR - 0.7, MORBIDO = SR - 2.4, FOV0 = 60, PASSO = 3.4, D_CENTRO = 7.5;
 // centro della struttura: media delle estremita' delle aste su tutto il film (coordinate del calcolo -> mondo)
 const CENTRO = (() => {
   let x = 0, y = 0, z = 0;
   for (let n = 0; n < NF; n++) for (let e = 0; e < 20; e++) { const o = (n * NN + e) * 3; x += NODI[o]; y += NODI[o + 1]; z += NODI[o + 2]; }
   const q = NF * 20; return new THREE.Vector3(-x / q, y / q, z / q);
 })();
-const _f = new THREE.Vector3(), _g = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const _f = new THREE.Vector3(), _g = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(),
+      _r = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3(), SU = new THREE.Vector3(0, 1, 0);
 const clampP = (p) => THREE.MathUtils.clamp(p, -PMAX, PMAX);
 const angolo = (a) => Math.atan2(Math.sin(a), Math.cos(a));                    // in (-pi, pi]
+const liscio = (x) => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const avanti = (yaw, pitch, out) => out.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+const destra = (yaw, out) => out.set(Math.cos(yaw), 0, -Math.sin(yaw));
 const yawDi = (d) => Math.atan2(-d.x, -d.z), pitchDi = (d) => clampP(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
-function tieniDentro(v, r = LIM - 0.6) { _o.copy(v).sub(SCw); if (_o.length() > r) v.copy(SCw).addScaledVector(_o.normalize(), r); return v; }
-// quanto ci si puo' allontanare dal perno T, all'indietro rispetto a fw, prima della parete
-function uscita(T, fw) {
-  _o.copy(T).sub(SCw); const b = _o.dot(fw), c = _o.lengthSq() - LIM * LIM, disc = b * b - c;
-  return disc <= 0 ? 0 : Math.max(0, b + Math.sqrt(disc));
-}
-// camera in da, perno in a
+function tieniDentro(v, r = LIM) { _o.copy(v).sub(SCw); if (_o.length() > r) v.copy(SCw).addScaledVector(_o.normalize(), r); return v; }
+function fermo() { nav.vel.set(0, 0, 0); nav.acc.set(0, 0, 0); nav.sposta.set(0, 0, 0); nav.spinta = 0; nav.vY = nav.vP = nav.wY = nav.wP = 0; }
+// camera in da, sguardo verso a
 function guarda(da, a) {
-  const d = _g.copy(a).sub(da), L = Math.max(d.length(), DMIN); d.normalize();
+  const d = _g.copy(a).sub(da).normalize();
   nav.yaw = nav.yawT = yawDi(d); nav.pitch = nav.pitchT = pitchDi(d);
-  nav.T.copy(a); nav.Tt.copy(a); nav.dist = nav.distT = L; nav.vT.set(0, 0, 0); nav.vD = nav.vY = nav.vP = nav.wY = nav.wP = 0; nav.volo = null;
+  nav.pos.copy(da); tieniDentro(nav.pos); nav.prima.copy(nav.pos); fermo(); nav.volo = null;
 }
-// all'ingresso: il perno al centro della struttura, il presente (che parte dal polo nord) davanti, dietro la struttura
-{ const d0 = _a.set(0, SR, 0).add(SCw).sub(CENTRO).normalize(); guarda(CENTRO.clone().addScaledVector(d0, -D_CENTRO), CENTRO); }
-// volo verso il perno X, fermandosi a distanza dE; fwE: direzione finale dello sguardo (se manca, dalla camera a X)
-function viaggio(X, dE, fwE) {
-  const P0 = camera.position.clone(), T1 = tieniDentro(X.clone());
-  const fw = fwE ? fwE.clone().normalize() : T1.clone().sub(P0).normalize();
-  const Y1 = nav.yaw + angolo(yawDi(fw) - nav.yaw), Pi1 = pitchDi(fw), fc = avanti(Y1, Pi1, new THREE.Vector3());
-  const d1 = Math.max(DMIN, Math.min(dE, uscita(T1, fc)));
-  nav.volo = { t0: performance.now(), dur: 1100, P0, Y0: nav.yaw, Pi0: nav.pitch, Y1, Pi1, T1, d1, P1: T1.clone().addScaledVector(fc, -d1) };
+// vista d'ingresso: dal centro della struttura, all'indietro rispetto al presente (che all'inizio e' al polo nord)
+function puntoIngresso(dirPresente) { return tieniDentro(CENTRO.clone().addScaledVector(dirPresente, -D_CENTRO), LIM - 0.4); }
+{ const d0 = _a.set(0, SR, 0).add(SCw).sub(CENTRO).normalize(); guarda(puntoIngresso(d0), CENTRO); }
+// volo verso P1 guardando X: curva di Bezier (il punto di controllo e' spostato di lato e in alto), lo sguardo arriva prima
+function viaggio(P1, X) {
+  const P0 = nav.pos.clone(); P1 = tieniDentro(P1.clone(), LIM - 0.2);
+  const fw = _g.copy(X).sub(P1).normalize(), L = P0.distanceTo(P1);
+  const lato = _b.copy(P1).sub(P0).cross(SU); if (lato.lengthSq() < 1e-8) lato.set(1, 0, 0); lato.normalize();
+  const M = P0.clone().lerp(P1, 0.5).addScaledVector(lato, 0.14 * L).addScaledVector(SU, 0.1 * L); tieniDentro(M, LIM - 0.4);
+  nav.volo = { t0: performance.now(), dur: THREE.MathUtils.clamp(650 + 80 * L, 800, 1700), P0, M, P1,
+               Y0: nav.yaw, Pi0: nav.pitch, Y1: nav.yaw + angolo(yawDi(fw) - nav.yaw), Pi1: pitchDi(fw) };
+  fermo();
 }
 function interrompi() {                                           // un gesto durante un volo: si resta dove si e'
   if (!nav.volo) return;
-  const fw = avanti(nav.yaw, nav.pitch, _f), d = Math.max(DMIN, nav.volo.d1);
-  nav.volo = null; nav.yawT = nav.yaw; nav.pitchT = nav.pitch; nav.vY = nav.vP = 0;
-  nav.T.copy(camera.position).addScaledVector(fw, d); tieniDentro(nav.T); nav.Tt.copy(nav.T); nav.vT.set(0, 0, 0);
-  nav.dist = nav.distT = d; nav.vD = 0;
+  nav.volo = null; nav.yawT = nav.yaw; nav.pitchT = nav.pitch; fermo();
 }
 const bSegui = document.getElementById('segui');
 function segui(si) { nav.segui = si; bSegui.classList.toggle('attivo', si); }
-function torna() {                                                // al centro della struttura, col film davanti
+function torna() {                                                // alla vista d'ingresso, col film davanti
   segui(true);
-  const fw = _a.copy(nav.copia ? cB : cA).multiplyScalar(SR).add(SCw).sub(CENTRO).normalize();
-  viaggio(CENTRO, D_CENTRO, fw);
+  const d = _a.copy(nav.copia ? cB : cA).multiplyScalar(SR).add(SCw).sub(CENTRO).normalize();
+  viaggio(puntoIngresso(d), CENTRO);
 }
-// avanti (q > 0) o indietro: prima ci si avvicina al perno, poi si prosegue portandolo con se'
-function avanza(q) {
-  const d = nav.distT - q;
-  if (d < DMIN) { nav.Tt.addScaledVector(avanti(nav.yawT, nav.pitchT, _f), DMIN - d); tieniDentro(nav.Tt); nav.distT = DMIN; }
-  else nav.distT = Math.min(d, 2 * SR);
+function scivola(dx, dy) {                                        // il tasto destro o due dita: si afferra e si sposta
+  const s = 12 / innerHeight, fw = avanti(nav.yaw, nav.pitch, _f), rg = destra(nav.yaw, _r), up = _s.crossVectors(rg, fw);
+  nav.sposta.addScaledVector(rg, -dx * s).addScaledVector(up, dy * s);
 }
-function sposta(dx, dy) {                                         // il perno segue il dito
-  const s = 2 * Math.tan(camera.fov * Math.PI / 360) * Math.max(nav.dist, 1.5) / innerHeight;
-  _a.set(1, 0, 0).applyEuler(camera.rotation); _b.set(0, 1, 0).applyEuler(camera.rotation);
-  nav.Tt.addScaledVector(_a, -dx * s).addScaledVector(_b, dy * s); tieniDentro(nav.Tt);
-}
-function giraAttorno(aY, aP) { nav.yawT += aY; nav.pitchT = clampP(nav.pitchT + aP); }
 // doppio clic: il punto piu' vicino lungo il raggio fra le dieci aste e la parete
 const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _A = new THREE.Vector3(), _B = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3();
 function vaiA(x, y) {
   _ray.setFromCamera(_ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
-  const o = _ray.ray.origin, d = _ray.ray.direction;
+  const o = _ray.ray.origin.clone(), d = _ray.ray.direction.clone();
   _o.copy(o).sub(SCw); const b = _o.dot(d), tW = -b + Math.sqrt(Math.max(0, b * b - (_o.lengthSq() - SR * SR)));
   let tBest = tW, punto = null;
   for (let i = 0; i < 10; i++) {
@@ -1197,8 +1218,8 @@ function vaiA(x, y) {
     if (_g.copy(o).addScaledVector(d, t).distanceTo(P) < 0.35 + 0.02 * t) { tBest = t; punto = P; }
   }
   segui(false);
-  if (punto) viaggio(punto, 2.4);
-  else viaggio(_g.copy(o).addScaledVector(d, tW).sub(SCw).setLength(SR - 1.2).add(SCw), 4.5);
+  if (punto) viaggio(o.clone().addScaledVector(d, Math.max(0.3 * tBest, tBest - 2.4)), punto);
+  else { const W = o.clone().addScaledVector(d, tW); viaggio(o.clone().addScaledVector(d, Math.max(0.4 * tW, tW - 3.6)), W); }
 }
 const puntatori = new Map();
 let prec = null, tocco = null, ultimoTocco = null;
@@ -1206,25 +1227,24 @@ const centro = () => { const p = [...puntatori.values()]; return p.length < 2 ? 
   { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2, d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) }; };
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('pointerdown', (e) => {
-  cv.setPointerCapture(e.pointerId); interrompi();
-  puntatori.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.pointerType === 'mouse' ? e.button : 0 }); prec = centro();
+  cv.setPointerCapture(e.pointerId); interrompi(); nav.quiete = 0;
+  puntatori.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.pointerType === 'mouse' ? e.button : 0, sh: e.shiftKey }); prec = centro();
   tocco = puntatori.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), mosso: 0 } : null;
 });
 cv.addEventListener('pointermove', (e) => {
   const p = puntatori.get(e.pointerId); if (!p) return;
-  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; nav.quiete = 0;
   if (tocco) tocco.mosso += Math.abs(dx) + Math.abs(dy);
-  if (puntatori.size === 1 && p.b === 0) {                        // girare attorno: si afferra la scena e la si fa girare
-    if (tocco && tocco.mosso < 4) return;                         // un tocco fermo non e' un giro
-    const k = 3.1 * (camera.fov * Math.PI / 180) / innerHeight, aY = -dx * k, aP = -dy * k;
-    giraAttorno(aY, aP); if (nav.segui) segui(false);
+  if (puntatori.size === 1 && p.b === 0 && !p.sh) {               // guardare: si afferra la stanza
+    if (tocco && tocco.mosso < 4) return;                         // un tocco fermo non sposta lo sguardo
+    const k = 3.1 * (FOV0 * Math.PI / 180) / innerHeight, aY = dx * k, aP = dy * k;
+    nav.yawT += aY; nav.pitchT = clampP(nav.pitchT + aP); if (nav.segui) segui(false);
     const ora = performance.now(), dtm = Math.max(8, ora - nav.tMossa) / 1000; nav.tMossa = ora;
     nav.wY = 0.6 * nav.wY + 0.4 * aY / dtm; nav.wP = 0.6 * nav.wP + 0.4 * aP / dtm;   // velocita' per l'inerzia
-  } else if (puntatori.size === 1) sposta(dx, dy);                // tasto destro o centrale
-  else {                                                          // due dita: spostarle insieme sposta, allargarle avvicina
+  } else if (puntatori.size === 1) scivola(dx, dy);              // tasto destro o centrale, o Maiuscolo
+  else {                                                          // due dita: spostarle insieme sposta, allargarle avanza
     const c = centro(); if (!c || !prec) { prec = c; return; }
-    sposta(c.x - prec.x, c.y - prec.y);
-    avanza((c.d - prec.d) / innerHeight * 2.4 * Math.max(nav.distT, 2));
+    scivola(c.x - prec.x, c.y - prec.y); nav.spinta += (c.d - prec.d) * 0.035;
     nav.wY = nav.wP = 0; prec = c;
   }
 });
@@ -1241,13 +1261,15 @@ const fine = (e) => {
 };
 cv.addEventListener('pointerup', fine); cv.addEventListener('pointercancel', fine);
 cv.addEventListener('wheel', (e) => {
-  e.preventDefault(); interrompi();
+  e.preventDefault(); interrompi(); nav.quiete = 0;
   const q = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;          // righe -> pixel
-  avanza(-THREE.MathUtils.clamp(q, -240, 240) * 0.0022 * Math.max(nav.distT, 2));
+  nav.spinta += -THREE.MathUtils.clamp(q, -240, 240) * 0.008;
 }, { passive: false });
 const testo = document.getElementById('testo');
 const aperto = () => testo.classList.contains('aperto');
-const TASTI_NAV = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const AVANTI = ['KeyW', 'ArrowUp'], INDIETRO = ['KeyS', 'ArrowDown'], SINISTRA = ['KeyA', 'ArrowLeft'], DESTRA = ['KeyD', 'ArrowRight'],
+      SALI = ['KeyE', 'KeyR', 'PageUp'], SCENDI = ['KeyQ', 'KeyF', 'PageDown'];
+const TASTI_NAV = new Set([...AVANTI, ...INDIETRO, ...SINISTRA, ...DESTRA, ...SALI, ...SCENDI]);
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && aperto()) { leggi(false); return; }
   if (aperto() || avvioEl.style.display !== 'none') return;
@@ -1269,59 +1291,77 @@ for (const b of document.querySelectorAll('#pad button[data-k]')) {
 bSegui.addEventListener('click', () => { interrompi(); segui(!nav.segui); bSegui.blur(); });
 document.getElementById('centro').addEventListener('click', (e) => { torna(); e.currentTarget.blur(); });
 segui(true);
+const premuto = (lista) => lista.some((k) => nav.tasti.has(k));
 function vola(dt) {
-  if (nav.volo) {                                                 // volo: posizione e sguardo interpolati
-    const v = nav.volo, u = Math.min(1, (performance.now() - v.t0) / v.dur), e = u * u * (3 - 2 * u);
-    const g = 1 - Math.pow(1 - Math.min(1, u * 1.5), 3);          // lo sguardo arriva prima del corpo
-    camera.position.lerpVectors(v.P0, v.P1, e);
-    nav.yaw = v.Y0 + (v.Y1 - v.Y0) * g; nav.pitch = v.Pi0 + (v.Pi1 - v.Pi0) * g;
-    if (u >= 1) {
-      nav.volo = null; nav.T.copy(v.T1); nav.Tt.copy(v.T1); nav.vT.set(0, 0, 0); nav.dist = nav.distT = v.d1; nav.vD = 0;
-      nav.yawT = nav.yaw; nav.pitchT = nav.pitch; nav.vY = nav.vP = nav.wY = nav.wP = 0;
+  const ora = performance.now();
+  if (nav.volo) {                                                 // volo: curva e sguardo interpolati
+    const v = nav.volo, u = Math.min(1, (ora - v.t0) / v.dur), e = u * u * (3 - 2 * u);
+    const g = 1 - Math.pow(1 - Math.min(1, u * 1.4), 3);          // lo sguardo arriva prima del corpo
+    const a = (1 - e) * (1 - e), b = 2 * (1 - e) * e, c = e * e;
+    nav.pos.set(a * v.P0.x + b * v.M.x + c * v.P1.x, a * v.P0.y + b * v.M.y + c * v.P1.y, a * v.P0.z + b * v.M.z + c * v.P1.z);
+    nav.yaw = nav.yawT = v.Y0 + (v.Y1 - v.Y0) * g; nav.pitch = nav.pitchT = v.Pi0 + (v.Pi1 - v.Pi0) * g;
+    if (u >= 1) { nav.volo = null; fermo(); }
+    nav.quiete = 0;
+  } else {
+    const t = nav.tasti;
+    const f = (premuto(AVANTI) ? 1 : 0) - (premuto(INDIETRO) ? 1 : 0), l = (premuto(DESTRA) ? 1 : 0) - (premuto(SINISTRA) ? 1 : 0),
+          h = (premuto(SALI) ? 1 : 0) - (premuto(SCENDI) ? 1 : 0);
+    const muove = f !== 0 || l !== 0 || h !== 0;
+    nav.tTenuto = muove ? nav.tTenuto + dt : 0;
+    if (muove || puntatori.size || Math.abs(nav.spinta) > 1e-3) nav.quiete = 0; else nav.quiete += dt;
+    const corsa = t.has('ShiftLeft') || t.has('ShiftRight') ? 2.5 : 1 + 1.5 * liscio((nav.tTenuto - 0.5) / 1.6);
+    const fw = avanti(nav.yaw, nav.pitch, _f), rg = destra(nav.yaw, _r);
+    _v.set(0, 0, 0).addScaledVector(fw, f).addScaledVector(rg, l).addScaledVector(SU, h);
+    if (_v.lengthSq() > 0) _v.normalize().multiplyScalar(PASSO * corsa);
+    if (dt > 0) { const tau = muove ? 0.16 : 0.3;                 // parte in ~0,3 s, plana ~0,6 s dopo il rilascio
+      for (const c of ['x', 'y', 'z']) [nav.vel[c], nav.acc[c]] = molla(nav.vel[c], _v[c], nav.acc[c], tau, dt); }
+    // vicino alla parete la componente verso di essa si smorza: si scivola lungo la sfera
+    const r = _g.copy(nav.pos).sub(SCw), L = r.length();
+    if (L > MORBIDO) { const nr = r.normalize(), vn = nav.vel.dot(nr);
+      if (vn > 0) nav.vel.addScaledVector(nr, -vn * Math.min(1, (L - MORBIDO) / (LIM - MORBIDO))); }
+    nav.pos.addScaledVector(nav.vel, dt);
+    if (nav.spinta) {                                             // rotella e due dita: avanti/indietro, smorzato
+      const q = nav.spinta * (1 - Math.exp(-dt * 8)); nav.pos.addScaledVector(fw, q); nav.spinta -= q;
+      if (Math.abs(nav.spinta) < 1e-4) nav.spinta = 0;
     }
-    camera.rotation.set(nav.pitch, nav.yaw, 0);
-    occhio.set(-camera.position.x, camera.position.y, camera.position.z);
-    return;
+    if (nav.sposta.lengthSq() > 1e-10) { const q = 1 - Math.exp(-dt * 12); nav.pos.addScaledVector(nav.sposta, q); nav.sposta.multiplyScalar(1 - q); }
+    tieniDentro(nav.pos);
+    // segui il film: il presente davanti (la copia piu' vicina allo sguardo, con isteresi), al piu' ~40 gradi al secondo
+    if (nav.segui && filmOn && dt > 0) {
+      const dA = _a.copy(cA).multiplyScalar(SR).add(SCw).sub(nav.pos).normalize(), dB = _b.copy(cB).multiplyScalar(SR).add(SCw).sub(nav.pos).normalize();
+      const fT = avanti(nav.yawT, nav.pitchT, _s);
+      if (nav.copia === 0 ? fT.dot(dB) > fT.dot(dA) + 0.25 : fT.dot(dA) > fT.dot(dB) + 0.25) nav.copia = 1 - nav.copia;
+      const d = nav.copia ? dB : dA, k = 1 - Math.exp(-dt / 0.8);
+      let gy = angolo(yawDi(d) - nav.yawT) * k, gp = (pitchDi(d) - nav.pitchT) * k;
+      const arco = Math.hypot(gy * Math.cos(nav.pitchT), gp), cap = 0.7 * dt;
+      if (arco > cap) { gy *= cap / arco; gp *= cap / arco; }
+      nav.yawT += gy; nav.pitchT = clampP(nav.pitchT + gp);
+    }
+    // inerzia dello sguardo dopo il rilascio (o, se il puntatore resta fermo premuto, si azzera)
+    if (puntatori.size === 0 && (nav.wY || nav.wP)) {
+      const cap = 6.0; nav.wY = THREE.MathUtils.clamp(nav.wY, -cap, cap); nav.wP = THREE.MathUtils.clamp(nav.wP, -cap, cap);
+      nav.yawT += nav.wY * dt; nav.pitchT = clampP(nav.pitchT + nav.wP * dt);
+      if (Math.abs(nav.pitchT) >= PMAX) nav.wP = 0;
+      const sm = Math.exp(-dt / 0.3); nav.wY *= sm; nav.wP *= sm;
+      if (Math.abs(nav.wY) + Math.abs(nav.wP) < 2e-3) nav.wY = nav.wP = 0;
+    } else if (puntatori.size === 1 && ora - nav.tMossa > 70) nav.wY = nav.wP = 0;
+    if (dt > 0) { [nav.yaw, nav.vY] = molla(nav.yaw, nav.yawT, nav.vY, 0.06, dt); [nav.pitch, nav.vP] = molla(nav.pitch, nav.pitchT, nav.vP, 0.06, dt); }
   }
-  const t = nav.tasti, veloce = t.has('ShiftLeft') || t.has('ShiftRight') ? 2.3 : 1;
-  let av = 0, gY = 0, gP = 0;
-  if (t.has('KeyW') || t.has('ArrowUp')) av += 1;
-  if (t.has('KeyS') || t.has('ArrowDown')) av -= 1;
-  if (t.has('KeyA') || t.has('ArrowLeft')) gY += 1;               // la camera gira a sinistra attorno al perno
-  if (t.has('KeyD') || t.has('ArrowRight')) gY -= 1;
-  if (t.has('KeyE')) gP -= 1;                                     // sale guardando in giu' verso il perno
-  if (t.has('KeyQ')) gP += 1;
-  if (gY || gP) { if (nav.segui) segui(false); giraAttorno(-gY * 1.0 * veloce * dt, gP * 0.8 * veloce * dt); }
-  if (av) avanza(av * (1.2 + 0.55 * nav.distT) * veloce * dt);
-  // segui il film: il presente davanti, dietro il perno (la copia piu' vicina allo sguardo, con isteresi)
-  if (nav.segui && filmOn && dt > 0) {
-    const dA = _a.copy(cA).multiplyScalar(SR).add(SCw).sub(nav.T).normalize(), dB = _b.copy(cB).multiplyScalar(SR).add(SCw).sub(nav.T).normalize();
-    const fw = avanti(nav.yawT, nav.pitchT, _f);
-    if (nav.copia === 0 ? fw.dot(dB) > fw.dot(dA) + 0.25 : fw.dot(dA) > fw.dot(dB) + 0.25) nav.copia = 1 - nav.copia;
-    const d = nav.copia ? dB : dA, k = 1 - Math.exp(-dt / 0.8);
-    let gy = angolo(yawDi(d) - nav.yawT) * k, gp = (pitchDi(d) - nav.pitchT) * k;
-    // quando il presente salta lontano lo sguardo lo raggiunge senza vortici: al piu' ~40 gradi al secondo
-    const arco = Math.hypot(gy * Math.cos(nav.pitchT), gp), cap = 0.7 * dt;
-    if (arco > cap) { gy *= cap / arco; gp *= cap / arco; }
-    nav.yawT += gy; nav.pitchT = clampP(nav.pitchT + gp);
-  }
-  // inerzia del giro dopo il rilascio (o, se il puntatore resta fermo premuto, si azzera)
-  if (puntatori.size === 0 && (nav.wY || nav.wP)) {
-    const cap = 6.0; nav.wY = THREE.MathUtils.clamp(nav.wY, -cap, cap); nav.wP = THREE.MathUtils.clamp(nav.wP, -cap, cap);
-    giraAttorno(nav.wY * dt, nav.wP * dt);
-    if (Math.abs(nav.pitchT) >= PMAX) nav.wP = 0;
-    const sm = Math.exp(-dt / 0.3); nav.wY *= sm; nav.wP *= sm;
-    if (Math.abs(nav.wY) + Math.abs(nav.wP) < 2e-3) nav.wY = nav.wP = 0;
-  } else if (puntatori.size === 1 && performance.now() - nav.tMossa > 70) nav.wY = nav.wP = 0;
+  // resa del volo: velocita' (anche dei voli e della rotella), inclinazione, campo visivo, galleggiamento da fermi
   if (dt > 0) {
-    [nav.yaw, nav.vY] = molla(nav.yaw, nav.yawT, nav.vY, 0.06, dt); [nav.pitch, nav.vP] = molla(nav.pitch, nav.pitchT, nav.vP, 0.06, dt);
-    for (const c of ['x', 'y', 'z']) [nav.T[c], nav.vT[c]] = molla(nav.T[c], nav.Tt[c], nav.vT[c], 0.12, dt);
-    [nav.dist, nav.vD] = molla(nav.dist, nav.distT, nav.vD, 0.12, dt);
+    const vel = nav.pos.distanceTo(nav.prima) / dt; nav.vVolo += (vel - nav.vVolo) * (1 - Math.exp(-dt / 0.15));
+    const lat = _g.copy(nav.pos).sub(nav.prima).dot(destra(nav.yaw, _r)) / dt;
+    const rollT = THREE.MathUtils.clamp(-0.022 * lat + 0.045 * nav.vY * Math.min(1, nav.vVolo / 3), -0.075, 0.075);
+    [nav.roll, nav.vR] = molla(nav.roll, rollT, nav.vR, 0.25, dt);
+    const fovT = FOV0 + 10 * liscio((nav.vVolo - 2.5) / 7);
+    [nav.fov, nav.vF] = molla(nav.fov, fovT, nav.vF, 0.3, dt);
+    if (Math.abs(camera.fov - nav.fov) > 0.02) { camera.fov = nav.fov; camera.updateProjectionMatrix(); pxs.value = res.y * camera.projectionMatrix.elements[5] / 2; }
   }
-  const fw = avanti(nav.yaw, nav.pitch, _f), dMax = uscita(nav.T, fw);
-  if (nav.distT > dMax + 0.2) nav.distT = dMax + 0.2;              // contro la parete: non si accumula una distanza che non c'e'
-  camera.rotation.set(nav.pitch, nav.yaw, 0);
-  camera.position.copy(nav.T).addScaledVector(fw, -Math.max(Math.min(nav.dist, dMax), 0));
+  nav.prima.copy(nav.pos);
+  const gal = liscio((nav.quiete - 1.2) / 2.5), s = ora / 1000;
+  camera.position.copy(nav.pos);
+  if (gal > 0) camera.position.add(_g.set(Math.sin(s * 0.698) * 0.06, Math.sin(s * 0.571 + 1.3) * 0.045, Math.cos(s * 0.483 + 0.4) * 0.06).multiplyScalar(gal));
+  camera.rotation.set(nav.pitch, nav.yaw, nav.roll);
   occhio.set(-camera.position.x, camera.position.y, camera.position.z);
 }
 
@@ -1365,7 +1405,7 @@ function misura() {
   const dpr = renderer.getPixelRatio();
   renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  hud.width = Math.round(innerWidth * dpr); hud.height = Math.round(innerHeight * dpr); hudN = -2;
+  hud.width = frase.width = Math.round(innerWidth * dpr); hud.height = frase.height = Math.round(innerHeight * dpr); hudN = -2;
   res.set(innerWidth * dpr, innerHeight * dpr);
   pxs.value = res.y * camera.projectionMatrix.elements[5] / 2;
 }
@@ -1415,6 +1455,7 @@ async function foto(nome) {
   fisica(0); dopoFisica(); cattura(); composer.render(); sovra(true);
   const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
   const x = c.getContext('2d'); x.drawImage(cv, 0, 0); x.globalCompositeOperation = 'screen'; x.drawImage(hud, 0, 0, c.width, c.height);
+  x.globalCompositeOperation = 'source-over'; x.drawImage(frase, 0, 0, c.width, c.height);
   const b = await new Promise((r) => c.toBlob(r, 'image/png'));
   return (await fetch('__cattura/' + nome, { method: 'POST', body: b })).status;
 }
