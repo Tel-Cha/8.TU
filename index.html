@@ -110,6 +110,13 @@
             line-height: 1; color: #c9ced6; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(200, 205, 215, 0.35);
             cursor: pointer; z-index: 7; display: none; }
   #testo.aperto ~ #chiudi { display: block; }
+  /* le parole del testo che portano nell'opera; il tasto «voltati» che respira quando l'ombra e' alle spalle */
+  #testo .porta { cursor: pointer; border-bottom: 1px dotted rgba(190, 200, 215, 0.5); transition: color 0.3s, border-color 0.3s; }
+  #testo .porta:hover, #testo .porta:focus-visible { color: #f2f4f7; border-bottom: 1px solid rgba(225, 232, 242, 0.8); outline: none; }
+  #legenda .chiosa { grid-column: 1 / -1; font-style: italic; color: #6f7784; }
+  #modi button.richiama { animation: respiro 2.6s ease-in-out 3; }
+  @keyframes respiro { 0%, 100% { box-shadow: 0 0 0 rgba(215, 225, 245, 0); }
+    50% { color: #f4f6f8; border-color: rgba(225, 232, 242, 0.75); box-shadow: 0 0 16px rgba(215, 225, 245, 0.5); } }
 </style>
 <script type="importmap">
 { "imports": { "three": "./lib/build/three.module.js", "three/addons/": "./lib/examples/jsm/" } }
@@ -120,17 +127,17 @@
 <canvas id="hud"></canvas>
 <canvas id="frase"></canvas>
 <div id="tasti">
-  <button id="musica" aria-label="musica" title="musica">
+  <button id="musica" aria-label="musica" title="musica · la spegni per te, il modello continua a riceverla">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.8 7.8 0 0 1 0 11"/>
       <path class="barra" d="M3 3l18 18"/></svg>
   </button>
-  <button id="film" aria-label="film" title="film">
+  <button id="film" aria-label="film" title="film · lo spegni per te, il modello continua a riceverlo">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M3.5 9h17M3.5 15h17M8 5.5v3.5M12 5.5v3.5M16 5.5v3.5M8 15v3.5M12 15v3.5M16 15v3.5"/>
       <path class="barra" d="M3 3l18 18"/></svg>
   </button>
-  <button id="tasto-frase" aria-label="frase" title="frase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 6.5h13M12 6.5v12"/><path class="barra" d="M3 3l18 18"/></svg></button>
+  <button id="tasto-frase" aria-label="frase" title="frase · la spegni per te, il modello continua a riceverla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 6.5h13M12 6.5v12"/><path class="barra" d="M3 3l18 18"/></svg></button>
   <button id="tasto-centro" class="attivo" aria-label="frase al centro" title="frase al centro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v14M20 5v14"/><path d="M8.5 12h7"/><path d="M10 7l2 2 2-2M10 17l2-2 2 2"/></svg></button>
   <button id="contatori" aria-label="contatori" title="contatori">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -173,7 +180,7 @@
 <p class="cit">«Te ne stavi lì, gettato davanti, tu, solo.»</p>
 <p>Fra l’essere l’unico e l’essere solo intercorre, in questo film, una distanza che puoi percorrere.</p>
 <p>Sulla superficie interna di una sfera scorrono due bobine sovrapposte. Le accompagnano una voce di donna che ride e canta, gli strumenti, i tuoni e le settantadue parole con cui si apre la Sinossi. Le bobine si discostano fino a portare due immagini dello stesso istante agli antipodi della sfera. Per guardarne una devi dare le spalle all’altra.</p>
-<p>Coincidono in due punti. Sul «noi» e sul «solo».</p>
+<p>Coincidono in due punti. Sul «<span class="porta" tabindex="0" data-f="404" data-vista="presente">noi</span>» e sul «<span class="porta" tabindex="0" data-f="740" data-vista="presente">solo</span>».</p>
 <p>Al centro della sfera, sospesa, una struttura di fibre nervose riceve le sollecitazioni del film.</p>
 
 <h2>Quindici ore</h2>
@@ -190,16 +197,16 @@
 <p>Non è l’attività di quei neuroni: è il calcolo del modello che si muove dentro la loro forma. La geometria è della coltura, la dinamica del modello, il tempo del film.</p>
 
 <h2>Parole, musica, immagini</h2>
-<p>I tre linguaggi del film arrivano insieme e restano legati. Il primo «Tu» cade su un tuono. Delle novantatré luci, venti nascono dalle parole, quaranta dalla musica, trentatré dalle immagini, ciascuna nell’istante del suo attacco.</p>
+<p>I tre linguaggi del film arrivano insieme e restano legati. <span class="porta" tabindex="0" data-f="0" data-vista="presente">Il primo «Tu» cade su un tuono.</span> Delle novantatré luci, venti nascono dalle parole, quaranta dalla musica, trentatré dalle immagini, ciascuna nell’istante del suo attacco.</p>
 <p>Ognuno ha vie proprie, e tutti si spartiscono le stesse risorse. Nel modello le 82 regioni si dividono un accesso finito: quando una frase porta peso alle regioni del linguaggio, altre ne perdono. Nella struttura i cavi sono comuni: quando la musica spinge, cambia ciò che sostiene le scritte e le immagini.</p>
 <p>Anche il colore passa da un linguaggio all’altro. Sui rami la luce delle immagini porta il colore del fotogramma, quella delle parole il colore delle scritte del film. La musica, che nel film non ha colore, prende quello della luce che trova accanto a sé.</p>
-<p>In alto a sinistra, fra i contatori, i tre linguaggi si seguono fotogramma per fotogramma: testo, musica, immagini.</p>
+<p>In alto a sinistra, fra i contatori, i tre linguaggi si seguono fotogramma per fotogramma: <span class="porta" tabindex="0" data-cont="testo">testo</span>, <span class="porta" tabindex="0" data-cont="musica">musica</span>, <span class="porta" tabindex="0" data-cont="immagini">immagini</span>.</p>
 
 <h2>Che cosa tiene sospese le aste</h2>
 <p>Dieci aste che non si toccano mai. Centotrenta cavi tesi. Per sapere che cosa sostiene una qualunque delle aste occorre risalire all’equilibrio dell’intera struttura.</p>
 <p>È il principio della tensegrità: compressione discontinua, tensione continua. Qui lo si assume per descrivere come un Sé distribuisca le sollecitazioni fra le proprie parti, e come, modificando i rapporti fra esse, possa trasformare la propria capacità di sostenerle.</p>
-<p>Le aste sono fasci di neuriti. Le quattro delle parole portano le scritte del film. Nelle altre sei, una fibra di ciascun fascio disegna un grafico: suono, bassi e acuti per la musica; luminanza, mutamento e contrasto per le immagini.</p>
-<p>Avvicinati, per esempio, all’asta dei bassi. Da un capo all’altro ci sono tutti e settanta i secondi del film. La posizione lungo l’asta indica l’istante; lo scarto laterale della fibra, l’intensità dei bassi in quell’istante. La curva si orienta verso il tuo sguardo. Un punto più luminoso la percorre al passo del film. Dietro di sé lascia acceso il tratto già trascorso. Più avanti, in una luce tenue, puoi vedere il profilo di un suono che devi ancora sentire.</p>
+<p>Le aste sono fasci di neuriti. Le quattro delle parole portano le scritte del film. Nelle altre sei, una fibra di ciascun fascio disegna un grafico: <span class="porta" tabindex="0" data-asta="suono">suono</span>, <span class="porta" tabindex="0" data-asta="bassi">bassi</span> e <span class="porta" tabindex="0" data-asta="acuti">acuti</span> per la musica; <span class="porta" tabindex="0" data-asta="luminanza">luminanza</span>, <span class="porta" tabindex="0" data-asta="mutamento">mutamento</span> e <span class="porta" tabindex="0" data-asta="contrasto">contrasto</span> per le immagini.</p>
+<p>Avvicinati, per esempio, <span class="porta" tabindex="0" data-asta="bassi">all’asta dei bassi</span>. Da un capo all’altro ci sono tutti e settanta i secondi del film. La posizione lungo l’asta indica l’istante; lo scarto laterale della fibra, l’intensità dei bassi in quell’istante. La curva si orienta verso il tuo sguardo. Un punto più luminoso la percorre al passo del film. Dietro di sé lascia acceso il tratto già trascorso. Più avanti, in una luce tenue, puoi vedere il profilo di un suono che devi ancora sentire.</p>
 <p>Su una fibra si legge l’intera durata del film. Nella luce delle altre si legge quanto l’asta spinge in questo istante.</p>
 <p>Quando la musica sollecita maggiormente la struttura, le sue aste si allungano. I cavi distribuiscono la spinta fino alle aste delle immagini e delle parole. Anche se la scritta rimane la stessa, cambia ciò che la tiene sospesa.</p>
 <p>Quattordici colpi di tamburo e di tuono scuotono la rete. Dai punti di compressione una scarica percorre le fibre fino ai veli e alla parete.</p>
@@ -207,7 +214,7 @@
 <h2>La memoria di una parola</h2>
 <p>Fra il primo e il secondo «Solo tu» è accaduto un «noi».</p>
 <p>Quando una frase ritorna, il modello richiama il modo in cui l’aveva accolta la prima volta. Il «noi» gli è segnalato come parola della relazione: ne conserva una traccia che dura più a lungo delle parole. Per stabilire quanto conti, si può cancellarla lasciando intatto il film.</p>
-<p>Per cinque fotogrammi, nelle due esecuzioni del modello, l’accesso e il trasporto coincidono. Al sesto ricompare «Solo tu». È allora che i due andamenti divergono.</p>
+<p>Per cinque fotogrammi, nelle due esecuzioni del modello, l’accesso e il trasporto coincidono. Al sesto ricompare «Solo tu». È allora che <span class="porta" tabindex="0" data-f="412" data-cont="H">i due andamenti divergono</span>.</p>
 <p>Si è tolto qualcosa al «noi». Il luogo in cui se ne avverte la mancanza è il «tu».</p>
 <p>Un’altra prova riguarda la musica. Si inverte l’ordine dei soli dati acustici durante il primo «Solo tu», lasciando invariato tutto ciò che segue. Al ritorno della frase la rete risponde diversamente. Se si cancella anche la memoria del primo episodio, la differenza si riduce drasticamente.</p>
 <p>Per cambiare il modo in cui il secondo «Solo tu» viene accolto si può dunque lasciare intatta ogni sua sillaba e intervenire nella musica del primo.</p>
@@ -219,25 +226,25 @@
 <p>Verso la parete si aprono i fasci di fibre che tengono le immagini lungo i margini. Le seguono, si dividono quando si dividono, tendono la superficie e deformano ciò che vi è rimasto impresso.</p>
 <p>Le immagini piccole percorrono la medesima elica seguendo invece le due proiezioni della traiettoria del modello nello spazio dei suoi stati. Dove il modello cambia poco indugiano; dove cambia rapidamente possono raggiungere l’immagine grande e superarla.</p>
 <p>Prova a osservarle quando le bobine coincidono.</p>
-<p>Al «noi» sono tanto vicine che quasi si coprono. Al «solo», mentre le immagini grandi tornano a essere una, le piccole sono ormai lontane l’una dall’altra.</p>
+<p>Al «<span class="porta" tabindex="0" data-f="404" data-vista="piccole">noi</span>» sono tanto vicine che quasi si coprono. Al «<span class="porta" tabindex="0" data-f="740" data-vista="piccole">solo</span>», mentre le immagini grandi tornano a essere una, le piccole sono ormai lontane l’una dall’altra.</p>
 <p>Lo scarto fra le bobine è identico nei due punti: zero. Nella distanza fra le immagini piccole si legge il cammino che separa le due parole.</p>
 
 <h2>I contatori</h2>
 <p>Ai margini dello sguardo puoi seguire le grandezze che descrivono il comportamento della configurazione.</p>
 <ul>
-<li><b>W · Accesso.</b> Come si distribuisce fra le 82 regioni e quante partecipano effettivamente.</li>
-<li><b>R · Trasporto e inibizione.</b> Quanto si trasmette lungo le vie e quanto viene frenato.</li>
-<li><b>C e T · Carico e capacità.</b> La domanda rivolta alla rete e la sua possibilità di sostenerla nelle condizioni presenti.</li>
-<li><b>H · Memoria configurazionale.</b> La traccia della relazione e la divergenza fra le due esecuzioni del modello.</li>
-<li><b>Ω · Residuo.</b> Quanto rimane operante senza essere integrato.</li>
-<li><b>Ψ · Sintesi di scala.</b> Quanto si perde quando si tenta di descrivere il comportamento dell’intera rete attraverso una sua sintesi.</li>
+<li><b class="porta" tabindex="0" data-cont="W">W · Accesso.</b> Come si distribuisce fra le 82 regioni e quante partecipano effettivamente.</li>
+<li><b class="porta" tabindex="0" data-cont="R">R · Trasporto e inibizione.</b> Quanto si trasmette lungo le vie e quanto viene frenato.</li>
+<li><b class="porta" tabindex="0" data-cont="CT">C e T · Carico e capacità.</b> La domanda rivolta alla rete e la sua possibilità di sostenerla nelle condizioni presenti.</li>
+<li><b class="porta" tabindex="0" data-cont="H">H · Memoria configurazionale.</b> La traccia della relazione e la divergenza fra le due esecuzioni del modello.</li>
+<li><b class="porta" tabindex="0" data-cont="Om">Ω · Residuo.</b> Quanto rimane operante senza essere integrato.</li>
+<li><b class="porta" tabindex="0" data-cont="Psi">Ψ · Sintesi di scala.</b> Quanto si perde quando si tenta di descrivere il comportamento dell’intera rete attraverso una sua sintesi.</li>
 </ul>
 <p>Quest’ultimo contatore pone una domanda particolare. Se due configurazioni hanno lo stesso numero effettivo di regioni fra cui si distribuisce l’accesso e ricevono sollecitazioni analoghe, avranno anche lo stesso seguito? In rosso si vede quanto rimane imprevedibile disponendo della sola sintesi; in blu quanto rimane aggiungendo quattro coordinate dello stato. In questo modello, una parte consistente della differenza sopravvive a entrambe le descrizioni.</p>
-<p>Altri contatori seguono le traiettorie, i tempi e la distribuzione delle forze nella tensegrità. Quest’ultima viene ricalcolata mentre ti muovi.</p>
-<p>In fondo ai contatori di sinistra si legge «SCALA ℓ<sup>Σ</sup> = 1»: il calcolo avviene alla scala di un singolo sistema nervoso. È la scala a cui il film approda. Il «noi» è una coppia, ℓ<sup>Σ</sup> = 2, e il film la riduce «a un tu e quindi a un altro io». Tu rappresenta questo passaggio, e il sorgere di un nuovo ℓ<sup>Σ</sup> = 1, dall’interno di uno dei due: della coppia sopravvive soltanto la traccia che la relazione vi ha lasciato. L’altro manca. È ciò di cui il film parla.</p>
+<p>Altri contatori seguono <span class="porta" tabindex="0" data-cont="spazio">le traiettorie</span>, <span class="porta" tabindex="0" data-cont="tempi">i tempi</span> e <span class="porta" tabindex="0" data-cont="tensegrita">la distribuzione delle forze nella tensegrità</span>. Quest’ultima viene ricalcolata mentre ti muovi.</p>
+<p>In fondo ai contatori di sinistra si legge «<span class="porta" tabindex="0" data-cont="scala">SCALA ℓ<sup>Σ</sup> = 1</span>»: il calcolo avviene alla scala di un singolo sistema nervoso. È la scala a cui il film approda. Il «noi» è una coppia, ℓ<sup>Σ</sup> = 2, e il film la riduce «a un tu e quindi a un altro io». Tu rappresenta questo passaggio, e il sorgere di un nuovo ℓ<sup>Σ</sup> = 1, dall’interno di uno dei due: della coppia sopravvive soltanto la traccia che la relazione vi ha lasciato. L’altro manca. È ciò di cui il film parla.</p>
 
 <h2>Tu, dentro</h2>
-<p>Puoi entrare nella struttura. Le aste che tocchi cedono, la tensione si redistribuisce, la parete si tende in punti anche molto lontani da te.</p>
+<p><span class="porta" tabindex="0" data-vista="dentro">Puoi entrare nella struttura.</span> Le aste che tocchi cedono, la tensione si redistribuisce, la parete si tende in punti anche molto lontani da te.</p>
 <p>Fra le fibre e la superficie che illuminano si interpone il tuo corpo. Se ti sposti e ti volti, per qualche tempo puoi ritrovare la tua ombra nel luogo che hai lasciato.</p>
 <p>Di te l’opera conosce la posizione e la direzione dello sguardo. Nessuna delle grandezze che leggi sullo schermo è una misurazione della tua attività cerebrale.</p>
 
@@ -251,7 +258,7 @@
 <p>Una parola può richiamare l’ordine in cui sono passati dei suoni. Un suono può modificare le condizioni che sostengono una parola. La storia di entrambi può rendersi leggibile nella distanza fra due immagini.</p>
 <p>Ciascuno di questi rapporti ha una durata, una geometria, un costo, una memoria. Può cominciare in una materia e produrre conseguenze in un’altra. Può sopravvivere alla scomparsa degli elementi che lo hanno costituito.</p>
 <p>Dove finisce, allora, il primo «Solo tu»?</p>
-<p>Nel montaggio, al fotogramma 234. Per seguire ciò che vi si è composto fra una frase, un suono e un’immagine, bisogna oltrepassare il «noi» e arrivare almeno al fotogramma 422. Il numero del fotogramma si legge nei contatori di sinistra, alla voce «modello».</p>
+<p>Nel montaggio, al fotogramma 234. Per seguire ciò che vi si è composto fra una frase, un suono e un’immagine, bisogna oltrepassare il «noi» e arrivare almeno <span class="porta" tabindex="0" data-f="392" data-cont="H">al fotogramma 422</span>. Il numero del fotogramma si legge nei contatori di sinistra, alla voce «<span class="porta" tabindex="0" data-cont="tempi">modello</span>».</p>
 <p>Il primo «Solo tu», allora, non è soltanto una frase. Nello stesso istante è un ordine di suoni, una ripartizione dell’accesso fra 82 regioni, un carico sulle aste, una distanza fra due immagini sulla sfera. Ciascuna di queste letture ha il suo tempo, dal millesimo di secondo del calcolo alle ore della coltura.</p>
 <p>È la direzione in cui Tu si muove: una scrittura il cui segno non è la parola isolata ma la configurazione dei rapporti che la tengono, leggibile insieme in più dimensioni, linguaggi, scale e tempi, e capace di costituire i propri termini invece di limitarsi a collegarli.</p>
 <p>La Sinossi termina il suo primo paragrafo così:</p>
@@ -262,7 +269,8 @@
 
 <h2>Come si guarda</h2>
 <p>Si vola liberamente, in ogni direzione, anche dentro la struttura. Trascina per guardare intorno. Per volare trascina il pomo della ghiera in basso a sinistra: in su avanti, in giù indietro, ai lati di lato, e più lo allontani dal centro più vai veloce; la barra accanto, trascinata in su o in giù, fa salire e scendere. Dalla tastiera: W A S D o le frecce, E e Q per salire e scendere; più a lungo tieni premuto, più acceleri, e Maiuscolo va subito veloce. La rotella fa avanzare, il tasto destro fa scivolare. Con un doppio clic su un'asta o sulla parete ci voli vicino. Sul telefono un dito guarda; due dita fanno scivolare e, allargate, avanzano.</p>
-<p>Accanto alla ghiera ci sono i modi. L'occhio segue il film: all'ingresso è acceso e il presente resta davanti. Se ti guardi intorno si spegne, e dopo dodici secondi senza gesti si riaccende da solo; spento con il suo tasto, resta spento. Il giro ti porta da solo attorno alla struttura, e la rotella lo stringe o lo allarga. La freccia verso il riquadro vola davanti all'immagine del presente; i nodi portano nel cuore della struttura. Il mouse fa volare trascinando verso il punto in cui vuoi andare, e allora la rotella sale e scende. La freccia a U ti volta; la casa riporta all'inizio. I tasti in basso a destra accendono e spengono la musica, il film, la frase, che parte al centro dello schermo e un altro tasto porta in alto, i contatori e questa pagina. La barra spaziatrice mette in pausa.</p>
+<p>Accanto alla ghiera ci sono i modi. L'occhio segue il film: all'ingresso è acceso e il presente resta davanti. Se ti guardi intorno si spegne, e dopo dodici secondi senza gesti si riaccende da solo; spento con il suo tasto, resta spento. Il giro ti porta da solo attorno alla struttura, e la rotella lo stringe o lo allarga. La freccia verso il riquadro vola davanti all'immagine del presente; i nodi portano nel cuore della struttura. Il mouse fa volare trascinando verso il punto in cui vuoi andare, e allora la rotella sale e scende. La freccia a U ti volta; la casa riporta all'inizio. I tasti in basso a destra accendono e spengono la musica, il film, la frase, che parte al centro dello schermo e un altro tasto porta in alto, i contatori e questa pagina. Spegnere la musica, il film o la frase li toglie a te, non al modello: il calcolo, la struttura e la luce nella coltura continuano a riceverli. Toccando un contatore lo isoli; toccandolo di nuovo, o con Esc, tornano tutti. La barra spaziatrice mette in pausa.</p>
+<p>Le parole sottolineate di questa pagina portano nel punto dell’opera di cui parlano. Riaprendo la pagina ritrovi il punto in cui eri.</p>
 
 <h2>Riferimenti</h2>
 <p class="piccolo">Coltura: Garbett, Allen et al., «<a href="https://elifesciences.org/articles/107635" target="_blank" rel="noopener">Stable excitatory-inhibitory synapse balance despite dynamic turnover</a>», <i>eLife</i>, 2026. Dati in dominio pubblico su Dryad, <a href="https://doi.org/10.5061/dryad.5qfttdzp5" target="_blank" rel="noopener">doi:10.5061/dryad.5qfttdzp5</a> (DIV11, campo xy3).</p>
@@ -279,6 +287,6 @@
 </div>
 <div id="gira">gira il telefono in orizzontale</div>
 <video id="atl" src="atlante.mp4" playsinline loop preload="auto" style="display:none"></video>
-<script type="module" src="app.js?v=1712o"></script>
+<script type="module" src="app.js?v=1712p"></script>
 </body>
 </html>

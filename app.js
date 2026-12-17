@@ -460,6 +460,7 @@ for (let i = 0; i < 10; i++) {
 }
 // nomi delle misure: piccole luci alla base del fascio (solo nella vista)
 const nomi = [];
+let zone = [], rettiCss = [], isola = null;                     // contatori: zone da toccare, pannelli disegnati, blocco isolato
 for (let i = 0; i < 10; i++) {
   const j = ASTE[i * 4 + 3]; if (j < 0) continue;
   const c = document.createElement('canvas'); c.width = 256; c.height = 48;
@@ -1048,6 +1049,10 @@ function dopoFisica() {
     }
     const meta = (b.yy - b.y) / b.ppu; b.st.off += (meta - b.st.off) * 0.25;
     b.sp.position.addScaledVector(_nU, -b.st.off);
+    // un nome che finisce sotto un pannello dei contatori si spegne piano (proposta di Codex accolta dall'autore, 17/12
+    // notte: «eliminare le sovrapposizioni fra nomi delle aste e pannelli»); prima le scritte si accavallavano
+    const sotto = rettiCss.some((r) => b.x + b.w / 2 > r[0] && b.x - b.w / 2 < r[2] && b.yy + b.t > r[1] && b.yy - b.t < r[3]);
+    b.st.op = (b.st.op ?? 1) + ((sotto ? 0 : 1) - (b.st.op ?? 1)) * 0.2; b.sp.material.opacity = b.st.op;
   }
   for (const [i, mat] of scritte) mat.uniforms.k.value = comp[i] < 0.5 ? 0.45 : 1.0;
   const anc = SF.uniforms.anc.value;
@@ -1164,6 +1169,7 @@ function impagina(j, a) {
       P.curve.push({ x: 0, y: cy, w: VW, h: ch, v: (f) => Q.lang[f * 3 + e], c: FILM, lw: 3 });
       P.ling.push({ y, ty, th, cy, ch }); y = cy + ch + 20;
     });
+    P.blocchi = P.ling.map((L, e) => [['testo', 'musica', 'immagini'][e], L.y, L.cy + L.ch + 20]);   // blocchi da isolare
     P.tempi = y; tit('TEMPI', 0, y + 26);
     const sh = 24 * a; P.sh = sh;
     P.righe = [0, 1, 2, 3].map((k) => y + 64 + k * (38 + sh));
@@ -1172,13 +1178,14 @@ function impagina(j, a) {
     P.curve.push({ x: 0, y: P.strisce[2], w: VW, h: sh, v: (f) => Q.rel[f], c: FILM, lw: 2 });
     P.curve.push({ x: 0, y: P.strisce[3], w: VW, h: sh, v: (f) => Q.adapt[f], c: FILM, lw: 2 });
     y = P.strisce[3] + sh + 28;
+    P.blocchi.push(['tempi', P.tempi, y]);
     const T = (P.tens = { y }); tit('TENSEGRITÀ', 0, y + 26);
     T.l1 = y + 62; T.h1 = 52 * a; T.b1 = T.l1 + 12 + T.h1;
     T.l2 = T.b1 + 24; T.h2 = 40 * a; T.b2 = T.l2 + 10 + T.h2;
     T.l3 = T.b2 + 26; T.y3 = T.l3 + 12; T.h3 = 34 * a;
     lab('aste', 0, T.l1); lab('cavi', 0, T.l2); lab('ridistribuito', 0, T.l3);
-    y = T.y3 + T.h3 + 14;
-    tit('SCALA  ℓ^Σ = 1', 0, y + 26); y += 34;
+    y = T.y3 + T.h3 + 14; P.blocchi.push(['tensegrita', T.y, y]);
+    tit('SCALA  ℓ^Σ = 1', 0, y + 26); P.blocchi.push(['scala', y, y + 34]); y += 34;
   } else {
     const A = (P.acc = { y }); tit('W · ACCESSO', 0, y + 26);
     A.hb = 66 * a; A.b = y + 44 + A.hb; P.basi.push(A.b);
@@ -1201,6 +1208,7 @@ function impagina(j, a) {
     P.titoli.push([`P1:2 · ${(100 * CTJ.pv).toFixed(1)}%`, 0, y + 58, 22, C_VAL], [`P3:4 · ${(100 * CTJ.pv34).toFixed(1)}%`, 270, y + 58, 22, C_VAL]);
     P.traj = [{ x: 0, y: y + 72, w: 250, h: 176 * a, q: Q.pca, lim: CTJ.pca_lim }, { x: 270, y: y + 72, w: 250, h: 176 * a, q: Q.pca34, lim: CTJ.pca34_lim }];
     y += 72 + 176 * a + 10;
+    P.blocchi = [['W', A.y, P.tr], ['R', P.tr, P.ct], ['CT', P.ct, P.mem], ['H', P.mem, P.om], ['Om', P.om, P.psi], ['Psi', P.psi, P.sp], ['spazio', P.sp, y]];
   }
   P.H = y; return P;
 }
@@ -1397,30 +1405,47 @@ function sovra(forza) {
   const gb = guidaEl.getBoundingClientRect(), tb = tastiEl.getBoundingClientRect(), dpr = W / innerWidth;
   const basso = gb.height ? Math.max(110, innerHeight - gb.top + 14) : 110;
   const k = Math.min(H / 1080, (W / 1920) * 1.25, (H - (basso * W) / innerWidth) / 960);   // misura della frase
-  const larg = [0, 0];
+  const larg = [0, 0]; zone = []; rettiCss = []; let fondoP = 0;
   if (contOn) {
     const mg = 12 * dpr, cima = fraseOn && !fraseCentro ? Math.max(mg, 60 * k) : mg, quota = innerWidth < 900 ? 0.3 : 0.25;
     const fondo = [(gb.height ? gb.top : innerHeight - 110) * dpr - mg, (tb.height ? tb.top : innerHeight - 60) * dpr - mg];
-    const rett = [0, 1].map((j) => {
+    let rett = [0, 1].map((j) => {
       // larghezza al piu' quota dello schermo; i grafici si allungano (a fino a 2,4) o si accorciano (fino a 0,45)
       // perche' il pannello occupi l'altezza disponibile; le scritte restano della stessa misura
       const hAv = fondo[j] - cima, sw = (W * quota) / (VW + 2 * PAD), E = ELAST[j];
       let a = (hAv / sw - 2 * PAD - E.H0) / E.Hs;
       a = Math.round(Math.min(2.4, Math.max(0.45, a)) * 50) / 50;
+      if (LAY[j].a !== a) LAY[j] = impagina(j, a);
       const s = Math.max(0.05, Math.min(sw, hAv / (E.H0 + a * E.Hs + 2 * PAD)));
-      const ww = (VW + 2 * PAD) * s; larg[j] = ww + mg;
-      return [j, j === 0 ? mg - PAD * s * 0.5 : W - mg - ww + PAD * s * 0.5, s, a];
+      return { j, X: j === 0 ? mg - PAD * s * 0.5 : W - mg - (VW + 2 * PAD) * s + PAD * s * 0.5, s, a, y0: -PAD, y1: LAY[j].H + PAD, hAv };
     });
-    const chiave = `${W}x${H}|${Math.round(cima)}|` + rett.map((q) => `${Math.round(q[1])},${q[2].toFixed(4)},${q[3]}`).join('|');
+    // un contatore isolato (proposta di Codex accolta dall'autore, 17/12 notte: «conservare tutti i contatori, ma permettere
+    // di isolarne uno», e la leggibilita' sul telefono): resta il solo blocco toccato, ingrandito quanto consentono l'altezza
+    // e al piu' due quinti della larghezza (la meta' sugli schermi piccoli, dove i pannelli interi si leggono a fatica);
+    // l'altro pannello si spegne. Un secondo tocco, o Esc, li riporta tutti.
+    const bi = isola && LAY[isola.j].blocchi.find((q) => q[0] === isola.key);
+    if (bi) {
+      const r = rett[isola.j], qI = innerWidth < 900 ? 0.5 : 0.4;
+      const s = Math.max(r.s, Math.min((W * qI) / (VW + 2 * PAD), r.hAv / (bi[2] - bi[1] + 2 * PAD), 2.8 * r.s));
+      rett = [{ j: r.j, X: r.j === 0 ? mg - PAD * s * 0.5 : W - mg - (VW + 2 * PAD) * s + PAD * s * 0.5, s, a: r.a, y0: bi[1] - PAD, y1: bi[2] - 4, k: bi[0] }];   // -4: non il titolo che segue
+    }
+    const chiave = `${W}x${H}|${Math.round(cima)}|` + rett.map((q) => `${Math.round(q.X)},${q.s.toFixed(4)},${q.a},${q.y0},${q.y1}`).join('|');
     if (chiave !== veloK) {                                      // il velo si ridisegna solo se cambiano le misure
       veloK = chiave; veloC.width = W; veloC.height = H; const vx = veloC.getContext('2d'), F = 1e5;
       vx.shadowColor = 'rgba(0, 0, 0, 0.7)'; vx.shadowBlur = 30 * dpr; vx.shadowOffsetX = F;   // solo l'ombra, sfumata
-      for (const [j, X, s, a] of rett) vx.fillRect(X - F + 6 * s, cima + 6 * s, (VW + 2 * PAD - 12) * s, (ELAST[j].H0 + a * ELAST[j].Hs + 2 * PAD - 12) * s);
+      for (const q of rett) vx.fillRect(q.X - F + 6 * q.s, cima + 6 * q.s, (VW + 2 * PAD - 12) * q.s, (q.y1 - q.y0 - 12) * q.s);
     }
     fx.drawImage(veloC, 0, 0);
-    for (const [j, X, s, a] of rett) {
-      fx.drawImage(pannello(j, s, a, n), Math.round(X), Math.round(cima));
-      fx.setTransform(s, 0, 0, s, Math.round(X) + PAD * s, Math.round(cima) + PAD * s); vivo(j, fx, n); fx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const q of rett) {
+      const c = pannello(q.j, q.s, q.a, n), X = Math.round(q.X), Y = Math.round(cima), sy = Math.round((q.y0 + PAD) * q.s);
+      const h = Math.min(c.height - sy, Math.ceil((q.y1 - q.y0) * q.s));
+      fx.drawImage(c, 0, sy, c.width, h, X, Y, c.width, h);
+      fx.save(); fx.beginPath(); fx.rect(X, Y, c.width, h); fx.clip();
+      fx.setTransform(q.s, 0, 0, q.s, X + PAD * q.s, Y + PAD * q.s - sy); vivo(q.j, fx, n); fx.restore();
+      fx.setTransform(1, 0, 0, 1, 0, 0);
+      larg[q.j] = c.width + mg; fondoP = Math.max(fondoP, Y + h); rettiCss.push([X / dpr, Y / dpr, (X + c.width) / dpr, (Y + h) / dpr]);
+      if (q.k) zone.push({ j: q.j, key: q.k, r: rettiCss[rettiCss.length - 1] });
+      else for (const b of LAY[q.j].blocchi) zone.push({ j: q.j, key: b[0], r: [X / dpr, (Y + (b[1] + PAD) * q.s) / dpr, (X + c.width) / dpr, (Y + (b[2] + PAD) * q.s) / dpr] });
     }
   }
   // con la pagina di testo aperta la frase non passa sotto le righe da leggere
@@ -1429,7 +1454,8 @@ function sovra(forza) {
   // perche' la riga piu' lunga (FRMAX, ~673 px) non copra i contatori. Si centra il solo testo.
   const ex = FRX[Math.min(n, FRX.length - 1)]; if (!ex || ex[1] <= ex[0]) return;
   const spazio = W - 2 * Math.max(larg[0], larg[1]) - 48 * dpr;    // e un po' d'aria fra frase e pannelli
-  const sc = fraseCentro && contOn ? Math.min(1.5 * k, Math.max(0.9 * k, spazio / FRMAX)) : 1.5 * k;
+  // si riduce solo se i pannelli scendono fino all'altezza della frase (un contatore isolato resta in alto e non la tocca)
+  const sc = fraseCentro && contOn && fondoP > (H - 54 * 1.5 * k) / 2 - 8 * dpr ? Math.min(1.5 * k, Math.max(0.9 * k, spazio / FRMAX)) : 1.5 * k;
   const x0 = Math.max(0, ex[0] - 4), w = Math.min(1024, ex[1] + 4) - x0, bl = Math.max(4, 9 * k), mg = Math.ceil(bl * 2.5);
   const X = Math.round((W - w * sc) / 2), Y = Math.round(fraseCentro ? (H - 54 * sc) / 2 : 14 * k);
   frU.box.value.set(((X - mg) / W) * 2 - 1, 1 - ((Y + 54 * sc + mg) / H) * 2, ((X + w * sc + mg) / W) * 2 - 1, 1 - ((Y - mg) / H) * 2);
@@ -1541,9 +1567,13 @@ function dentro() {                                               // nel cuore d
   const d = versoPresente(CENTRO, new THREE.Vector3()).multiplyScalar(SR).add(SCw).sub(CENTRO).normalize();
   viaggio(CENTRO.clone().addScaledVector(d, -0.7), CENTRO.clone().addScaledVector(d, 5));
 }
-function voltati() {                                              // mezzo giro dello sguardo, all'orizzonte
+function voltati() {
+  // con la struttura davanti: le si danno le spalle, lungo la linea che va dal suo nucleo attraverso chi guarda, dove
+  // cade la sua ombra (17/12 notte; prima il mezzo giro all'orizzonte la lasciava quasi sempre fuori campo). Altrimenti
+  // mezzo giro dello sguardo, all'orizzonte
   smettiGiro(); segui(false);
-  const fw = avanti(nav.yaw, nav.pitch, _f);
+  const fw = avanti(nav.yaw, nav.pitch, _f), d = _g.copy(SF.uniforms.occhio.value).sub(SF.uniforms.sC.value);
+  if (d.length() > 0.9 && fw.dot(d) < 0) { viaggio(nav.pos.clone(), nav.pos.clone().add(d.normalize())); return; }
   viaggio(nav.pos.clone(), nav.pos.clone().add(_g.set(-fw.x, 0, -fw.z).normalize()));
 }
 function scivola(dx, dy) {                                        // il tasto destro o due dita: si afferra e si sposta
@@ -1620,6 +1650,13 @@ cv.addEventListener('pointermove', (e) => {
     nav.wY = nav.wP = 0; prec = c;
   }
 });
+// un tocco su un contatore lo isola; un secondo tocco li riporta tutti (sopra i contatori il puntatore diventa una mano)
+const zonaA = (x, y) => zone.find((z) => x >= z.r[0] && x <= z.r[2] && y >= z.r[1] && y <= z.r[3]);
+function toccaContatore(x, y) {
+  const z = zonaA(x, y); if (!z) return false;
+  isola = isola && isola.key === z.key ? null : { j: z.j, key: z.key }; return true;
+}
+cv.addEventListener('pointermove', (e) => { if (!puntatori.size && e.pointerType === 'mouse') cv.style.cursor = zonaA(e.clientX, e.clientY) ? 'pointer' : ''; });
 const fine = (e) => {
   const p = puntatori.get(e.pointerId);
   if (p && p.vola) { nav.leva.x = nav.leva.y = 0; scia.style.display = 'none'; }
@@ -1627,7 +1664,8 @@ const fine = (e) => {
   if (performance.now() - nav.tMossa > 70) nav.wY = nav.wP = 0;        // fermo prima di lasciare: nessuna inerzia
   const ora = performance.now();
   if (tocco && puntatori.size === 0 && e.type === 'pointerup' && tocco.mosso < 10 && ora - tocco.t < 350) {
-    if (ultimoTocco && ora - ultimoTocco.t < 420 && Math.hypot(e.clientX - ultimoTocco.x, e.clientY - ultimoTocco.y) < 32) {
+    if (toccaContatore(e.clientX, e.clientY)) ultimoTocco = null;
+    else if (ultimoTocco && ora - ultimoTocco.t < 420 && Math.hypot(e.clientX - ultimoTocco.x, e.clientY - ultimoTocco.y) < 32) {
       vaiA(e.clientX, e.clientY); ultimoTocco = null;
     } else ultimoTocco = { x: e.clientX, y: e.clientY, t: ora };
   }
@@ -1647,6 +1685,7 @@ const AVANTI = ['KeyW', 'ArrowUp'], INDIETRO = ['KeyS', 'ArrowDown'], SINISTRA =
 const TASTI_NAV = new Set([...AVANTI, ...INDIETRO, ...SINISTRA, ...DESTRA, ...SALI, ...SCENDI]);
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && aperto()) { leggi(false); return; }
+  if (e.code === 'Escape' && isola) { isola = null; return; }
   if (aperto() || avvioEl.style.display !== 'none') return;
   if (e.code === 'Space') { e.preventDefault(); video.paused ? video.play() : video.pause(); return; }
   if (TASTI_NAV.has(e.code)) { e.preventDefault(); interrompi(); smettiGiro(); }
@@ -1695,13 +1734,46 @@ const quieti = [document.getElementById('guida'), document.getElementById('tasti
 let tGesto = performance.now();
 const sveglia = () => { tGesto = performance.now(); for (const q of quieti) q.classList.remove('quieto'); };
 for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, sveglia, { passive: true });
-setInterval(() => { if (performance.now() - tGesto > 4000 && !aperto()) for (const q of quieti) q.classList.add('quieto'); }, 500);
+setInterval(() => { if (performance.now() - tGesto > 4000 && !aperto()) for (const q of quieti) if (!q.querySelector('.richiama')) q.classList.add('quieto'); }, 500);
 // «segui il film» riparte da solo (l'autore, 17/12 notte: «fai partire in automatico anche quello del segui filmato»):
 // all'ingresso e' acceso; se un gesto lo ha spento (guardarsi intorno, il doppio clic), torna dopo 12 s senza gesti.
 // Non torna se lo si e' spento col suo tasto, ne' durante il giro.
 setInterval(() => {
   if (!nav.segui && !nav.seguiTolto && !nav.giro && !nav.volo && !puntatori.size && !nav.tasti.size && !aperto()
       && performance.now() - tGesto > 12000) segui(true);
+}, 500);
+// l'ombra di chi guarda (proposta di Codex accolta dall'autore, 17/12 notte: «farei in modo che lo spettatore abbia
+// occasione di scoprire spontaneamente, voltandosi, la propria assenza ancora presente»). L'ombra cade sulla parete dalla
+// parte opposta alla struttura, quasi sempre alle spalle di chi la guarda. Nessuna scritta: quando e' netta e alle
+// spalle, e chi guarda sta fermo da cinque secondi, il tasto «voltati» respira piano tre volte; al piu' una volta al minuto.
+// L'ombra si vede solo dove la parete e' illuminata (con la parete scura, all'ingresso cade quasi sempre sul nero: provato
+// il 17/12 notte): il richiamo scatta solo quando cade su una delle immagini, di solito l'altra bobina, alle spalle.
+const bVolt = document.getElementById('voltati'), _oD = new THREE.Vector3(), _oF = new THREE.Vector3(), _oW = new THREE.Vector3(), _oR = new THREE.Vector3();
+let ultimoRichiamo = performance.now();
+function suCopia(w, c, up, kx, ky, e) {                           // w dentro l'immagine di centro c (come copia() nello shader)
+  const z = w.dot(c); if (z <= 0.05) return false;
+  _oR.copy(c).cross(up); const sx = Math.abs(w.dot(_oR) / z / kx), sy = Math.abs(w.dot(up) / z / ky);
+  return Math.pow(sx ** e + sy ** e, 1 / e) < (e === 4 ? 0.8 : 1.0);
+}
+function ombraAlleSpalle() {                                      // stessa geometria dello shader (ombra), al centro dell'ombra
+  const sc = SF.uniforms.sC.value, oc = SF.uniforms.occhio.value, Uf = SF.uniforms;
+  _oD.copy(oc).sub(sc); const dist = _oD.length(); if (dist < 0.9) return 0; _oD.multiplyScalar(1 / dist);
+  const b = oc.dot(_oD), t = -b + Math.sqrt(Math.max(0, b * b - (oc.lengthSq() - SR * SR)));
+  _oW.copy(oc).addScaledVector(_oD, t).normalize();
+  const sulFilm = filmOn && (suCopia(_oW, Uf.cA.value, Uf.uA.value, KXI, KYI, 4) || suCopia(_oW, Uf.cB.value, Uf.uB.value, KXI, KYI, 4)
+    || [['cC', 'uC'], ['cD', 'uD'], ['cE', 'uE'], ['cF', 'uF']].some(([c, u]) => suCopia(_oW, Uf[c].value, Uf[u].value, KXP, KYP, 6)));
+  if (!sulFilm) return 0;
+  const as_ = Math.asin(Math.min(0.6 / (dist + t), 0.99)), av = Math.asin(Math.min(0.55 / Math.max(t, 1e-3), 0.99));
+  const forza = Math.min(1, (av * av) / (as_ * as_) * 1.6) * liscio(dist / 1.4);
+  return avanti(nav.yaw, nav.pitch, _oF).dot(_oD) < -0.25 ? forza : 0;
+}
+bVolt.addEventListener('click', () => { bVolt.classList.remove('richiama'); ultimoRichiamo = performance.now(); });
+setInterval(() => {
+  const ora = performance.now();
+  if (ora - ultimoRichiamo < 60000 || video.paused || aperto() || avvioEl.style.display !== 'none' || nav.giro || nav.volo || nav.quiete < 5) return;
+  if (ombraAlleSpalle() < 0.6) return;
+  ultimoRichiamo = ora; bVolt.classList.add('richiama'); document.getElementById('guida').classList.remove('quieto');
+  setTimeout(() => bVolt.classList.remove('richiama'), 8000);
 }, 500);
 const premuto = (lista) => lista.some((k) => nav.tasti.has(k));
 function vola(dt) {
@@ -1819,17 +1891,68 @@ bFraseC.addEventListener('click', () => { fraseCentro = !fraseCentro; bFraseC.cl
   daTasto(m, 'mouse', 'vola col mouse: trascina verso dove vuoi andare', 'mouse'); daTasto(m, 'voltati'); daTasto(m, 'centro');
   const d = colonna('in basso a destra');
   daTasto(d, 'musica'); daTasto(d, 'film'); daTasto(d, 'tasto-frase'); daTasto(d, 'tasto-centro'); daTasto(d, 'contatori'); daTasto(d, 'leggi');
+  for (const t of ['musica, film e frase: spegnendoli li togli a te, non al modello', 'tocca un contatore per isolarlo']) {
+    const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = t; d.appendChild(s);
+  }
 }
 // contatori in sovraimpressione (l'autore, 17/12: «un tasto che permetta anche di accendere o spegnere i contatori»)
 const bCont = document.getElementById('contatori');
 bCont.addEventListener('click', () => { contOn = !contOn; bCont.classList.toggle('spento', !contOn); bCont.blur(); sovra(true); });
+let ritorno = null;                                               // il punto della lettura lasciato per una porta
 function leggi(si) {
   testo.classList.toggle('aperto', si); testo.setAttribute('aria-hidden', si ? 'false' : 'true');
-  if (si) { testo.scrollTop = 0; nav.tasti.clear(); }
+  if (si) { testo.scrollTop = ritorno ?? 0; ritorno = null; bLeggi.classList.remove('attivo'); nav.tasti.clear(); }
 }
 bLeggi.addEventListener('click', () => { leggi(!aperto()); bLeggi.blur(); });
 document.getElementById('chiudi').addEventListener('click', () => leggi(false));
 document.getElementById('leggiPrima')?.addEventListener('click', (e) => { e.preventDefault(); leggi(true); });
+// il testo come seconda porta (proposta di Codex accolta dall'autore, 17/12 notte: «toccando "noi" si entra nella
+// configurazione corrispondente; toccando "bassi" si raggiunge la fibra che ne disegna l'andamento. Tornando alla lettura
+// si ritrova il punto lasciato»). Le parole sottolineate portano a un istante del film (data-f), a una vista (il presente,
+// le immagini piccole, dentro la struttura), a un'asta o a un contatore isolato. La pagina si chiude; il tasto della
+// presentazione resta acceso finche' non la si riapre, e riaprendola si torna al punto in cui si era.
+const ASTA_DI = {}; for (const [i] of nomi) ASTA_DI[M.NOMI[ASTE[i * 4 + 3]]] = i;
+function versoAsta(i) {                                           // di fianco all'asta, dal lato esterno della struttura
+  smettiGiro(); segui(false);
+  const A = new THREE.Vector3(-nodiData[8 * i], nodiData[8 * i + 1], nodiData[8 * i + 2]);
+  const B = new THREE.Vector3(-nodiData[8 * i + 4], nodiData[8 * i + 5], nodiData[8 * i + 6]);
+  const mid = A.clone().add(B).multiplyScalar(0.5), u = B.clone().sub(A).normalize(), fuori = mid.clone().sub(CENTRO);
+  fuori.addScaledVector(u, -fuori.dot(u)); if (fuori.lengthSq() < 1e-4) fuori.copy(u).cross(SU); fuori.normalize();
+  viaggio(mid.clone().addScaledVector(fuori, Math.max(2.2, 0.9 * A.distanceTo(B))).addScaledVector(SU, 0.3), mid);
+}
+function versoPiccole() {                                         // davanti alle due immagini piccole, abbastanza lontano da vederle insieme
+  smettiGiro(); segui(false);
+  const a = piccole[0].P, b = piccole[1].P, mid = a.clone().add(b);
+  if (mid.lengthSq() < 1e-6) mid.copy(a); mid.normalize();
+  // distanza dalla parete: 8 quando quasi si coprono (al «noi»), fino a 15, oltre il centro, quando sono lontane (al «solo»)
+  const D = THREE.MathUtils.clamp(8 + 12 * a.angleTo(b), 8, 15);
+  viaggio(SCw.clone().addScaledVector(mid, SR - D), SCw.clone().addScaledVector(mid, SR));
+}
+function dopoSalto(fn) {                                          // le immagini si spostano al fotogramma nuovo, poi si vola
+  let fatto = false; const via = () => { if (fatto) return; fatto = true; requestAnimationFrame(() => requestAnimationFrame(fn)); };
+  video.addEventListener('seeked', via, { once: true }); setTimeout(via, 700);
+}
+function porta(el) {
+  const d = el.dataset; ritorno = testo.scrollTop; leggi(false); bLeggi.classList.add('attivo');
+  tGesto = performance.now() + 18000;                            // si resta dove porta la parola: «segui» riparte dopo 30 s, non 12
+  const azione = () => {
+    if (d.cont) { if (!contOn) bCont.click(); isola = { j: LAY[0].blocchi.some((q) => q[0] === d.cont) ? 0 : 1, key: d.cont }; }
+    if (d.vista === 'presente') alPresente(); else if (d.vista === 'piccole') versoPiccole(); else if (d.vista === 'dentro') dentro();
+    if (d.asta && ASTA_DI[d.asta] != null) versoAsta(ASTA_DI[d.asta]);
+  };
+  // l'istante indicato dura poco (il «noi» un secondo): il film resta fermo li' finche' non si e' arrivati, poi riparte
+  if (d.f != null) { video.pause(); vai(+d.f); dopoSalto(() => { azione(); arrivato(() => video.play()); }); } else azione();
+}
+function arrivato(fn) {
+  const t0 = performance.now(), id = setInterval(() => {
+    if (!nav.volo || performance.now() - t0 > 3000) { clearInterval(id); setTimeout(fn, 350); }
+  }, 100);
+}
+testo.addEventListener('click', (e) => { const el = e.target.closest('.porta'); if (el) { e.preventDefault(); porta(el); } });
+testo.addEventListener('keydown', (e) => {
+  const el = e.target.closest && e.target.closest('.porta');
+  if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); porta(el); }
+});
 
 // ------------------------------------------------------------------ tempo, avvio, ciclo
 let mediaT = 0, ultimoRVFC = -1e9, copiato = -1;
