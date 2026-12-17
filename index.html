@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Tu</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
+  #gl, #hud { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #gl { cursor: grab; } #gl:active { cursor: grabbing; }
+  #hud { pointer-events: none; mix-blend-mode: screen; }
+  #avvio { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+           gap: 18px; background: #000; color: #9aa2ae; z-index: 4; user-select: none;
+           font: 15px/1.5 Georgia, 'Times New Roman', serif; text-align: center; transition: opacity 1.2s; }
+  #avvio #stato { font: 12px Consolas, 'Courier New', monospace; color: #5d6470; min-height: 1.5em; }
+  #avvio button { font: 15px Georgia, serif; letter-spacing: 0.12em; color: #d8dce2; background: none; cursor: pointer;
+                  border: 1px solid rgba(200, 205, 215, 0.35); border-radius: 20px; padding: 7px 26px; }
+  #avvio button:disabled { opacity: 0.25; cursor: default; }
+  #avvio button:not(:disabled):hover { border-color: rgba(220, 224, 230, 0.8); }
+  #avvio .nota { font-size: 14px; color: #8a929e; max-width: 60em; line-height: 1.9; padding: 0 1em; }
+  /* sul telefono: istruzioni per il tocco; in verticale i contatori non si leggono, il formato e' orizzontale */
+  .tocco { display: none; }
+  @media (pointer: coarse) { .mouse { display: none; } .tocco { display: inline; } }
+  #gira { display: none; position: fixed; left: 0; right: 0; bottom: 64px; text-align: center; z-index: 4; pointer-events: none;
+    font: italic 13px Georgia, serif; color: rgba(216, 220, 226, 0.75); }
+  @media (pointer: coarse) and (orientation: portrait) { body.dentro #gira { display: block; } }
+  #tasti { position: fixed; right: 14px; bottom: 14px; display: flex; gap: 10px; z-index: 2; }
+  #tasti button { width: 34px; height: 34px; padding: 0; border: 1px solid rgba(150, 160, 175, 0.28); border-radius: 50%;
+                  background: rgba(0, 0, 0, 0.35); color: rgba(190, 196, 206, 0.75); cursor: pointer; display: flex;
+                  align-items: center; justify-content: center; }
+  #tasti button:hover { color: #e6e8ec; border-color: rgba(200, 205, 215, 0.55); }
+  #tasti button.spento { color: rgba(190, 196, 206, 0.32); }
+  #tasti svg { width: 18px; height: 18px; display: block; }
+  #tasti .barra { display: none; } #tasti button.spento .barra { display: inline; }
+  /* tasti di navigazione in basso a sinistra (tenere premuto): avanti, indietro, gira attorno; poi centro e segui il film */
+  #pad { position: fixed; left: 14px; bottom: 14px; display: none; grid-template-columns: 38px 38px 38px 4px 38px; gap: 6px; z-index: 2;
+         user-select: none; -webkit-user-select: none; touch-action: none; }
+  body.dentro #pad { display: grid; }
+  #pad button { width: 38px; height: 38px; padding: 0; border: 1px solid rgba(150, 160, 175, 0.28); border-radius: 50%;
+                background: rgba(0, 0, 0, 0.35); color: rgba(190, 196, 206, 0.75); cursor: pointer; display: flex;
+                align-items: center; justify-content: center; touch-action: none; }
+  #pad button:hover, #pad button.premuto { color: #e6e8ec; border-color: rgba(200, 205, 215, 0.6); background: rgba(40, 44, 52, 0.45); }
+  #pad svg { width: 18px; height: 18px; display: block; pointer-events: none; }
+  #pad .vuoto { visibility: hidden; }
+  #pad button.attivo { color: #f2f3f5; border-color: rgba(220, 224, 230, 0.75); background: rgba(60, 66, 78, 0.5); }
+  .firma { text-align: right; letter-spacing: 0.18em; margin-top: 2.2em; color: #c8ccd4; }
+  #testo { position: fixed; inset: 0; z-index: 6; background: rgba(0, 0, 0, 0.84); overflow-y: auto; opacity: 0;
+           pointer-events: none; transition: opacity 0.5s; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+  #testo.aperto { opacity: 1; pointer-events: auto; }
+  #testo .pagina { max-width: 36em; margin: 0 auto; padding: 9vh 28px 14vh; color: #c9ced6;
+                   font: 17px/1.62 Georgia, 'Times New Roman', serif; }
+  #testo h1 { font-weight: normal; font-size: 44px; color: #e2e5ea; margin: 0 0 6px; letter-spacing: 0.03em; }
+  #testo .occhiello { font-style: italic; color: #9aa2ae; margin: 0 0 2.4em; }
+  #testo h2 { font-weight: normal; font-variant: small-caps; letter-spacing: 0.08em; font-size: 19px; color: #e2e5ea;
+              margin: 2.2em 0 0.6em; }
+  #testo p { margin: 0 0 0.9em; }
+  #testo ul { margin: 0 0 0.9em; padding-left: 1.2em; }
+  #testo li { margin: 0 0 0.35em; }
+  #testo b { font-weight: normal; color: #e8eaee; }
+  #testo .piccolo { font-size: 14px; color: #8a929e; }
+  #testo a { color: #a9b4c4; }
+  #chiudi { position: fixed; top: 14px; right: 16px; width: 38px; height: 38px; border-radius: 50%; font-size: 22px;
+            line-height: 1; color: #c9ced6; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(200, 205, 215, 0.35);
+            cursor: pointer; z-index: 7; display: none; }
+  #testo.aperto ~ #chiudi { display: block; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./lib/build/three.module.js", "three/addons/": "./lib/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
+<div id="tasti">
+  <button id="musica" aria-label="musica" title="musica">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.8 7.8 0 0 1 0 11"/>
+      <path class="barra" d="M3 3l18 18"/></svg>
+  </button>
+  <button id="film" aria-label="film e frase" title="film e frase">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M3.5 9h17M3.5 15h17M8 5.5v3.5M12 5.5v3.5M16 5.5v3.5M8 15v3.5M12 15v3.5M16 15v3.5"/>
+      <path class="barra" d="M3 3l18 18"/></svg>
+  </button>
+  <button id="contatori" aria-label="contatori" title="contatori">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 17.5l4.5-6 4 3.5 4.5-8 4 5"/><path d="M3.5 20.5h17"/>
+      <path class="barra" d="M3 3l18 18"/></svg>
+  </button>
+  <button id="leggi" aria-label="presentazione" title="presentazione">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 5.5h12M6 9.5h12M6 13.5h12M6 17.5h7"/></svg>
+  </button>
+</div>
+<div id="pad">
+  <button class="vuoto" tabindex="-1" aria-hidden="true"></button>
+  <button data-k="KeyW" aria-label="avanti" title="avanti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+  <button class="vuoto" tabindex="-1" aria-hidden="true"></button>
+  <span></span>
+  <button id="centro" aria-label="torna al centro" title="torna al centro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 11.5L12 5l7.5 6.5"/><path d="M7 10v8.5h10V10"/></svg></button>
+  <button data-k="KeyA" aria-label="gira attorno, a sinistra" title="gira attorno, a sinistra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="1.8"/><path d="M19.5 11.5c0 2.6-3.4 4.5-7.5 4.5s-7.5-1.9-7.5-4.5"/><path d="M7.2 13.4l-2.7-1.9-0.4 3.2"/></svg></button>
+  <button data-k="KeyS" aria-label="indietro" title="indietro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+  <button data-k="KeyD" aria-label="gira attorno, a destra" title="gira attorno, a destra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="1.8"/><path d="M4.5 11.5c0 2.6 3.4 4.5 7.5 4.5s7.5-1.9 7.5-4.5"/><path d="M16.8 13.4l2.7-1.9 0.4 3.2"/></svg></button>
+  <span></span>
+  <button id="segui" aria-label="segui il film" title="segui il film"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.6-6 9.5-6 9.5 6 9.5 6-3.6 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.7"/></svg></button>
+</div>
+
+<div id="testo" aria-hidden="true"><div class="pagina">
+<h1>Tu</h1>
+<p class="occhiello">Un film di settanta secondi, un modello di cervello, una coltura di neuroni veri. Sei dentro una sfera, con loro.</p>
+
+<h2>Che cosa c'è qui</h2>
+<p>Sulla parete c'è un film breve che si rivolge a qualcuno: «tu». Al centro, sospesa, c'è una struttura fatta di materia nervosa vera. Fra il film e la materia c'è un calcolo: un modello che riceve il film e, fotogramma per fotogramma, calcola come un sistema nervoso simulato lo accoglie. Che cosa lascia entrare, che cosa frena, che cosa trattiene, che cosa ricorda. La struttura rende visibile quel calcolo. Non mostra che cosa accade in te.</p>
+
+<h2>Il film</h2>
+<p>Settanta secondi, tre linguaggi: parole, musica, immagini. Le parole sono il primo paragrafo di un testo più lungo, la Sinossi: settantadue parole, da «Tu,» a «un altro io». La frase del momento compare in alto. La musica è una base strumentale, attraversata da tuoni, con una voce che ride e canta. Le immagini sono stampate in due bobine sovrapposte, che per una frase scorrono insieme e poi si scostano. Il film gira in cerchio: alla fine, prima che ricominci, torna la sua prima risata.</p>
+
+<h2>La materia</h2>
+<p>Le luci al centro vengono da una coltura di neuroni dell'ippocampo di topo, all'undicesimo giorno in coltura, fotografata ogni cinque minuti per quindici ore. Sono dati pubblici di un gruppo di ricerca (i riferimenti sono in fondo). Quattro colori: il neurone con i suoi rami, e tre proteine delle sinapsi. Homer1 segna dove si riceve un segnale eccitatorio, la Gefirina dove si riceve un segnale inibitorio, la Sinaptobrevina-2 dove un segnale viene liberato. Dove chi invia e chi riceve compaiono nello stesso punto, l'immagine mostra un contatto possibile. La sovrapposizione non prova che un segnale vi passi.</p>
+<p>La materia è fatta dei pixel di quelle fotografie: nessun neurone è disegnato. Le quindici ore della coltura sono compresse nei settanta secondi del film. I contatti nascono e scompaiono come nella realtà, a un altro ritmo.</p>
+
+<h2>Il modello</h2>
+<p>È un modello di cervello a grande scala: 82 regioni e 6.600 vie fra loro. Riceve il film come una serie di misure: le parole quando compaiono, il suono in 13 grandezze, le immagini in 30. A ogni fotogramma calcola:</p>
+<ul>
+<li><b>accesso</b>: quanta parte di ciò che entra ottiene ciascuna regione;</li>
+<li><b>trasporto e inibizione</b>: quanto scorre lungo le vie e quanto viene frenato;</li>
+<li><b>domanda e capacità</b>: quanto viene chiesto e quanto può essere ammesso. Quando la domanda supera la capacità, una parte resta fuori;</li>
+<li><b>residuo</b>: ciò che è stato chiesto senza essere ammesso, e che persiste;</li>
+<li><b>traccia della relazione</b>: il segno della storia che il film racconta. Il modello la riceve come annotazione, dove il testo dice «noi».</li>
+</ul>
+<p>È un modello, non la misura di un cervello. Non sa chi sta guardando.</p>
+
+<h2>Il passaggio</h2>
+<p>Quando il film produce un attacco (una parola, un suono, uno stacco), una luce entra nella coltura da un punto fisso. Le parole entrano da un fascio di rami, la musica da un altro, le immagini dal corpo della cellula. La luce viaggia solo lungo i rami osservati, mai nel vuoto. In quel momento il modello decide fin dove arriva, quanto in fretta e dove si ferma: contano la capacità, l'inibizione, il costo. La luce delle immagini prende il colore dell'immagine in quell'istante, quella delle parole il colore delle scritte. La musica, che nel film non ha colore, prende quello della luce vicina. Nella coltura reale niente viaggia così: è una proiezione dichiarata del calcolo sulla materia vera.</p>
+
+<h2>«Tu»</h2>
+<p>Quando il film si rivolge a «tu», lo strato più basso della struttura sale da debole a pieno. È un'altra regione della stessa coltura. Non misura chi guarda: segna a chi si parla.</p>
+
+<h2>La memoria che cambia il presente</h2>
+<p>Il modello conserva una traccia della relazione raccontata. Per sapere se conta, la traccia è stata cancellata in un punto preciso, lasciando identico tutto il resto. Per cinque fotogrammi non cambia nulla. Poi torna «Solo tu», e nel modello accesso e trasporto prendono un'altra strada. Il presente era lo stesso, la storia no, e il momento dopo è diverso. Questa memoria non lascia una scia: si vede solo al ritorno.</p>
+
+<h2>La struttura</h2>
+<p>Dieci aste rigide, che non si toccano mai, stanno in aria tenute da una rete continua di cavi tesi. Non c'è appoggio, solo equilibrio di forze: si chiama tensegrità. Le aste sono fasci di neuriti; i cavi sono neuriti tracciati sulla coltura. Ogni asta spinge fra due ordini di veli di luce: sopra c'è la coltura, sotto lo strato del «tu».</p>
+<p>Quattro aste appartengono alle parole, tre alla musica, tre alle immagini. A ogni fotogramma l'equilibrio è ricalcolato. Quando un linguaggio carica, le sue aste si allungano e spingono di più, e tutta la rete si riassesta. Un'asta che smette di spingere si attenua. Le aste delle parole portano le scritte del film. Quelle della musica e delle immagini portano lungo di sé, come una curva, ciò che il film misura di sé: suono, bassi e acuti; luminanza, mutamento e contrasto.</p>
+
+<h2>La sfera</h2>
+<p>Il presente del film è un'immagine sola, grande, che percorre la sfera lungo un'elica: dall'alto in basso nella prima metà del film, dal basso in alto nella seconda. In un giro passa ovunque, e ogni parte della sfera la riceve per lo stesso tempo: nessuna parte conta più delle altre.</p>
+<p>Sulla sfera lo scarto fra le due bobine si ingrandisce. Il presente si sdoppia in due copie del fotogramma, tanto più lontane quanto più le bobine si separano, fino a stare da parti opposte: guardandone una, l'altra è alle tue spalle. Tornano una sola immagine dove le bobine coincidono: su «hai sempre usato il noi.» e su «solo.». La lacerazione non viene ricomposta. Le si dà una forma in cui si può stare.</p>
+<p>Un'immagine così grande, però, da dentro non si vede mai intera. Per questo il presente compare anche due volte in piccolo: intero, leggibile, sopra le copie grandi. Le due copie piccole corrono sulla stessa elica, ma non con il tempo del film. Ciascuna segue una delle due viste in cui i contatori disegnano il cammino del modello fra i suoi stati, e avanza quanto, in quella vista, lo stato si sposta. Dove il modello cambia poco restano indietro; dove cambia molto raggiungono il presente e lo superano. All'inizio di ogni giro tornano tutte nello stesso punto.</p>
+<p>Le copie grandi vengono dal film, le piccole dal modello. È lo stesso presente a due scale, quella in cui ci si sta dentro e quella in cui lo si vede intero, e con due tempi, quello del film e quello del calcolo. Andare insieme non vuol dire andare allo stesso passo. E quando le due piccole si sovrappongono, le due viste hanno percorso la stessa parte del giro: il modello non è per questo nello stesso stato.</p>
+<p>La sfera non è uno schermo. Trattiene ciò che la raggiunge, come una superficie fosforescente, con tre tempi diversi: un secondo e mezzo, sei secondi, la durata del film. La base è il nero del film: dove nulla passa, la sfera resta buia. Dietro il presente resta una scia. Su tutta la sfera resta, appena visibile nel buio, il palinsesto dei suoi passaggi. Il tempo di sei secondi trattiene anche la luce della struttura e dei punti dove i fasci tirano la parete, e la lascia spegnere piano. Un confine, qui, non è una parete che separa: è il lavoro di ciò che lo attraversa e di ciò che trattiene.</p>
+<p>Una forma tiene insieme tempi diversi. Il centro è già cambiato, e la sfera conserva ancora i rapporti di prima: lo scarto fra i due tempi si vede. Quando il film ricomincia, il presente ripassa sulla memoria del giro precedente: tornare allo stesso punto non riporta allo stesso stato.</p>
+<p>Su una sfera, poi, un ritorno non coincide con la partenza nemmeno nella direzione. L'immagine grande viaggia senza mai girare su se stessa, eppure a ogni giro del film torna ruotata di sessanta gradi: è il doppio dell'area che il suo percorso racchiude. Sul piano non accadrebbe: è la curvatura. Il cerchio non si chiude su sé stesso.</p>
+<p>Verso la parete non vanno cavi: vanno fasci di neuriti, con la forma vera dei neuriti tracciati, stretti all'asta e aperti verso la sfera come le terminazioni di un nervo. Le terminazioni tengono le immagini. Quelle vicine a un'immagine del presente vanno a prenderla sul bordo, dove sfuma, come una tela tesa sul telaio; quando l'immagine viaggia se la trascinano dietro, quando il presente si sdoppia si dividono fra le due copie. Ognuna tiene una sola immagine e la lascia solo se un'altra tira molto di più. Seguono con un secondo e mezzo di ritardo, il tempo del consolidamento: la parete è tirata dalla struttura e la struttura dalle immagini, e i due tempi non coincidono. Il punto dove la forza si appoggia non si sposta. Le immagini piccole si sdoppiano anche loro, nella loro scala, quanto le due bobine del film.</p>
+<p>Dove i fasci raggiungono la sfera, un punto di luce dice quanto tirano. Lì la parete si tende: le immagini e la memoria si gonfiano appena verso il punto, tanto più quanto il fascio tira. Le copie piccole, passando, lo attraversano.</p>
+<p>Quando nel suono batte un tamburo o un tuono, la struttura trema davvero: una spinta dal suo centro entra nello stesso equilibrio, ogni estremità si muove quanto i suoi cavi le permettono, le tensioni cambiano. Una scarica di luce corre lungo i neuriti, dall'asta fino al velo e alla parete, come un impulso lungo un nervo fino al suo terminale; quando arriva, l'attacco si accende e la parete si tende. Un solo lampo per colpo, mai uno sfarfallio. I colpi sono quattordici, trovati nel suono stesso del film.</p>
+
+<h2>Tu, dentro</h2>
+<p>Sei un corpo nella sfera. Se entri nella struttura, le aste che tocchi si spostano. La spinta si propaga lungo i cavi a tutta la rete e arriva alla parete: nei punti dove i fasci tirano, la luce cresce quanto più la loro tensione cambia, e la parete, con le immagini, si tende di più. La struttura illumina la parete, e tu ci stai in mezzo: dove il tuo corpo la copre, sulla parete cade la tua ombra. La sfera ricorda anche quella: dove sei stato resta per un po' meno luce, finché il presente non ripassa. Le due immagini piccole si raddrizzano, con calma, secondo l'alto del tuo sguardo. Niente qui legge la tua mente: conta soltanto dove sei e dove guardi.</p>
+
+<h2>I contatori</h2>
+<p>Ai lati, i contatori seguono il modello mentre il film scorre:</p>
+<ul>
+<li>l'accesso (W);</li>
+<li>il trasporto e l'inibizione (R);</li>
+<li>il rapporto fra domanda e capacità (ρ = C/T): sopra 1, la domanda supera ciò che può essere ammesso;</li>
+<li>la traccia della relazione, e quanto il modello si scosta dalla prova in cui la traccia è cancellata;</li>
+<li>il residuo (Ω);</li>
+<li>due viste della stessa traiettoria del modello nello spazio dei suoi stati: due punti vicini in una vista possono essere lontani nell'altra. Sono le viste che danno il passo alle due immagini piccole;</li>
+<li>la scala: il calcolo riguarda un solo sistema nervoso, e la coppia, il «noi», vi entra solo come traccia;</li>
+<li>i tempi.</li>
+</ul>
+<p>I tempi sono orologi diversi: le ore della coltura, i passi del modello, i secondi del film. Nessuno si converte nell'altro senza perdita.</p>
+
+<h2>Dato, calcolo, scelta</h2>
+<ul>
+<li><b>Dato</b>: le fotografie della coltura, il film, ciò che il film misura di sé, lo scarto fra le due bobine a ogni fotogramma.</li>
+<li><b>Calcolato</b>: il modello, la prova senza traccia, il cammino del modello fra i suoi stati, l'equilibrio della struttura a ogni fotogramma, i colpi trovati nel suono.</li>
+<li><b>Scelto</b>: il viaggio della luce lungo i rami, la sua velocità e i suoi colori; la sfera, l'elica e la grandezza delle immagini; quanto si ingrandisce lo scarto fra le bobine; il passo delle immagini piccole, lisciato su un secondo, e il loro raddrizzarsi; i colori della frase, presi dall'immagine; quanto la parete si tende ai fasci; quanto i terminali si aprono, fin dove vanno a prendere le immagini e con quale ritardo; i tempi della memoria della sfera; la spinta del tuo corpo e la tua ombra; il tremito e la scarica dei colpi; la luminosità.</li>
+</ul>
+<p>Nessuna immagine, qui, prova da sola una tesi. Rende visibile un calcolo, con i suoi limiti.</p>
+<p class="firma">KLEIS per TER</p>
+
+<h2>In numeri</h2>
+<p><span data-n="fotogrammi">1.750</span> fotogrammi. <span data-n="istanti">181</span> istanti reali della coltura, allineati fra loro. 82 regioni e 6.600 vie calcolate a ogni fotogramma. L'equilibrio di 10 aste e <span data-n="cavi">130</span> cavi, risolto <span data-n="fotogrammi">1.750</span> volte.</p>
+
+<h2>Come si guarda</h2>
+<p>Si gira attorno a un punto, all'inizio il centro della struttura, e lo sguardo segue il film: il presente resta davanti, dietro la struttura. Trascina per girare attorno; la rotella, o due dita che si allargano, ti avvicinano, e avvicinandoti fino in fondo prosegui in avanti, anche dentro la struttura. Con un doppio clic, o un doppio tocco, su un'asta o sulla parete vai lì, e quel punto diventa il centro del giro. Il tasto destro, o due dita che si spostano insieme, spostano il centro.</p>
+<p>I tasti in basso a sinistra, da tenere premuti, portano avanti e indietro e fanno girare attorno; accanto, la casa riporta al centro della struttura e l'occhio accende e spegne «segui il film». Dalla tastiera: le frecce o W A S D, Q ed E per girare sotto e sopra, Maiuscolo per andare più veloce; la barra spaziatrice mette in pausa. I tasti in basso a destra accendono e spengono la musica, il film con la sua frase, i contatori e questa pagina.</p>
+
+<h2>Riferimenti</h2>
+<p class="piccolo">Coltura: Garbett, Allen et al., «<a href="https://elifesciences.org/articles/107635" target="_blank" rel="noopener">Stable excitatory-inhibitory synapse balance despite dynamic turnover</a>», <i>eLife</i>, 2026. Dati in dominio pubblico su Dryad, <a href="https://doi.org/10.5061/dryad.5qfttdzp5" target="_blank" rel="noopener">doi:10.5061/dryad.5qfttdzp5</a> (DIV11, campo xy3).</p>
+<p class="piccolo">Voce: Katy T (Katy Theodossiou), registrazioni di digifishmusic su Freesound (<a href="https://freesound.org/people/digifishmusic/sounds/82603/" target="_blank" rel="noopener">1</a>, <a href="https://freesound.org/people/digifishmusic/sounds/84243/" target="_blank" rel="noopener">2</a>, <a href="https://freesound.org/people/digifishmusic/sounds/54926/" target="_blank" rel="noopener">3</a>, <a href="https://freesound.org/people/digifishmusic/sounds/54923/" target="_blank" rel="noopener">4</a>, <a href="https://freesound.org/people/digifishmusic/sounds/54924/" target="_blank" rel="noopener">5</a>, <a href="https://freesound.org/people/digifishmusic/sounds/54925/" target="_blank" rel="noopener">6</a>), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificate.</p>
+<p class="piccolo">Grafica in tempo reale: three.js (licenza MIT).</p>
+</div></div>
+<button id="chiudi" aria-label="chiudi">×</button>
+
+<div id="avvio">
+  <div class="nota"><span class="mouse">trascina per girare attorno · la rotella avvicina · doppio clic per andare in un punto · o i tasti in basso a sinistra</span><span class="tocco">un dito gira attorno · due dita avvicinano · doppio tocco per andare in un punto · tieni il telefono in orizzontale</span></div>
+  <div id="stato">caricamento</div>
+  <button id="entra" disabled>entra</button>
+</div>
+<div id="gira">gira il telefono in orizzontale</div>
+<video id="atl" src="atlante.mp4" playsinline loop preload="auto" style="display:none"></video>
+<script type="module" src="app.js"></script>
+</body>
+</html>
