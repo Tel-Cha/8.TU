@@ -87,7 +87,9 @@ const rtMip = (w, h, type = THREE.UnsignedByteType) => {
   rt.texture.anisotropy = anis; rt.texture.colorSpace = THREE.NoColorSpace; return rt;
 };
 // banda e «tu» (1024) e l'immagine del film (il presente sulla parete) copiati a ogni fotogramma in tessiture con mipmap
-const FWV = 1024, FHV = Math.round(1024 * M.FOTO[3] / M.FOTO[2]);
+// il film alla risoluzione della sorgente (1572 px; prima ridotto a 1024: sulla parete, da vicino, perdeva nitidezza;
+// revisione del 17/12 notte). Sui telefoni resta 1024.
+const FWV = piccolo ? 1024 : Math.min(M.FOTO[2], 2048), FHV = Math.round(FWV * M.FOTO[3] / M.FOTO[2]);
 const RT = { lace: rtMip(1024, 1024), tu: rtMip(1024, 1024), film: rtMip(FWV, FHV) };
 const qScene = new THREE.Scene(), qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const qMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); qScene.add(qMesh);
@@ -438,7 +440,7 @@ void main(){
   vec2 ax = B.xy / max(-B.z, 1e-3) - A.xy / max(-A.z, 1e-3);
   bool fl = ax.x < 0.0; vec2 a2 = normalize(ax + 1e-6) * (fl ? -1.0 : 1.0);
   vec3 P = mix(A.xyz, B.xyz, uv.x) + vec3(-a2.y, a2.x, 0.0) * (uv.y - 0.5) * w;
-  vT = vec2(fl ? 1.0 - uv.x : uv.x, 1.0 - uv.y); vVic = smoothstep(0.25, 1.2, -P.z);
+  vT = vec2(fl ? 1.0 - uv.x : uv.x, 1.0 - uv.y); vVic = smoothstep(0.45, 1.9, -P.z);
   gl_Position = projectionMatrix * vec4(P, 1.0);
 }`;
 const scritte = [];
@@ -459,10 +461,10 @@ for (let i = 0; i < 10; i++) {
   const j = ASTE[i * 4 + 3]; if (j < 0) continue;
   const c = document.createElement('canvas'); c.width = 256; c.height = 48;
   const x = c.getContext('2d'); x.font = '26px Consolas, "Courier New", monospace'; x.fillStyle = 'rgba(214, 219, 227, 0.8)';
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(M.NOMI[j], 128, 25);
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(M.NOMI[j], 128, 25); const tw = x.measureText(M.NOMI[j]).width / 256;
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  sp.scale.set(0.56, 0.105, 1); sp.layers.set(L_PAGINA); scene.add(sp); nomi.push([i, sp]);
+  sp.scale.set(0.56, 0.105, 1); sp.layers.set(L_PAGINA); scene.add(sp); nomi.push([i, sp, tw, { off: 0 }]);
 }
 
 // ------------------------------------------------------------------ la rete in tempo reale: equilibrio del fotogramma + corpo del fruitore
@@ -762,8 +764,8 @@ float copia(vec3 d, vec3 a, vec3 up, vec2 K, float piccola, float lod, out vec3 
   vec3 r = cross(a, up); vec2 s = vec2(dot(d, r), dot(d, up)) / z / K;
   vec2 s2 = s * s, s4 = s2 * s2, s6 = s4 * s2;
   float e = piccola > 0.5 ? pow(s6.x + s6.y, 1.0 / 6.0) : sqrt(sqrt(s4.x + s4.y));
-  float w = piccola > 0.5 ? 1.0 - smoothstep(0.88, 1.25, e) : 1.0 - smoothstep(0.62, 1.0, e); if (w <= 0.0) return 0.0;
-  float sf = piccola > 0.5 ? smoothstep(0.92, 1.18, e) : 0.0;        // verso il margine: la luce sfocata della stessa immagine
+  float w = piccola > 0.5 ? 1.0 - smoothstep(0.8, 1.3, e) : 1.0 - smoothstep(0.62, 1.0, e); if (w <= 0.0) return 0.0;
+  float sf = piccola > 0.5 ? smoothstep(0.84, 1.16, e) : 0.0;        // verso il margine: la luce sfocata della stessa immagine
   vec2 v = clamp(0.5 + 0.5 * s, 0.0, 1.0); vec3 n, nb;
   if (daMemo > 0.5) { vec3 t = vec3(v.x, 1.0 - v.y, strato); n = textureLod(memo, t, lod).rgb; nb = textureLod(memo, t, 4.5).rgb; }
   else { n = lod < 0.0 ? texture(vivo, v).rgb : textureLod(vivo, v, lod).rgb; nb = textureLod(vivo, v, 5.0).rgb; }
@@ -777,7 +779,10 @@ float ombra(vec3 d){
   float Ds = length(vs), Dv = length(vv); if (Dv >= Ds) return 0.0;
   float as_ = asin(min(sR / Ds, 0.99)), av = asin(min(ombraR / Dv, 0.99));
   float g = acos(clamp(dot(vs / Ds, vv / Dv), -1.0, 1.0));
-  return clamp((as_ + av - g) / (2.0 * min(as_, av)), 0.0, 1.0) * min(1.0, (av * av) / (as_ * as_) * 1.6);
+  // si spegne con continuita' quando il corpo e' quasi alla stessa distanza della struttura: prima si interrompeva
+  // di colpo (Dv = Ds), e con il fruitore dentro la struttura tagliava la parete con un bordo dritto, che la memoria
+  // conservava a scalini (revisione del 17/12 notte). Dentro il nucleo non c'e' ombra: il corpo non sta fra i due.
+  return clamp((as_ + av - g) / (2.0 * min(as_, av)), 0.0, 1.0) * min(1.0, (av * av) / (as_ * as_) * 1.6) * smoothstep(0.0, 1.4, Ds - Dv);
 }
 // fuori dalla maschera: la luce molto sfocata della stessa immagine, che si spegne allontanandosi (nessun margine)
 vec3 alone(vec3 d, vec3 a, vec3 up, vec2 K, out float h){
@@ -1008,17 +1013,38 @@ function piegaTerminale(d0, k) {
   piega[k].lerp(_Y, q).normalize();
 }// dopo la fisica: nomi, scritte, attacchi, centro e raggio della struttura per l'ombra
 const Tref = Math.max(M.RETE.T_rif_sfera, 1e-6);
-const _nP = new THREE.Vector3(), _nU = new THREE.Vector3();
+const _nP = new THREE.Vector3(), _nU = new THREE.Vector3(), _nQ = new THREE.Vector3();
 function dopoFisica() {
   // nome all'inizio del grafico (l'estremita' da cui parte il tempo), sotto di essa sullo schermo; da lontano non scende
   // sotto ~26 px di altezza (prima, a 8-10 di distanza, le lettere erano di 5-9 px)
   const tanM = Math.tan(camera.fov * Math.PI / 360); _nU.set(0, 1, 0).applyQuaternion(camera.quaternion);
-  for (const [i, sp] of nomi) {
+  const sch = [];
+  for (const [i, sp, tw, st] of nomi) {
     vA.set(nodiData[(2 * i + 1) * 4], nodiData[(2 * i + 1) * 4 + 1], nodiData[(2 * i + 1) * 4 + 2]);
     vB.set(nodiData[2 * i * 4], nodiData[2 * i * 4 + 1], nodiData[2 * i * 4 + 2]).sub(vA).normalize();
     vA.addScaledVector(vB, -0.1); _nP.set(-vA.x, vA.y, vA.z);
-    const h = Math.max(0.105, 26 * 2 * Math.max(0.3, _nP.distanceTo(camera.position)) * tanM / innerHeight);
+    const dc = Math.max(0.3, _nP.distanceTo(camera.position)), h = Math.max(0.105, 26 * 2 * dc * tanM / innerHeight);
     sp.scale.set(h * 0.56 / 0.105, h, 1); sp.position.copy(_nP).addScaledVector(_nU, -(0.12 + 0.75 * h));
+    const ppu = innerHeight / (2 * dc * tanM); _nQ.copy(sp.position).project(camera);
+    if (_nQ.z < 1) sch.push({ sp, st, ppu, x: (_nQ.x + 1) * innerWidth / 2, y: (1 - _nQ.y) * innerHeight / 2,
+                              w: tw * h * 0.56 / 0.105 * ppu + 20, t: 0.5 * h * ppu + 4 });
+    else st.off = 0;
+  }
+  // nomi vicini sullo schermo non si sovrappongono (revisione del 17/12 notte: «mutamento», «acuti», «bassi» si
+  // coprivano): dall'alto in basso, chi tocca un nome gia' messo scende quanto basta; lo spostamento e' graduale
+  sch.sort((a, b) => a.y - b.y);
+  for (let j = 0; j < sch.length; j++) {
+    const b = sch[j]; b.yy = b.y;
+    for (let giro = 0; giro < 3; giro++) {
+      let mosso = false;
+      for (let i = 0; i < j; i++) {
+        const a = sch[i];
+        if (Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.yy - b.yy) < (a.t + b.t) / 2) { b.yy = a.yy + (a.t + b.t) / 2; mosso = true; }
+      }
+      if (!mosso) break;
+    }
+    const meta = (b.yy - b.y) / b.ppu; b.st.off += (meta - b.st.off) * 0.25;
+    b.sp.position.addScaledVector(_nU, -b.st.off);
   }
   for (const [i, mat] of scritte) mat.uniforms.k.value = comp[i] < 0.5 ? 0.45 : 1.0;
   const anc = SF.uniforms.anc.value;
