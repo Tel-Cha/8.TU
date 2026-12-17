@@ -24,6 +24,7 @@ const M = await (await fetch('meta.json')).json();
 const [BUF, SBUF] = await Promise.all(['dati.bin', 'statico.bin'].map((u) => fetch(u).then((r) => r.arrayBuffer())));
 // dove sta il testo della frase di Sinossi in ogni fotogramma, [x0, x1] nella riga 1024 x 54, senza l'etichetta del film
 // (es. «T.11») ne' i segni tenui residui: frase_estensione.py (17/12 notte; prima sinossi.json, larghezza con etichetta)
+const paginaEl = document.getElementById('testo');
 const FRX = await (await fetch('frase.json')).json(), FRMAX = Math.max(...FRX.map((e) => e[1] - e[0])) + 8;
 const [CTJ, CTB] = await Promise.all([fetch('contatori.json').then((r) => r.json()), fetch('contatori.bin').then((r) => r.arrayBuffer())]);   // contatori
 const lettore = (buf, idx) => (k) => {
@@ -422,8 +423,10 @@ void main(){
   float fl = age >= 0.0 ? exp(-age / 0.45) : 0.0;
   vCol = aCol * (age >= 0.0 ? 0.55 + 2.4 * fl : 0.10);                 // gia' avvenuti accesi, futuri appena accennati
   vec4 mv = modelViewMatrix * vec4(P, 1.0);
-  vCol *= smoothstep(0.25, 1.2, -mv.z) * (1.0 + 1.0 * scarica.x);
-  gl_PointSize = clamp((0.045 + 0.05 * aAmp) * (1.0 + 1.3 * fl) * pxs / max(-mv.z, 1e-3), 2.0, 64.0);
+  // vicinissimi all'occhio si spengono prima e, quando diventano grandi, si attenuano: prima erano dischi abbaglianti
+  float sz = clamp((0.045 + 0.05 * aAmp) * (1.0 + 1.3 * fl) * pxs / max(-mv.z, 1e-3), 2.0, 64.0);
+  vCol *= smoothstep(0.4, 1.8, -mv.z) * min(1.0, sqrt(18.0 / sz)) * (1.0 + 1.0 * scarica.x);
+  gl_PointSize = sz;
   gl_Position = projectionMatrix * mv;
 }`,
     fragmentShader: `varying vec3 vCol; void main(){ vec2 c = gl_PointCoord - 0.5; gl_FragColor = vec4(vCol * exp(-dot(c, c) * 22.0), 1.0); }`,
@@ -440,7 +443,7 @@ void main(){
   vec2 ax = B.xy / max(-B.z, 1e-3) - A.xy / max(-A.z, 1e-3);
   bool fl = ax.x < 0.0; vec2 a2 = normalize(ax + 1e-6) * (fl ? -1.0 : 1.0);
   vec3 P = mix(A.xyz, B.xyz, uv.x) + vec3(-a2.y, a2.x, 0.0) * (uv.y - 0.5) * w;
-  vT = vec2(fl ? 1.0 - uv.x : uv.x, 1.0 - uv.y); vVic = smoothstep(0.45, 1.9, -P.z);
+  vT = vec2(fl ? 1.0 - uv.x : uv.x, 1.0 - uv.y); vVic = smoothstep(0.45, 1.9, -P.z) * min(1.0, sqrt(70.0 / max(w * pxs / max(-P.z, 1e-3), 1.0)));   // grandi sullo schermo: piu' tenui
   gl_Position = projectionMatrix * vec4(P, 1.0);
 }`;
 const scritte = [];
@@ -1073,8 +1076,13 @@ function dopoFisica() {
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.6, 0.25, 120 / 255);
+// il bagliore nasce dalla luce della struttura, non dalle immagini: la parete, dopo il suo ginocchio, non supera 0,74, e
+// fino a li' entra nel bagliore appena (0,15). Prima le parti chiare del film, grandi, ricevevano un velo lattiginoso che le
+// rendeva bianche e piatte, piu' chiare della sorgente (vista «presente», revisione del 17/12 notte: p90 213 -> 163)
 bloom.materialHighPassFilter.fragmentShader = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; varying vec2 vUv;
-  void main(){ vec3 t = texture2D(tDiffuse, vUv).rgb; gl_FragColor = vec4(max(t - vec3(luminosityThreshold), 0.0), 1.0); }`;
+  void main(){ vec3 t = texture2D(tDiffuse, vUv).rgb;
+    vec3 p = 0.15 * clamp(t - vec3(luminosityThreshold), 0.0, 0.74 - luminosityThreshold) + max(t - vec3(0.74), 0.0) * 1.3;
+    gl_FragColor = vec4(p, 1.0); }`;
 bloom.materialHighPassFilter.needsUpdate = true;
 composer.addPass(bloom);
 composer.addPass(new ShaderPass({
@@ -1296,8 +1304,10 @@ function vivo(j, g, n) {
     const d = Q.cfd_raw[n];
     tst(g, `differenza ${Number.isFinite(d) ? d.toFixed(3) : '—'}`, 262, P.mem + 56, 24, C_VAL); campione(g, 262, 420, P.mem + 66, cb, true);
     tst(g, Q.res_raw[n].toFixed(2), 262, P.om + 26, 26, C_VAL);
-    tst(g, `n_eff ${(100 * Q.psi1[n]).toFixed(0)}%`, 0, P.psi + 56, 24, C_VAL); campione(g, 0, 150, P.psi + 66, cr);
-    tst(g, `+ P1:4 ${(100 * Q.psi4[n]).toFixed(0)}%`, 262, P.psi + 56, 24, C_VAL); campione(g, 262, 450, P.psi + 66, cb);
+    // oltre 1 i vicini divergono piu' della media dei passi: la sintesi non dice nulla, come a 1 (la curva e' tagliata li')
+    const pcs = (x) => x > 1 ? '>100%' : `${(100 * x).toFixed(0)}%`;
+    tst(g, `n_eff ${pcs(Q.psi1[n])}`, 0, P.psi + 56, 24, C_VAL); campione(g, 0, 150, P.psi + 66, cr);
+    tst(g, `+ P1:4 ${pcs(Q.psi4[n])}`, 262, P.psi + 56, 24, C_VAL); campione(g, 262, 450, P.psi + 66, cb);
     g.fillStyle = C_BIANCO;
     for (const t of P.traj) { const p = pTraj(t, n); g.beginPath(); g.arc(p[0], p[1], 5, 0, 2 * Math.PI); g.fill(); }
   }
@@ -1413,7 +1423,8 @@ function sovra(forza) {
       fx.setTransform(s, 0, 0, s, Math.round(X) + PAD * s, Math.round(cima) + PAD * s); vivo(j, fx, n); fx.setTransform(1, 0, 0, 1, 0, 0);
     }
   }
-  if (!fraseOn || video.readyState < 2) return;
+  // con la pagina di testo aperta la frase non passa sotto le righe da leggere
+  if (!fraseOn || video.readyState < 2 || paginaEl.classList.contains('aperto')) return;
   // al centro la frase sta fra i due pannelli: stessa grandezza per tutte le righe, ridotta (al piu' del 40%) quanto serve
   // perche' la riga piu' lunga (FRMAX, ~673 px) non copra i contatori. Si centra il solo testo.
   const ex = FRX[Math.min(n, FRX.length - 1)]; if (!ex || ex[1] <= ex[0]) return;
