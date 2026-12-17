@@ -19,6 +19,20 @@
   #avvio button:disabled { opacity: 0.25; cursor: default; }
   #avvio button:not(:disabled):hover { border-color: rgba(220, 224, 230, 0.8); }
   #avvio .nota { font-size: 14px; color: #8a929e; max-width: 60em; line-height: 1.9; padding: 0 1em; }
+  #avvio { overflow-y: auto; }
+  /* legenda d'ingresso: le icone sono copiate dai tasti veri */
+  #legenda { display: flex; gap: 18px 46px; justify-content: center; flex-wrap: wrap; text-align: left; padding: 0 1em;
+             font: 13px/1.25 Georgia, 'Times New Roman', serif; color: #8a929e; }
+  #legenda .col { display: grid; grid-template-columns: 26px auto; gap: 6px 10px; align-items: center; align-content: start; }
+  #legenda h3 { grid-column: 1 / -1; margin: 0 0 3px; font-weight: normal; font-variant: small-caps; letter-spacing: 0.09em;
+                font-size: 13px; color: #b9c0ca; }
+  #legenda .ic { width: 24px; height: 24px; border: 1px solid rgba(150, 160, 175, 0.3); border-radius: 50%; display: flex;
+                 align-items: center; justify-content: center; color: rgba(205, 211, 220, 0.85); }
+  #legenda .ic svg { width: 15px; height: 15px; display: block; }
+  #legenda .ic .barra { display: none; }
+  @media (max-height: 480px) { #avvio { gap: 10px; justify-content: flex-start; padding-top: 14px; } #avvio .nota { font-size: 12.5px; line-height: 1.6; }
+    #legenda { font-size: 12px; gap: 10px 30px; } #legenda .col { gap: 3px 8px; grid-template-columns: 22px auto; }
+    #legenda .ic { width: 20px; height: 20px; } #legenda .ic svg { width: 13px; height: 13px; } }
   /* sul telefono: istruzioni per il tocco; in verticale i contatori non si leggono, il formato e' orizzontale */
   .tocco { display: none; }
   @media (pointer: coarse) { .mouse { display: none; } .tocco { display: inline; } }
@@ -239,12 +253,13 @@
 <button id="chiudi" aria-label="chiudi">×</button>
 
 <div id="avvio">
-  <div class="nota"><span class="mouse">trascina per guardare · per volare trascina la ghiera in basso a sinistra, e la barra accanto per salire e scendere · o W A S D, E e Q · doppio clic per andare in un punto</span><span class="tocco">un dito guarda · per volare trascina la ghiera in basso a sinistra, e la barra accanto per salire e scendere · doppio tocco per andare in un punto · tieni il telefono in orizzontale</span></div>
+  <div class="nota"><span class="mouse">trascina per guardare · doppio clic per andare in un punto · rotella per avanzare, tasto destro per scivolare<br>tastiera: W A S D o le frecce per volare, E e Q per salire e scendere, Maiuscolo per andare veloce, spazio per la pausa</span><span class="tocco">un dito guarda · doppio tocco per andare in un punto · due dita fanno scivolare e, allargate, avanzano · tieni il telefono in orizzontale</span></div>
+  <div id="legenda"></div>
   <div id="stato">caricamento</div>
   <button id="entra" disabled>entra</button>
 </div>
 <div id="gira">gira il telefono in orizzontale</div>
 <video id="atl" src="atlante.mp4" playsinline loop preload="auto" style="display:none"></video>
-<script type="module" src="app.js?v=1712d"></script>
+<script type="module" src="app.js?v=1712e"></script>
 </body>
 </html>

@@ -1442,6 +1442,25 @@ bFilm.addEventListener('click', () => {
 const bFrase = document.getElementById('tasto-frase'), bFraseC = document.getElementById('tasto-centro');
 bFrase.addEventListener('click', () => { fraseOn = !fraseOn; bFrase.classList.toggle('spento', !fraseOn); bFrase.blur(); sovra(true); });
 bFraseC.addEventListener('click', () => { fraseCentro = !fraseCentro; bFraseC.classList.toggle('attivo', fraseCentro); bFraseC.blur(); sovra(true); });
+// istruzioni d'ingresso (l'autore, 17/12 notte: «aggiorna anche le istruzioni all'inizio»): solo navigazione; le icone
+// sono copiate dai tasti veri, cosi' la legenda resta uguale ai tasti
+{
+  const L = document.getElementById('legenda'), SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">';
+  const colonna = (titolo) => { const c = document.createElement('div'); c.className = 'col'; c.innerHTML = `<h3>${titolo}</h3>`; L.appendChild(c); return c; };
+  const voce = (c, svg, testo, cls) => {
+    const i = document.createElement('span'); i.className = 'ic' + (cls ? ' ' + cls : ''); i.innerHTML = svg;
+    const s = document.createElement('span'); s.textContent = testo; if (cls) s.className = cls; c.append(i, s);
+  };
+  const daTasto = (c, id, testo, cls) => { const b = document.getElementById(id); voce(c, b.querySelector('svg').outerHTML, testo || b.getAttribute('aria-label'), cls); };
+  const v = colonna('volare, in basso a sinistra');
+  voce(v, SVG + '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg>', 'la ghiera: trascina il pomo per volare');
+  voce(v, SVG + '<rect x="9" y="3" width="6" height="18" rx="3"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/></svg>', 'la barra: trascina per salire e scendere');
+  const m = colonna('modi');
+  daTasto(m, 'segui'); daTasto(m, 'giro'); daTasto(m, 'presente'); daTasto(m, 'dentro');
+  daTasto(m, 'mouse', 'vola col mouse: trascina verso dove vuoi andare', 'mouse'); daTasto(m, 'voltati'); daTasto(m, 'centro');
+  const d = colonna('in basso a destra');
+  daTasto(d, 'musica'); daTasto(d, 'film'); daTasto(d, 'tasto-frase'); daTasto(d, 'tasto-centro'); daTasto(d, 'contatori'); daTasto(d, 'leggi');
+}
 // contatori in sovraimpressione (l'autore, 17/12: «un tasto che permetta anche di accendere o spegnere i contatori»)
 const bCont = document.getElementById('contatori');
 bCont.addEventListener('click', () => { contOn = !contOn; bCont.classList.toggle('spento', !contOn); bCont.blur(); sovra(true); });
