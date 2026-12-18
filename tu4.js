@@ -336,12 +336,25 @@ void main(){
       // gradi) fonde in un solo involucro i tre giri di un gruppo; i fogli a 9 e 24 gradi restano due, uno per gruppo,
       // quello a 48 li avvolge entrambi (si fondono da circa 30 gradi in su).
       // Il colore: la carta piu' spessa trattiene un poco piu' di blu (uKc)
-      uKu: { value: 0.08 }, uDbg: { value: 0 }, uKc: { value: new THREE.Vector3(0.9, 1.0, 1.12) } };
+      uKu: { value: 0.08 }, uDbg: { value: 0 }, uKc: { value: new THREE.Vector3(0.9, 1.0, 1.12) },
+      // 251.1, l'autore: «dove noto effettivamente e concretamente le forme del possibile sulla parete esternissima? i bozzetti
+      // rinascimentali?». Il brief 224 chiedeva «la qualità materiale di una tavola anatomica rinascimentale», «una presenza
+      // inequivocabile già da fermi», «contrasti locali … anche del 20–25% nelle nervature principali», «nervature secondarie
+      // che seguano realmente la superficie calcolata». I gusci restavano un velo (−3,9%). Ora sono disegnati come si
+      // disegnava su carta preparata: inchiostro bruno e biacca, nei soli toni dell'avorio (il rosso e il blu restano agli
+      // elementi che li hanno). La luce viene dal «solo», l'ombra dalla stanza: per ogni passaggio dello sguardo si sa da che
+      // parte della piega si passa (vL4). Il contorno di ogni foglio s'ingrossa in ombra e si perde nella luce; in ombra,
+      // vicino al contorno, le sezioni della piega (un fotogramma ogni tre: la superficie calcolata, non un tratteggio
+      // qualunque) modellano il volume; dalla parte della luce una lumeggiatura di biacca; qua e la' un pentimento, la linea
+      // cercata accanto a quella trovata. Il peso del segno e' quello dei dati: d(f), come per i fogli.
+      // [contorno, sezioni, biacca, pentimenti]. ?disegno=0 li toglie (confronto)
+      uDis: { value: new URLSearchParams(location.search).get('disegno') === '0' ? new THREE.Vector4() : new THREE.Vector4(0.55, 0.7, 0.14, 0.14) },
+      uKi: { value: new THREE.Vector3(0.78, 1.0, 1.38) } };
     const VS_C = /* glsl */`#define NPASSI 20
 uniform mat4 uIM, uInvPV; uniform vec3 uCam, uC, uLuce, uCaldo; uniform vec4 uN; uniform float uR, uKappa, uG;
 uniform vec4 uQg[6]; uniform float uTh0[6]; uniform sampler2D uDt; uniform float uSig, uAmaxV, uKt, uCosCut;
 uniform float uKu;
-varying float vT; varying vec3 vS; varying vec4 vB4, vW4;
+varying float vT; varying vec3 vS; varying vec4 vB4, vW4, vF4, vL4, vQ4;
 vec4 qm(vec4 a, vec4 b){ return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
 vec4 aY(vec4 X){ return vec4(X.x, X.z, X.y, X.w); }
 ${BUIO_GLSL}
@@ -378,6 +391,37 @@ float bUnione(vec4 Y, out float dv){
   dv = D / max(S, 1e-6);
   return m - uKu * log(max(S, 1.0));
 }
+// 251.1: come q2g, ma rende anche il fotogramma del punto della piega piu' vicino (fr) e da che parte della piega sta Y
+// rispetto alla luce (lg: +1 dalla parte del «solo», -1 dalla parte della stanza)
+float q2gX(vec4 Y, vec4 NY, int g, out float dv, out float fr, out float lg){
+  dv = 0.0; fr = 483.0; lg = 0.0;
+  vec4 Q = uQg[g], Qk = qm(Q, vec4(0.0, 0.0, 1.0, 0.0));
+  float c1 = dot(Y, Q), c2 = dot(Y, Qk), n = sqrt(c1 * c1 + c2 * c2);
+  if (n < uCosCut) return 100.0;
+  float dth = mod(atan(c2, c1) - uTh0[g] + 3.14159265, 6.2831853) - 3.14159265, dthc = clamp(dth, -0.9758, 1.0471976);
+  fr = 417.0 + 66.0 * (dthc / 1.0471976 + 1.0);
+  dv = dOf(fr); if (dv < 0.002) return 100.0;
+  float ph = uTh0[g] + dthc;
+  vec4 P = cos(ph) * Q + sin(ph) * Qk, E = qm(P, vec4(1.0, 0.0, 0.0, 0.0));
+  float yP = dot(Y, P), yE = dot(Y, E), dpl = acos(clamp(sqrt(yP * yP + yE * yE), 0.0, 1.0)), psi = atan(yE, yP);
+  float din = max(psi - uAmaxV * dv, 0.0) + max(-psi, 0.0);
+  float pc = clamp(psi, 0.0, uAmaxV * dv); vec4 Sp = cos(pc) * P + sin(pc) * E;
+  vec4 T = Y - dot(Y, Sp) * Sp, L = NY - dot(NY, Sp) * Sp;
+  lg = dot(T, L) / max(length(T) * length(L), 1e-6);
+  return dpl * dpl + din * din;
+}
+// sd: quanto discordano i fotogrammi delle pieghe che contano (pesate come nell'unione). Dentro un gruppo i tre giri
+// corrono quasi paralleli e concordano; dove lo sguardo e' quasi equidistante dai due gruppi il fotogramma passa dall'uno
+// all'altro in pochi pixel: li' le sezioni non si disegnano
+void bUnioneX(vec4 Y, vec4 NY, out float fr, out float lg, out float sd){
+  float m = 10.0, S = 0.0, F = 0.0, F2 = 0.0, Lg = 0.0;
+  for (int g = 0; g < 6; g++) {
+    float dg, fg, lgg; float bg = sqrt(q2gX(Y, NY, g, dg, fg, lgg));
+    if (bg < m) { float e = exp((bg - m) / uKu); S = S * e + 1.0; F = F * e + fg; F2 = F2 * e + fg * fg; Lg = Lg * e + lgg; m = bg; }
+    else { float e = exp((m - bg) / uKu); S += e; F += e * fg; F2 += e * fg * fg; Lg += e * lgg; }
+  }
+  fr = F / max(S, 1e-6); lg = Lg / max(S, 1e-6); sd = sqrt(max(F2 / max(S, 1e-6) - fr * fr, 0.0));
+}
 float bIn(float u, out float wq){                  // al punto u del raggio: la distanza dall'unione e il peso (sfuma verso il buio)
   float t, dv; vec4 X4 = sulRaggio(u, t); float bu = bUnione(aY(X4 * uIM), dv);
   wq = dv * exp(-uKappa * buio(bA, bB, bC, rB, rS, t)) * smoothstep(-0.05, 0.15, dot(uN, X4));
@@ -385,15 +429,15 @@ float bIn(float u, out float wq){                  // al punto u del raggio: la 
 }
 // la distanza minima vera di un passaggio: parabola sui campioni vicini (in b^2), poi un'altra a un quarto di passo, e il
 // migliore dei punti provati (col solo campione i bordi dei fogli facevano scalini dove il campione minimo cambiava)
-float rifinisci(float u0, float ql, float q0, float qr, float w0, float du, float Ut, out float wb){
+float rifinisci(float u0, float ql, float q0, float qr, float w0, float du, float Ut, out float wb, out float ub){
   if (ql > 80.0) ql = qr; if (qr > 80.0) qr = ql;  // un vicino oltre il taglio (b = 10): parabola simmetrica
   float den = ql - 2.0 * q0 + qr, ua = clamp(u0 + (den > 1e-7 ? clamp(0.5 * du * (ql - qr) / den, -du, du) : 0.0), 0.0, Ut);
-  float h = 0.25 * du, wa, wl, wr, wc;
-  float fa = bIn(ua, wa), fl = bIn(max(ua - h, 0.0), wl), fr = bIn(min(ua + h, Ut), wr);
+  float h = 0.25 * du, wa, wl, wr, wc, ul = max(ua - h, 0.0), ur = min(ua + h, Ut);
+  float fa = bIn(ua, wa), fl = bIn(ul, wl), fr = bIn(ur, wr);
   float qa = fa * fa, qL = fl * fl, qR = fr * fr, den2 = qL - 2.0 * qa + qR;
   float uc = clamp(ua + (den2 > 1e-9 ? clamp(0.5 * h * (qL - qR) / den2, -h, h) : 0.0), 0.0, Ut), fc = bIn(uc, wc);
-  float fb = sqrt(q0); wb = w0;                    // il campione di partenza resta in gara
-  if (fa < fb) { fb = fa; wb = wa; } if (fl < fb) { fb = fl; wb = wl; } if (fr < fb) { fb = fr; wb = wr; } if (fc < fb) { fb = fc; wb = wc; }
+  float fb = sqrt(q0); wb = w0; ub = u0;           // il campione di partenza resta in gara
+  if (fa < fb) { fb = fa; wb = wa; ub = ua; } if (fl < fb) { fb = fl; wb = wl; ub = ul; } if (fr < fb) { fb = fr; wb = wr; ub = ur; } if (fc < fb) { fb = fc; wb = wc; ub = uc; }
   return fb;
 }
 void main(){
@@ -458,28 +502,35 @@ void main(){
   int kk[4]; kk[0] = k1; kk[1] = ka; kk[2] = kb; kk[3] = kc;
   float sf[4]; sf[0] = 1.0; sf[1] = smoothstep(0.02, 0.1, da); sf[2] = smoothstep(0.02, 0.1, db);
   sf[3] = smoothstep(0.02, 0.1, dc) * smoothstep(0.0, 0.06, dc - d4);
-  float pb[4]; float pw[4];
+  float pb[4]; float pw[4]; float pf[4]; float pl[4]; float pq[4];
+  vec4 NY = aY(uN * uIM);                          // il «solo» (il centro della luce), nelle coordinate delle pieghe
   for (int i = 0; i < 4; i++) {
-    int ki = kk[i]; pb[i] = 10.0; pw[i] = 0.0;
+    int ki = kk[i]; pb[i] = 10.0; pw[i] = 0.0; pf[i] = 483.0; pl[i] = 0.0; pq[i] = 1.0;
     if (ki >= 0) {
-      float ql = ki > 0 ? qs[ki > 0 ? ki - 1 : 0] : 1e4, qr = ki < NPASSI - 1 ? qs[ki < NPASSI - 1 ? ki + 1 : ki] : 1e4, wb;
-      pb[i] = rifinisci((float(ki) + 0.5) * du, ql, qs[ki], qr, ws[ki], du, Ut, wb); pw[i] = wb * sf[i];
+      float ql = ki > 0 ? qs[ki > 0 ? ki - 1 : 0] : 1e4, qr = ki < NPASSI - 1 ? qs[ki < NPASSI - 1 ? ki + 1 : ki] : 1e4, wb, ub;
+      pb[i] = rifinisci((float(ki) + 0.5) * du, ql, qs[ki], qr, ws[ki], du, Ut, wb, ub); pw[i] = wb * sf[i];
+      float tb, sd; vec4 Xb = sulRaggio(ub, tb); bUnioneX(aY(Xb * uIM), NY, pf[i], pl[i], sd); pq[i] = 1.0 - smoothstep(2.5, 8.0, sd);
     }
   }
   // in ordine di distanza, non di passaggio: dove due passaggi si scambiano il posto i quattro valori restano continui da
   // un vertice all'altro (a distanze quasi uguali i pesi si mediano)
   for (int s = 0; s < 3; s++) for (int i = 0; i < 3; i++) if (pb[i] > pb[i + 1]) {
-    float t1 = pb[i]; pb[i] = pb[i + 1]; pb[i + 1] = t1; float t2 = pw[i]; pw[i] = pw[i + 1]; pw[i + 1] = t2; }
+    float t1 = pb[i]; pb[i] = pb[i + 1]; pb[i + 1] = t1; float t2 = pw[i]; pw[i] = pw[i + 1]; pw[i + 1] = t2;
+    float t3 = pf[i]; pf[i] = pf[i + 1]; pf[i + 1] = t3; float t4 = pl[i]; pl[i] = pl[i + 1]; pl[i + 1] = t4; float t5 = pq[i]; pq[i] = pq[i + 1]; pq[i + 1] = t5; }
+  // dove due passaggi stanno quasi alla stessa distanza, il fotogramma e il lato appartengono ora all'uno ora all'altro:
+  // le sezioni li' si spengono (pq), il contorno no
+  for (int i = 0; i < 3; i++) { float e = smoothstep(0.0, 0.05, pb[i + 1] - pb[i]); pq[i] = min(pq[i], e); pq[i + 1] = min(pq[i + 1], e); }
   for (int i = 0; i < 3; i++) { float e = 1.0 - smoothstep(0.0, 0.03, pb[i + 1] - pb[i]), m = 0.5 * (pw[i] + pw[i + 1]); pw[i] = mix(pw[i], m, e); pw[i + 1] = mix(pw[i + 1], m, e); }
   vB4 = vec4(pb[0], pb[1], pb[2], pb[3]); vW4 = vec4(pw[0], pw[1], pw[2], pw[3]) * uG;
+  vF4 = vec4(pf[0], pf[1], pf[2], pf[3]); vL4 = vec4(pl[0], pl[1], pl[2], pl[3]); vQ4 = vec4(pq[0], pq[1], pq[2], pq[3]);
   vT = mix(1.0, exp(-uKt * tau * du), uG);
   vS = (1.0 - exp(-uKt * sc * du)) * uCaldo * uG;  // fattore sul fondo: nella luce come prima (fondo = LUCE), sul nero nulla
 }`;
     // il foglio di raggio r, attraversato dallo sguardo che passa a distanza b dalla piega: dentro, r / sqrt(r^2 - b^2) (1 di
     // fronte, cresce verso il bordo); il bordo non e' piu' denso di uCapF volte il velo, ne' piu' sottile di un pixel. Due
     // passaggi dello sguardo, ognuno coi suoi tre fogli
-    const FS_C = /* glsl */`uniform vec3 uRf, uAf, uKc; uniform float uCapF, uDbg;
-varying float vT; varying vec3 vS; varying vec4 vB4, vW4;
+    const FS_C = /* glsl */`uniform vec3 uRf, uAf, uKc, uKi; uniform float uCapF, uDbg; uniform vec4 uDis;
+varying float vT; varying vec3 vS; varying vec4 vB4, vW4, vF4, vL4, vQ4;
 float foglio(float b, float r, float fw){
   float cap = min(uCapF, sqrt(r / (2.0 * fw)));
   if (b < r) return min(r / sqrt(max(r * r - b * b, 1e-12)), cap);
@@ -489,11 +540,44 @@ float fogli(float b, float w){
   float fw = max(fwidth(b), 1e-5);
   return w * (uAf.x * foglio(b, uRf.x, fw) + uAf.y * foglio(b, uRf.y, fw) + uAf.z * foglio(b, uRf.z, fw));
 }
+float h1(float i){ return fract(sin(i * 127.1 + 311.7) * 43758.5453); }
+float rum1(float x){ float i = floor(x), t = fract(x); return mix(h1(i), h1(i + 1.0), t * t * (3.0 - 2.0 * t)); }
+// il disegno di un passaggio: l'inchiostro (spessore ottico in piu', bruno) e la biacca (luce in piu', bianca)
+void disegna(float b, float w, float f, float lg, float q, inout float ink, inout float bia){
+  float fw = max(fwidth(b), 1e-5), ff = max(fwidth(f), 1e-4);    // prima di ogni ramo: le derivate valgono per tutti
+  if (w < 1e-4 || b > 1.1) return;
+  // dove la distanza salta da un vertice all'altro (un passaggio che compare o sparisce) il segno seguirebbe i lati della
+  // griglia: li' non si disegna (ok). Le sezioni solo dove il fotogramma scorre continuo (sc)
+  float ok = 1.0 - smoothstep(0.015, 0.05, fw), sc = ok * q * (1.0 - smoothstep(0.3, 0.75, ff));
+  // vista dalla luce, quasi ogni passaggio cade dalla parte del «solo» (lg da 0,4 a 1): l'ombra e' relativa
+  float ombra = smoothstep(0.95, 0.35, lg), luce = smoothstep(0.75, 1.0, lg);
+  float pre = mix(0.8, 0.45 + 0.55 * rum1(f / 9.0), sc);         // la pressione della penna lungo la piega
+  float pen = sc * smoothstep(0.62, 0.86, rum1(f / 14.0 + 7.3));  // dove la linea e' stata cercata due volte
+  // un fotogramma ogni tre, col passo appena irregolare della mano
+  float fj = f / 3.0 + 0.22 * (rum1(f / 2.1 + 1.3) - 0.5);
+  float sez = 1.0 - smoothstep(0.35, 1.0, abs(fract(fj + 0.5) - 0.5) * 3.0 / (1.2 * ff));
+  for (int j = 0; j < 3; j++) {
+    float r = j == 0 ? uRf.x : (j == 1 ? uRf.y : uRf.z);
+    float lw = fw * mix(1.0, 2.2, ombra) * pre, x = (b - r) / lw;
+    ink += w * uDis.x * exp(-0.5 * x * x) * mix(0.6, 1.0, ombra) * pre * ok;
+    float xp = (b - 0.95 * r) / (0.7 * fw);
+    ink += w * uDis.w * pen * exp(-0.5 * xp * xp) * ok;
+    float dentro = smoothstep(0.6 * r, 0.97 * r, b) * (1.0 - smoothstep(r - 0.5 * fw, r + 1.5 * fw, b));
+    ink += w * uDis.y * sez * dentro * mix(0.45, 1.0, ombra) * sc * pre;
+    bia += ok * w * uDis.z * luce * smoothstep(0.75 * r, r, b) * (1.0 - smoothstep(r - fw, r + fw, b));
+  }
+}
 void main(){
   float tau = fogli(vB4.x, vW4.x) + fogli(vB4.y, vW4.y) + fogli(vB4.z, vW4.z) + fogli(vB4.w, vW4.w);
+  float ink = 0.0, bia = 0.0;
+  disegna(vB4.x, vW4.x, vF4.x, vL4.x, vQ4.x, ink, bia); disegna(vB4.y, vW4.y, vF4.y, vL4.y, vQ4.y, ink, bia);
+  disegna(vB4.z, vW4.z, vF4.z, vL4.z, vQ4.z, ink, bia); disegna(vB4.w, vW4.w, vF4.w, vL4.w, vQ4.w, ink, bia);
   // la carta che si addensa trattiene un poco piu' di blu che di rosso: si scalda invece di ingrigire (§13 del brief:
-  // mai grigio digitale). Il fondo e' moltiplicato canale per canale (rgb + alfa); il bagliore caldo e' un fattore anch'esso
-  vec3 F = exp((log(max(vT, 1e-4)) - tau) * uKc) + vS; float a = min(1.0, min(F.r, min(F.g, F.b)));
+  // mai grigio digitale). Il fondo e' moltiplicato canale per canale (rgb + alfa); il bagliore caldo e' un fattore anch'esso.
+  // L'inchiostro e' bruno (trattiene ancora piu' blu); la biacca schiarisce verso il bianco (piu' nel blu: meno satura)
+  vec3 F = exp((log(max(vT, 1e-4)) - tau) * uKc - min(ink, 2.0) * uKi) + vS;
+  F *= 1.0 + min(bia, 0.6) * vec3(0.55, 0.75, 1.2);
+  float a = min(1.0, min(F.r, min(F.g, F.b)));
   gl_FragColor = vec4(F - a, a);
   if (uDbg > 0.5) gl_FragColor = vec4(fract(vB4.x * 12.0) * step(vB4.x, 0.95), fract(min(vB4.y, 3.0) * 12.0) * 0.7 * step(vB4.y, 0.95), clamp(vW4.x, 0.0, 1.0), 0.0);
   if (uDbg > 1.5) gl_FragColor = vec4(vec3(clamp(1.0 - 5.0 * (1.0 - exp(-tau)), 0.0, 1.0)), 0.0);  // controllo: solo i fogli, x5
@@ -553,8 +637,10 @@ vec3 negativo(sampler2D at, vec2 a, vec3 img){
   float cr = smoothstep(0.05, 0.28, 1.0 - min(cn.r, min(cn.g, cn.b))) * step(0.06, mx);
   float lc = dot(cn, vec3(0.3333)); vec3 viva = clamp(vec3(lc) + (cn - vec3(lc)) * 3.2, 0.0, 1.0);
   vec3 ink = mix(vec3(0.25, 0.22, 0.19), viva * 0.72, cr);          // la grafite, sulla carta calda, e' bistro
-  // il tono pesa piu' dei contorni: il fotogramma si stampa come immagine (si riconosce), non come puntinato di bordi
-  return mix(vec3(1.0), ink, clamp((0.62 + 0.25 * cr) * tono + 0.5 * tratto, 0.0, 0.94));
+  // il tono pesa piu' dei contorni: il fotogramma si stampa come immagine (si riconosce), non come puntinato di bordi.
+  // 251.5 (l'autore: «quelle nuove nubi nere intorno alla sfera che sono?»): erano questi fotogrammi, stampati fino al 94%
+  // d'inchiostro dove il film e' chiaro. Ora un'acquarellatura di bistro (al piu' il 70%): restano immagini, non nubi
+  return mix(vec3(1.0), ink, clamp((0.4 + 0.2 * cr) * tono + 0.42 * tratto, 0.0, 0.7));
 }`;
 const FS_ANELLO = /* glsl */`uniform sampler2D uAtl; uniform vec3 uC; uniform float uR, uLontano, uDens;
 varying vec2 vUv; varying float vA, vF, vDen, vVicino; varying vec3 vPos;
@@ -1238,7 +1324,9 @@ const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -
       // disegnano gli spigoli e il contorno a tratti)
       float tono = 1.0 - clamp(lr, 0.0, 1.0), ombra = smoothstep(uOmbra.x, uOmbra.y, lr) * smoothstep(0.05, 0.6, abs(dot(nr, v)));
       float h1 = dot(vX4, vec4(0.43, 0.61, -0.37, 0.55)) * 120.0, h2 = dot(vX4, vec4(-0.52, 0.18, 0.66, 0.5)) * 120.0;
-      float tr = tratti(h1, 0.16 * h2, 0.4 + 0.45 * ombra) * smoothstep(0.5, 0.8, tono) + 0.6 * tratti(h2, 0.16 * h1, 0.5) * smoothstep(0.82, 0.97, tono);
+      // 251: il tratteggio delle celle solo nell'ombra piena (prima da meta' tono: tratti paralleli su tutto il cielo, una
+      // pioggia che faceva rete con le forme del possibile, ora disegnate anch'esse a tratteggio)
+      float tr = tratti(h1, 0.16 * h2, 0.4 + 0.45 * ombra) * smoothstep(0.64, 0.9, tono) + 0.6 * tratti(h2, 0.16 * h1, 0.5) * smoothstep(0.86, 0.98, tono);
       vec3 b = vec3(${B0c.map((x) => Math.max(0, 1 - (1 - x) * 2.2).toFixed(4)).join(', ')});           // i contorni blu
       // 18/12 («volumi blu ancora troppo piatti e invasivi»): le celle vicine a chi guarda si sciolgono prima (erano le
       // grandi lastre ai lati), e quelle che stanno davanti alla stanza la lasciano vedere
@@ -1994,6 +2082,22 @@ function seguiFilm(via = null) {                                        // via: 
   if (via) via.inizia(st4.occhi);
   st4.modo = 'occhi'; tasti(); attivaModi();
 }
+// 251.2, l'autore: «per navigare nell'iper devo sempre muovermi lungo il mio anello? … ho ancora la sensazione che la
+// navigazione nell'iper non sia ancora davvero libera». Lo era a meta': dalla veduta la ghiera e le frecce giravano
+// attorno alla stanza, e si volava liberi solo dopo aver fermato un viaggio. Ora la ghiera e le frecce fanno volare da
+// subito: chi guarda si porta al centro della carta (l'ottica vera, come all'avvio di un viaggio, ma senza voltarsi) e di
+// li' vola dove vuole (voloLibero). Trascinando la scena si gira ancora attorno alla stanza, la rotella avvicina e
+// allontana, la barra ruota nella quarta dimensione; «Un passo indietro» riporta alla veduta, il tasto grande va dritto
+// fino a rientrare
+const SPINTE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+function spinge() { const l = nav.leva; return Math.abs(LEVA.x) + Math.abs(l.y || 0) > 0.05 || SPINTE.some((k) => nav.tasti.has(k)); }
+function voloDaVeduta() {
+  if (st4.modo !== 'fuori' || st4.quarta || st4.hopf || st4.ritorno || scheda.classList.contains('aperta')) return;
+  st4.verso = null; seguiFilm(null);
+  const o = st4.occhi; if (st4.modo !== 'occhi' || !o) return;
+  o.fermaPoi = true; o.liberoFino = Infinity; o.dritto = true; o.daVeduta = true;
+  tasti(); attivaModi();
+}
 function sgancia(poi) {
   const o = st4.occhi; if (!o || o.tipo !== 'segui') return;
   if (poi) o.dopo = poi;
@@ -2162,7 +2266,8 @@ function viaggio(via) {                                                  // i ta
       else riaggancia();
       return;
     }
-    o.via = via; o.dritto = false; if (via) via.inizia(o);
+    // un viaggio scelto mentre si parte (dal volo, o dopo un «Fermati qui» dato all'avvio) non si ferma piu' all'arrivo
+    o.via = via; o.dritto = false; o.fermaPoi = false; o.daVeduta = false; if (o.fase === 'avvio') o.liberoFino = 0; if (via) via.inizia(o);
     if (o.fase === 'cavalca') { o.fase = 'aggancio'; o.vang = Math.min(o.vang, 0.3); }
     else if (o.fase === 'fermo') { o.fase = 'aggancio'; o.vang = 0; }
     else if (o.fase === 'sgancio' || o.fase === 'ritiro') riaggancia();
@@ -2488,10 +2593,10 @@ function attivaModi() {
     d.b && d.b.classList.toggle('t4-attivo', mio && (SEGUE.includes(o.fase) || o.fase === 'fermo'));
     d.b && d.b.classList.toggle('t4-fermo', mio && o.fase === 'fermo');
   }
-  const nel = m === 'occhi', libero = nel && !!o && o.fase === 'fermo', cammino = nel && !!o && o.tipo === 'cammino';
+  const nel = m === 'occhi', libero = nel && !!o && (o.fase === 'fermo' || (!!o.daVeduta && o.fase === 'avvio')), cammino = nel && !!o && o.tipo === 'cammino';
   if (G_LEVA) {
     const t = !fuori ? T_LEVA : libero ? 'avanti e indietro lungo lo sguardo; di lato viri, inclinandoti; in diagonale curvi' : cammino ? 'avanti e indietro lungo il cammino; di lato giri la testa'
-      : nel ? 'il viaggio va da solo: trascinando ti guardi attorno, col tasto grande ti fermi' : 'trascina in ogni direzione per girare attorno alla stanza; la rotella, o due dita, avvicina e allontana';
+      : nel ? 'il viaggio va da solo: trascinando ti guardi attorno, col tasto grande ti fermi' : 'spingi e voli libero da dove sei: avanti lungo lo sguardo, di lato viri. Trascinando la scena giri attorno alla stanza';
     if (G_LEVA.title !== t) G_LEVA.title = t;
   }
   if (G_QUOTA) { const t = !fuori ? T_QUOTA : libero ? 'trascina in su o in giù: alzi e abbassi lo sguardo' : 'trascina in su o in giù: la luce e la stanza ruotano nella quarta dimensione'; if (G_QUOTA.title !== t) G_QUOTA.title = t; }
@@ -2656,7 +2761,7 @@ body.fuori #tasti button:not(#musica), body.t4-indice #tasti button:not(#musica)
 #t4-indice li.voce:first-of-type { grid-column-start: 2; }
 #t4-indice li.parte, #t4-indice li.oltre { display: none; }
 #t4-indice button { width: 26px; height: 26px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%;
-  border: 1px solid rgba(60, 46, 32, 0.32); background: rgba(250, 245, 236, 0.88); box-shadow: 0 1px 5px rgba(60, 40, 20, 0.14);
+  border: 1px solid rgba(60, 46, 32, 0.36); background: rgba(250, 245, 236, 0.6); box-shadow: 0 1px 5px rgba(60, 40, 20, 0.1);
   font: inherit; color: rgba(60, 46, 32, 0.86); cursor: pointer; transition: background 0.3s, color 0.3s, border-color 0.3s; }
 #t4-indice .n { font-variant-numeric: oldstyle-nums; }
 #t4-indice .n:empty::before { content: attr(data-breve); font-style: italic; }
@@ -2671,11 +2776,14 @@ body.t4-indice #tasti.quieto ~ #t4-indice { opacity: 0.62; }   /* fermi, i numer
   #t4-indice button { width: 24px; height: 24px; font-size: 11.5px; }
   #t4-indice .didascalia { max-width: 210px; font-size: 12.5px; }
 }
+/* 251.6 («quando apro il testo dei numeri è un po' scattoso»): la pagina si apriva con un cerchio (clip-path) che il
+   browser ridisegnava a ogni fotogramma, testo e figure compresi, mentre la scena girava verso la cella. Ora si apre dal
+   numero con trasparenza e scala, che la scheda grafica compone senza ridisegnare: lo stesso gesto, senza scatti */
 #t4-lettura { position: fixed; inset: 0; z-index: 6; background: rgba(0, 0, 0, 0.84); overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
-  visibility: hidden; clip-path: circle(0px at var(--ox, 50%) var(--oy, 50%));
-  transition: clip-path 0.8s cubic-bezier(0.32, 0.72, 0.2, 1), visibility 0s linear 0.8s; }
-#t4-lettura.aperta { visibility: visible; clip-path: circle(160vmax at var(--ox, 50%) var(--oy, 50%)); transition: clip-path 0.8s cubic-bezier(0.32, 0.72, 0.2, 1), visibility 0s; }
-@media (prefers-reduced-motion: reduce) { #t4-lettura, #t4-lettura.aperta { clip-path: none; transition: none; } }
+  visibility: hidden; opacity: 0; transform: scale(0.9); transform-origin: var(--ox, 50%) var(--oy, 50%); will-change: opacity, transform;
+  transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.32, 0.72, 0.2, 1), visibility 0s linear 0.6s; }
+#t4-lettura.aperta { visibility: visible; opacity: 1; transform: none; transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.32, 0.72, 0.2, 1), visibility 0s; }
+@media (prefers-reduced-motion: reduce) { #t4-lettura, #t4-lettura.aperta { transform: none; transition: opacity 0.2s, visibility 0s; } }
 #t4-lettura .pagina { position: relative; max-width: 36em; margin: 0 auto; padding: 9vh 28px 14vh; color: #c9ced6; font: 17px/1.62 Georgia, 'Times New Roman', serif; }
 #t4-lettura .pagina > *, #t4-lettura .corpo > * { transition: opacity 0.45s; }
 #t4-lettura .pagina.svanisce > :not(.corpo), #t4-lettura .pagina.svanisce .corpo > :not(.cerniera) { opacity: 0; }
@@ -2723,7 +2831,9 @@ body.t4-indice #tasti.quieto ~ #t4-indice { opacity: 0.62; }   /* fermi, i numer
    sufficiente per diventare pagina»): nella luce la pagina non e' piu' un foglio nero calato sulla carta, ma la stessa
    carta condensata, traslucida: lascia intravedere, sfocato, il luogo da cui si e' aperta (lo sguardo si volge alla sua
    cella), e attraversando una frontiera la filigrana prosegue e si trasforma con lo sguardo. Inchiostro per il testo */
-body.fuori #t4-lettura { background: rgba(243, 237, 225, 0.87); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+/* 251.6 («quando apro il testo dei numeri è un po' scattoso»): niente sfocatura dietro la carta. Il browser la
+   ricalcolava a ogni fotogramma sulla scena che gira (la cella che viene davanti), insieme al cerchio che si apre */
+body.fuori #t4-lettura { background: rgba(243, 237, 225, 0.85); }
 body.fuori #t4-lettura .pagina { color: #2b241c; }
 body.fuori #t4-lettura h2, body.fuori #t4-lettura h3 { color: #1b1611; }
 body.fuori #t4-lettura .parte, body.fuori #t4-lettura .fonte, body.fuori #t4-lettura .accanto, body.fuori #t4-lettura figcaption { color: #6d6152; }
@@ -2750,10 +2860,13 @@ body.fuori #gira { display: none; }   /* l'invito del sito a girare il telefono 
 .t4-confine { font-size: 14.5px; max-width: 27em; color: #241c14; }
 .t4-confine .acc { font-style: normal; text-transform: uppercase; letter-spacing: 0.16em; margin-right: -0.16em; font-size: 0.84em; color: #0e1430; }
 body.fuori #guida.quieto, body.fuori #tasti.quieto { opacity: 0.62; }   /* sulla carta un quarto di opacita' non si vede */
-body.fuori #tasti button, body.fuori #modi button { background: rgba(250, 245, 236, 0.88); color: rgba(30, 24, 18, 0.92); border-color: rgba(60, 46, 32, 0.45); box-shadow: 0 1px 7px rgba(60, 40, 20, 0.18); }
+/* 251.3 («renderei un pochino più trasparenti i bianchi»): nella luce i tasti chiari lasciano vedere di più quel che coprono */
+body.fuori #tasti button, body.fuori #modi button { background: rgba(250, 245, 236, 0.62); color: rgba(30, 24, 18, 0.94); border-color: rgba(60, 46, 32, 0.48); box-shadow: 0 1px 7px rgba(60, 40, 20, 0.12); }
+body.fuori #t4-passo { background: rgba(250, 245, 235, 0.72); }
+body.fuori #t4-rientra, body.fuori #t4-indietro { background: rgba(250, 245, 235, 0.56); }
 body.fuori #tasti button:hover, body.fuori #modi button:hover { color: #140f0a; border-color: rgba(60, 46, 32, 0.65); }
 body.fuori #tasti button.attivo, body.fuori #modi button.attivo, body.fuori #modi button.t4-attivo { background: rgba(40, 32, 24, 0.84); color: #f6efe2; }
-body.fuori #modi button.attivo:not(.t4-attivo) { background: rgba(250, 245, 236, 0.88); color: rgba(30, 24, 18, 0.92); }
+body.fuori #modi button.attivo:not(.t4-attivo) { background: rgba(250, 245, 236, 0.62); color: rgba(30, 24, 18, 0.94); }
 body.fuori #leva, body.fuori #quota { background: radial-gradient(circle at 50% 50%, rgba(252, 248, 240, 0.5), rgba(232, 222, 204, 0.35) 70%); border-color: rgba(60, 46, 32, 0.3); }
 body.fuori #guida .segno, body.fuori #guida .anello { stroke: rgba(50, 40, 30, 0.45); }
 body.fuori #guida .pomo { background: radial-gradient(circle at 38% 34%, rgba(52, 42, 32, 0.9), rgba(72, 60, 48, 0.45) 46%, rgba(92, 80, 66, 0.1) 76%); }
@@ -2784,7 +2897,7 @@ body.fuori.t4-transito #modi button { opacity: 0.35; pointer-events: none; }
   font: italic 14px Georgia, 'Times New Roman', serif; letter-spacing: 0.02em; white-space: nowrap;
   color: rgba(40, 30, 20, 0.92); background: rgba(250, 245, 235, 0.8); border: 1px solid rgba(70, 52, 34, 0.2); border-radius: 14px; padding: 3px 11px 4px; }
 #t4-viaggio.visibile { opacity: 1; }
-body.fuori #modi button.t4-attivo.t4-fermo { background: rgba(250, 245, 236, 0.92); color: rgba(30, 24, 18, 0.95); box-shadow: inset 0 0 0 1.5px rgba(40, 32, 24, 0.8); }
+body.fuori #modi button.t4-attivo.t4-fermo { background: rgba(250, 245, 236, 0.74); color: rgba(30, 24, 18, 0.95); box-shadow: inset 0 0 0 1.5px rgba(40, 32, 24, 0.8); }
 body.fuori #segui { order: 1; } body.fuori #presente { order: 2; } body.fuori #dentro { order: 3; } body.fuori #giro { order: 4; } body.fuori #voltati { order: 5; }
 @media (max-height: 480px) { body.fuori #modi { left: 12px; bottom: 117px; grid-template-columns: repeat(5, 30px); } }
 @media (max-width: 560px) and (orientation: portrait) { body.fuori #modi { bottom: 184px; } }   /* sopra la musica */
@@ -3422,7 +3535,7 @@ function mescola(g) {
       const i = document.createElement('span'); i.className = 'ic'; i.innerHTML = document.querySelector(`#t4-passo .ic.${k} svg`).outerHTML;
       const s = document.createElement('span'); s.textContent = t; c.append(i, s);
     }
-    const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = 'un tasto in basso, un passo alla volta; mentre un percorso è in corso, lo stesso tasto ti ferma dove sei; accanto, «Chiudi l’anello» riporta dentro per l’altra metà, e «Un passo indietro» disfa l’ultimo passo; in basso a destra, i numeri del testo lungo'; c.appendChild(s);
+    const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = 'un tasto in basso, un passo alla volta; mentre un percorso è in corso, lo stesso tasto ti ferma dove sei; accanto, «Chiudi l’anello» riporta dentro per l’altra metà, e «Un passo indietro» disfa l’ultimo passo; nella luce la ghiera e le frecce ti fanno volare libero da dove sei, e trascinando giri attorno alla stanza; in basso a destra, i numeri del testo lungo'; c.appendChild(s);
     // i cinque viaggi, fuori: le icone sono quelle dei tasti
     const v = document.createElement('div'); v.className = 'col t4-leg'; v.innerHTML = '<h3>viaggi, nella luce</h3>'; L.appendChild(v);
     for (const [k, t] of [['segui', 'segui il film, fotogramma per fotogramma'], ['presente', 'percorri l’anello del fotogramma di adesso'], ['dentro', 'vai di numero in numero, dalla 1 alla 32'], ['giro', 'rasenta la parete della stanza'], ['voltati', 'risali verso la Σ seguente, lungo il corridoio']]) {
@@ -3435,7 +3548,7 @@ function mescola(g) {
   if (p) {
     let ult = p.nextElementSibling; while (ult && ult.nextElementSibling && ult.nextElementSibling.tagName === 'P') ult = ult.nextElementSibling;
     const n = document.createElement('p');
-    n.textContent = "Si può uscire. Il tasto in basso al centro offre un passo alla volta. «Esci lungo il tuo anello»: anche chi guarda sta su un anello, e il passo ne percorre metà, attraverso la parete che ha davanti, fino alla luce, nel punto in cui la stessa posizione delle immagini ha compiuto un giro intero in più; di lì si vede la stanza dall'esterno. Fuori si trascina, in ogni direzione, per girarle attorno; la rotella, o due dita, avvicinano e allontanano; la barra verticale, a sinistra, fa ruotare la luce e la stanza nella quarta dimensione. «La luce al posto della stanza» le fa ruotare per un giro intero: a metà la luce è raccolta dove stava la stanza, e il buio la circonda; toccato mentre gira, lo stesso tasto le ferma dove sono, e toccato di nuovo riprende. «Vai dritto fino a tornare» fa andare dritti dove si guarda: attraverso la stanza, la luce che sta oltre, finché la stanza torna davanti e vi si rientra, dalla parte opposta a quella da cui si era usciti; lungo il cammino si può guardare attorno trascinando. Accanto al tasto, «Chiudi l'anello» percorre l'altra metà dell'anello: si rientra dal punto opposto della parete, esattamente dove si era, con lo stesso sguardo. «Un passo indietro», quando c'è, rifà all'incontrario l'ultimo passo. Fuori, a sinistra, accanto alla ghiera e alla barra, cinque tasti fanno viaggiare da soli: seguendo il film fotogramma per fotogramma; lungo l'anello del fotogramma di adesso; di sezione in sezione, dalla prima all'ultima; rasente la parete della stanza; lungo il corridoio di buio, fino ai posti delle sfere successive, e di nuovo nella stanza. Toccato di nuovo, lo stesso tasto riporta alla veduta da cui si era partiti; un altro cambia viaggio senza tornare; trascinando si guarda altrove per qualche secondo. In basso a destra i tasti di dentro lasciano il posto ai numeri delle sezioni del testo lungo; resta solo la musica. Ogni sezione è una cella dell'ipersfera: i numeri affiorano avvicinandosi, e toccandone uno, lì o in basso a destra, ci si volge verso di lei e la sua pagina si apre.";
+    n.textContent = "Si può uscire. Il tasto in basso al centro offre un passo alla volta. «Esci lungo il tuo anello»: anche chi guarda sta su un anello, e il passo ne percorre metà, attraverso la parete che ha davanti, fino alla luce, nel punto in cui la stessa posizione delle immagini ha compiuto un giro intero in più; di lì si vede la stanza dall'esterno. Nella luce si vola liberi: la ghiera, o le frecce, portano avanti e indietro lungo lo sguardo e di lato fanno virare; andando sempre dritti si torna al punto da cui si è partiti. Trascinando si gira attorno alla stanza; la rotella, o due dita, avvicinano e allontanano; la barra verticale, a sinistra, fa ruotare la luce e la stanza nella quarta dimensione, e in volo alza e abbassa lo sguardo. «Ruota nella quarta dimensione» le fa ruotare per un giro intero: a metà la luce è raccolta dove stava la stanza, e il buio la circonda. «Vai dritto fino a rientrare» fa andare dritti dove si guarda: attraverso la stanza, la luce che sta oltre, finché la stanza torna davanti e vi si rientra, dalla parte opposta a quella da cui si era usciti; lungo il cammino si può guardare attorno trascinando. Mentre un percorso è in corso, lo stesso tasto dice «Fermati qui»; fermi, lo riprende. Accanto al tasto, «Chiudi l'anello» percorre l'altra metà dell'anello: si rientra dal punto opposto della parete, esattamente dove si era, con lo stesso sguardo. «Un passo indietro», quando c'è, rifà all'incontrario l'ultimo passo; dal volo riporta alla veduta. Fuori, a sinistra, accanto alla ghiera e alla barra, cinque tasti fanno viaggiare da soli: seguendo il film fotogramma per fotogramma; lungo l'anello del fotogramma di adesso; di sezione in sezione, dalla prima all'ultima; rasente la parete della stanza; lungo il corridoio di buio, fino ai posti delle sfere successive, e di nuovo nella stanza. Toccato di nuovo, lo stesso tasto ferma il viaggio dove si è, e di lì si vola liberi; un altro cambia viaggio senza tornare; trascinando si guarda altrove per qualche secondo. In basso a destra i tasti di dentro lasciano il posto ai numeri delle sezioni del testo lungo; resta solo la musica. Ogni sezione è una cella dell'ipersfera: i numeri affiorano avvicinandosi, e toccandone uno, lì o in basso a destra, ci si volge verso di lei e la sua pagina si apre.";
     ult.after(n);
   }
 }
@@ -3494,7 +3607,8 @@ function prima() {
       if (v.dist) o.dist *= Math.exp(Math.log(v.dist / o.dist) * k);
       if (Math.abs(angolo(v.az - o.az)) < 0.01 && Math.abs(v.el - o.el) < 0.01 && (!v.dist || Math.abs(Math.log(v.dist / o.dist)) < 0.01)) st4.verso = null;
     }
-    quartaAMano(dt); passoQuarta(dt); passoElica(dt); if (st4.modo === 'fuori') passoFuori(dt);
+    if (!st4.quarta && !st4.hopf && !st4.ritorno && spinge()) voloDaVeduta();   // 251.2: la ghiera e le frecce volano
+    if (st4.modo === 'fuori') quartaAMano(dt); passoQuarta(dt); passoElica(dt); if (st4.modo === 'fuori') passoFuori(dt);
   } else if (st4.modo === 'torna') passoTorna(dt);
   else if (st4.modo === 'occhi') passoAttraversa(dt);
   else if (st4.modo === 'plana') passoPlana(dt);
@@ -3586,9 +3700,14 @@ function prima() {
   U.uLuce.value.copy(LUCE).multiplyScalar(1 + 0.045 * amp);
   etichette(dt);
 }
+let leggeDa = 0, saltaL = 0;
 function dopo() {
   if (st4.modo === 'dentro' && gLuce <= 0.001) { if (!TU4.nero) { RL.setClearColor(0x000000, 1); RL.clear(); TU4.nero = true; } return; }
   TU4.nero = false;
+  // 251.6: con la pagina aperta (dopo che si e' aperta) la luce dietro la carta si ridisegna un quadro si' e uno no: sotto
+  // l'85% di carta non si vede, e lo scorrere del testo ha la scheda grafica per se'. Il sito disegna come sempre
+  if (scheda.classList.contains('aperta')) { const ora = performance.now(); if (!leggeDa) leggeDa = ora; if (ora - leggeDa > 900 && (++saltaL & 1)) return; }
+  else leggeDa = 0;
   const dpr = renderer.getPixelRatio(); if (RL.getPixelRatio() !== dpr) RL.setPixelRatio(dpr);
   const sz = renderer.getSize(new THREE.Vector2()); if (cvL.width !== Math.round(sz.x * dpr) || cvL.height !== Math.round(sz.y * dpr)) RL.setSize(sz.x, sz.y, false);
   U.uPx.value = 1 / sz.y;
