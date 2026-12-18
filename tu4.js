@@ -1481,7 +1481,7 @@ function memoriaSoglia(w) {
   for (const c of ['kL', 'kF', 'kM', 'kA']) u[c].value = base[c] + (chiaro[c] - base[c]) * k;
   TU4.soglia = k;
 }
-let filoK = 1;
+let filoK = 1, sDK = 0;
 function prima() {
   const ora = performance.now(), dt = Math.min(0.1, Math.max(0, (ora - ultimo) / 1000)); ultimo = ora;
   aggiornaTempo(); U.uOra.value = ora / 1000;
@@ -1533,11 +1533,16 @@ function prima() {
   const sz = SR * 0.2 * (1 + r2) / 2;
   for (const m of [puntoL, puntoS]) { m.position.copy(p); m.scale.set(sz * 1.42, sz, 1); m.quaternion.copy(camera.quaternion); m.material.uniforms.uF.value = c; }
   const buio = X[3] < 0;                                                // Re Q < 0: la relazione e' nella stanza
+  // cio' che dell'ipersfera si vede nel buio (griglia, trama, la Σ seguente, rami, pellicole, fermo, filo) c'e' solo fuori
+  // dalla stanza: uscendo si accende e rientrando si spegne in un secondo (18/12: prima compariva e spariva di scatto,
+  // all'inizio dell'uscita e alla fine del rientro); a regime e' com'era
+  sDK += ((st4.modo === 'dentro' ? 0 : 1) - sDK) * (dt > 0 ? 1 - Math.exp(-dt / 0.35) : 0);
+  const sDentro = sDK < 0.002 ? 0 : sDK > 0.998 ? 1 : sDK;
   // nel buio della stanza vista da fuori il fermo e' sommesso: non deve bruciare la struttura ne' i fotogrammi delle pareti
-  puntoL.visible = den > 0.01 && !buio; puntoS.material.uniforms.uK.value = buio && st4.modo !== 'dentro' && den > 0.01 ? 0.3 : 0;
+  puntoL.visible = den > 0.01 && !buio; puntoS.material.uniforms.uK.value = buio && den > 0.01 ? 0.3 * sDentro : 0;
   tessi(nRel);
-  const sDentro = st4.modo === 'dentro' ? 0 : 1;
   GRIGLIA.S.uniforms.uK.value = 0.05 * sDentro; TRAMA.S.uniforms.uK.value = 0.09 * sDentro;
+  SIGMA_D.S.uniforms.uK.value = 0.8 * sDentro; PELL.S.material.uniforms.uK.value = 0.4 * sDentro;
   if (RAMI) { RAMI.mat.uniforms.uK.value = sDentro; RAMI.mS.visible = RAMI.mC.visible = sDentro > 0; if (sDentro > 0) RAMI.segui(O.nodiData); }
   GRIGLIA.mS.visible = TRAMA.mS.visible = SIGMA_D.mS.visible = puntoS.visible = FILO.S.visible = PELL.S.visible = sDentro > 0;
   // 18/12 («una linea lilla attraversa il testo»): il filo arriva al «noi» scendendo dall'alto e il cammino punta sempre
