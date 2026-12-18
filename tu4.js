@@ -937,9 +937,22 @@ function inVista(vD, j) {
     _evq.copy(_evd).addScaledVector(_evr, a).addScaledVector(_evu, b).normalize();
     if (_evq.dot(_evc) > cs) continue;                                    // dietro la stanza
     _evp.copy(camera.position).addScaledVector(_evq, 1000).project(camera);
-    if (_evp.z < 1 && Math.abs(_evp.x) < 0.9 && Math.abs(_evp.y) < 0.86) k++;
+    if (_evp.z < 1 && Math.abs(_evp.x) < 0.9 && Math.abs(_evp.y) < 0.86) {
+      const X = (_evp.x + 1) / 2 * innerWidth, Y = (1 - _evp.y) / 2 * innerHeight;   // 264: non sotto i tasti
+      if (!UI_R.some((m) => X > m[0] && X < m[2] && Y > m[1] && Y < m[3])) k++;
+    }
   }
   return k / 5;
+}
+// 264: dove stanno i tasti (la griglia dei numeri, il percorso, i comandi): una parola che vi nasce sotto non si legge
+const UI_R = [];
+function rettangoliUI() {
+  UI_R.length = 0;
+  for (const id of ['t4-indice', 't4-percorso', 'tasti']) {
+    const el = document.getElementById(id); if (!el) continue;
+    const s = getComputedStyle(el); if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) < 0.05) continue;
+    const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) UI_R.push([r.left - 14, r.top - 14, r.right + 14, r.bottom + 14]);
+  }
 }
 // Le zone di quiete: quando un'eco nasce, i piani davanti alla luce (tutto tranne lo sfondo) si disegnano una volta in
 // piccolo su un grigio medio; quanto un punto se ne scosta (inchiostro, biacca, buio del corridoio) dice quanto e' occupato.
@@ -983,7 +996,7 @@ function scegli(bob, n, j) {
   const L = lumFermi();
   if (L) {
     const fuori = st4.modo !== 'dentro', cel = Math.floor(n / 5), col = cel % 25, row = Math.floor(cel / 25);
-    const Q = fuori ? mappaQuiete() : null;
+    const Q = fuori ? mappaQuiete() : null; if (fuori) rettangoliUI();
     let best = -1;
     for (let gy = 0; gy < LGY; gy++) for (let gx = 0; gx < LGX; gx++) {
       const x = ((gx + 0.5) / LGX) * 2 - 1, y = 1 - ((gy + 0.5) / LGY) * 2, e = Math.hypot(x, y); if (e > 0.9) continue;
@@ -1058,8 +1071,10 @@ function eco(dt) {
   const [a0, ua0, b0, ub0] = ecoBob();
   if (gira) {
     scorriEco(a0, ua0, b0, ub0);
-    const x = ECO.rt[ECO.cur], y = ECO.rt[1 - ECO.cur], u = ECO.dep.uniforms, a = 1 - Math.exp(-dt / 6);
-    u.prev.value = x.texture; u.a.value = a; u.aS.value = 1 - Math.exp(-dt / 1.5); u.cel.value = Math.floor(n / 5);
+    // 264 («risolvi tutto»: echi piu' netti senza rimpicciolirli): l'impronta sale in 0,7 s (era 1,5: un secondo e mezzo
+    // di film in moto vi si sovrapponeva) e svanisce in 4 s (era 6: le inquadrature passate restavano sotto le nuove)
+    const x = ECO.rt[ECO.cur], y = ECO.rt[1 - ECO.cur], u = ECO.dep.uniforms, a = 1 - Math.exp(-dt / 4);
+    u.prev.value = x.texture; u.a.value = a; u.aS.value = 1 - Math.exp(-dt / 0.7); u.cel.value = Math.floor(n / 5);
     u.g.value = btFilm && btFilm.classList.contains('spento') ? 0 : 0.3 + 0.7 * REL_ECO[n];   // film spento: lo togli a te
     u.cA.value.copy(a0); u.uA.value.copy(ua0); u.cB.value.copy(b0); u.uB.value.copy(ub0);
     const rp = RL.getRenderTarget(); RL.setRenderTarget(y); RL.render(ECO.S, ECO.C); RL.setRenderTarget(rp);
@@ -1869,10 +1884,12 @@ const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -
       // revisione 18/12 («volumi blu piatti di taglio»): dove la faccia e' vista quasi di taglio (tg) la campitura
       // uniforme si ritira e resta il tratteggio che segue la cella, piu' carico: una membrana che si volta, non una fascia
       // la carne: il corpo pesa nell'ombra e dove volta, piu' denso nelle sezioni con piu' testo; il lato in luce resta carta
+      // 264 («risolvi tutto»: il velo azzurro): la carne e la fascia del contorno erano campiture; sovrapposte cella su
+      // cella stendevano sulla parete un velo azzurro (misurato: -13 di rosso, -9 di verde, il blu intatto). Ora il corpo
+      // e' solo segno: il tratteggio dell'ombra, piu' carico dove la carne pesava, e il contorno a tratti
       float carne = (uCorpo * (0.45 + 0.55 * vCorpo) * ombra * (1.0 - 0.7 * tg) + 0.035 * vLetto) * k;
-      vec3 c = mix(vec3(1.0), mix(b, vec3(1.0), 0.35), carne)                                                        // la carne
-             * mix(vec3(1.0), b * 0.82, (0.13 * (1.0 - 0.9 * tg) + 0.34 * tc * (1.0 + 0.8 * tg)) * pow(fr, 2.4) * k)   // il contorno, a tratti
-             * mix(vec3(1.0), b * 0.5, clamp(0.24 * tr, 0.0, 0.3) * k)                // il tratteggio, solo nell'ombra
+      vec3 c = mix(vec3(1.0), b * 0.82, 0.34 * tc * (1.0 + 0.8 * tg) * pow(fr, 2.4) * k)   // il contorno, a tratti
+             * mix(vec3(1.0), b * 0.5, clamp((0.24 + 0.9 * carne) * tr, 0.0, 0.42) * k)   // il tratteggio, solo nell'ombra
              * mix(vec3(1.0), b * 0.55, 0.12 * vLetto * tl * k)                       // la memoria della lettura
              * mix(vec3(1.0), b * 0.6, 0.12 * sel * k);
       gl_FragColor = vec4(c, 1.0); }` }));
