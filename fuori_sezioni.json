@@ -55,7 +55,7 @@
    "blocchi": [
     {
      "t": "p",
-     "x": "Si entra dalla luce che circonda la stanza: la stanza vi scende avvitandosi e si chiude attorno a noi. Soltanto allora cominciano il film, la musica e le parole, e lo sguardo sale fra le aste, attraverso due ordini di veli, verso il punto della sfera in cui sta passando il film. Di qui si è liberi di volare. Si possono seguire le immagini lungo la parete, entrare nel folto della struttura, accostarsi a una fibra fino a perdere di vista l’insieme."
+     "x": "Si entra per due vie. Con «coalescere», dalla luce che circonda la stanza: la stanza vi scende avvitandosi e si chiude attorno a noi, e solo allora cominciano il film, la musica e le parole. Con «deiscere» si è già nella stanza e il film comincia; se non si tocca nulla, poco dopo si esce nella luce. Di qui si è liberi di volare. Si possono seguire le immagini lungo la parete, entrare nel folto della struttura, accostarsi a una fibra fino a perdere di vista l’insieme."
     },
     {
      "t": "p",
@@ -1100,7 +1100,7 @@
    "blocchi": [
     {
      "t": "p",
-     "x": "Dalla stanza si può uscire. Si attraversa la parete dalla parte della propria ombra e ci si trova nella luce. Di lì la stanza appare come una sfera buia sospesa, con la struttura dentro."
+     "x": "Dalla stanza si può uscire. Si attraversa la parete che si ha davanti, lungo il proprio anello, e ci si trova nella luce. Di lì la stanza appare come una sfera buia sospesa, con la struttura dentro."
     },
     {
      "t": "p",
@@ -1148,7 +1148,7 @@
     },
     {
      "t": "p",
-     "x": "Il primo passo, «Esci dall’ombra», porta dalla stanza alla luce. Il secondo, «Rovescia dentro e fuori», fa ruotare l’ipersfera nella quarta dimensione per un giro intero: a metà la luce è raccolta in una sfera e il buio la circonda. Il terzo, «Cammina dritto», porta in linea retta attraverso la stanza e attraverso la luce, finché la stanza torna davanti; vi si rientra dalla parte opposta a quella da cui si era usciti. Chi andasse sempre dritto tornerebbe al punto di partenza; il cammino si ferma prima, appena la stanza lo ha ripreso. Ogni passo si può ripercorrere all’indietro."
+     "x": "Il primo passo, «Esci lungo il tuo anello», porta dalla stanza alla luce per metà del proprio anello; «Chiudi l’anello» percorre l’altra metà e riporta dove si era. Il secondo, «Ruota nella quarta dimensione», fa ruotare l’ipersfera per un giro intero: a metà la luce è raccolta in una sfera e il buio la circonda. Il terzo, «Vai dritto fino a rientrare», porta in linea retta attraverso la stanza e attraverso la luce, finché la stanza torna davanti; vi si rientra dalla parte opposta a quella da cui si era usciti. Chi andasse sempre dritto tornerebbe al punto di partenza; il cammino si ferma prima, appena la stanza lo ha ripreso. Ogni passo si può ripercorrere all’indietro."
     },
     {
      "t": "cit",
