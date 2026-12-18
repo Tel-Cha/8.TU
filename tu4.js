@@ -45,6 +45,11 @@ const perK = (X) => [X[1], -X[0], X[3], -X[2]];                         // X * k
 // le venti frasi del film (VERIFICA/montaggio.json, esposizioni): un anello per frase, al suo centro
 const FRASI = [[4, 58], [63, 151], [157, 235], [243, 323], [324, 417], [422, 505], [515, 591], [594, 692], [693, 753], [775, 857],
   [861, 930], [934, 1039], [1043, 1113], [1113, 1197], [1203, 1284], [1284, 1363], [1368, 1469], [1470, 1536], [1541, 1609], [1610, 1723]];
+// le stesse esposizioni, riga per riga com'erano nel film (montaggio.json, «lines»): il testo di Sinossi, nient'altro
+const RIGHE = [['Tu,'], ['tu, Lud,', 'mi hai chiamato tu.'], ['Solo tu.'], ['Tu che nel parlare di certe cose'], ['hai sempre usato il', 'noi.'],
+  ['Solo tu.'], ['Te ne stavi lì,'], ['gettato davanti,', 'tu,'], ['solo.'], ['Ludovico', 'e', 'Manfredi,'], ['due realtà', 'divise.'],
+  ['Tu, che hai sempre vissuto', "l'unità."], ['Tu, per il quale'], ['non si dava', 'interno ed esterno.'], ['Tu, che avevi frantumato'],
+  ['certe categorie.'], ['Tu,', 'mi hai ridotto'], ['a un', 'tu'], ['e quindi a un'], ['altro', 'io.']];
 
 // centro della struttura, lo stesso di app.js (media delle estremita' delle aste su tutto il film, da dati.bin, «nodi»
 // 1750 x 126 x 3), calcolato una volta il 18/12 per non ricaricare 18 MB
@@ -88,9 +93,23 @@ const U = {
   uIM: { value: IM }, uN: { value: new THREE.Vector4(0, 0, 0, 1) }, uC: { value: SCw }, uR: { value: SR },
   uT: { value: 0 }, uNT: { value: NTOT }, uPx: { value: 1 / 800 }, uLontano: { value: 7 * SR }, uOra: { value: 0 },
   // uLuce e' una copia: a ogni quadro vi si scrive LUCE per il colpo (prima era LUCE stessa e cresceva senza fine)
-  uG: { value: 0 }, uKappa: { value: 3.0 }, uOnda: { value: new THREE.Vector2(0, 0) }, uVera: { value: 0 }, uAlfa: { value: 2.0 }, uLuce: { value: LUCE.clone() },
+  uG: { value: 0 }, uKappa: { value: 3.0 }, uOnda: { value: new THREE.Vector2(0, 0) }, uScarica: { value: new THREE.Vector2(-9, 0) }, uFp: { value: -1 }, uVera: { value: 0 }, uAlfa: { value: 2.0 }, uLuce: { value: LUCE.clone() },
   uCam: { value: new THREE.Vector3() }, uInvPV: { value: new THREE.Matrix4() }, uDentro: { value: 1 }, uScossa: { value: 0 }, uProf: { value: new THREE.Vector2(10, 60) },
+  // 255.5 (dal nero ai grigi): la luce che arriva attraverso il buio passa per antracite, grafite, argento, perla e bianco
+  // caldo; l'avorio resta alla luce quasi intera. ?grigi=0 la v67 (avorio), 1 grigi neutri, 2 grigi caldi (confronto)
+  uGrigi: { value: (() => { const g = new URLSearchParams(location.search).get('grigi'); return g === null || Number.isNaN(Number(g)) ? 2 : Number(g); })() },
+  // 255.6, gli echi (piu' avanti, ECO): la memoria del film in negativo nella luce piu' lontana (uEco), le parole di
+  // Sinossi in riserva (uFr: le frasi; per ogni timbro centro, su, frase e forza). ?eco=0 li spegne (confronto)
+  uEco: { value: null }, uFr: { value: null },
+  uEcoK: { value: (() => { const g = new URLSearchParams(location.search).get('eco'); return g === null || Number.isNaN(Number(g)) ? 0.75 : Number(g); })() },
+  uSc: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 1, 0)) }, uSu: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1, 0, 0)) },
+  uSp: { value: Array.from({ length: 8 }, () => new THREE.Vector2(0, 0)) },
+  // 256, la materia della luce: uNy e' l'asse y dei dati nella carta (con uN, l'asse w: il piano della fibra del «noi»);
+  // uTor = (vicinanza all'asse a, salita b, buio nella meta' senza corridoio), uMat = (densita', curva, penombra)
+  uNy: { value: new THREE.Vector4(0, 1, 0, 0) }, uTor: { value: new THREE.Vector3(3.0, 1.0, 0.3) }, uMat: { value: new THREE.Vector3(1.6, 1.0, 0.25) },
 };
+const NM_MAT = innerWidth < 900 ? 20 : 40;                               // passi lungo il raggio per la materia della luce
+const KW_ECO = 0.45;                                                    // mezza larghezza (tangente) del posto di una frase negli echi
 const GLC = /* glsl */`
 uniform mat4 uIM; uniform vec3 uC; uniform float uR;
 vec4 qm(vec4 a, vec4 b){ return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
@@ -106,9 +125,75 @@ const mio = (m) => { m.userData.tu4 = true; return m; };
 const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.ShaderMaterial({
   uniforms: U, depthWrite: false, depthTest: false,
   vertexShader: `varying vec2 vN; void main(){ vN = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-  fragmentShader: /* glsl */`varying vec2 vN; uniform vec3 uCam, uC, uLuce; uniform vec4 uN; uniform float uKappa, uR, uVera, uAlfa, uG; uniform mat4 uInvPV;
+  fragmentShader: /* glsl */`varying vec2 vN; uniform vec3 uCam, uC, uLuce, uMat, uTor; uniform vec4 uN, uNy; uniform float uKappa, uR, uVera, uAlfa, uG, uGrigi; uniform mat4 uInvPV, uIM;
+    uniform sampler2D uEco, uFr; uniform float uEcoK; uniform vec3 uSc[8], uSu[8]; uniform vec2 uSp[8];
+    // 255.6, gli echi. L'infinito della carta ha le direzioni della parete: ogni direzione vista dal centro della stanza
+    // e' un meridiano di S3 che va dal «noi» alla parete e da li' al «solo». Li' la luce porta la memoria del film (ECO):
+    // per direzione (riportata ai dati con la rotazione della quarta), in negativo, assorbita dal buio come la luce
+    // stessa. Le parole di Sinossi vi stanno in riserva: dove l'immagine ha lasciato inchiostro la lettera resta carta;
+    // dove non c'e' inchiostro la parola non si vede
+    vec3 eco(vec3 d){
+      if (uEcoK <= 0.0) return vec3(1.0);
+      vec4 T = vec4(d, 0.0) * uIM; float wT = length(T.xyz); if (wT < 0.05) return vec3(1.0);
+      vec3 v = T.xyz / wT;
+      vec3 I = texture2D(uEco, vec2(atan(v.z, v.x) / 6.2831853 + 0.5, 1.0 - acos(clamp(v.y, -1.0, 1.0)) / 3.14159265)).rgb;
+      float ris = 0.0, alo = 0.0;
+      for (int k = 0; k < 8; k++) {
+        if (uSp[k].y < 0.004) continue;
+        vec3 c = uSc[k], up = uSu[k]; float z = dot(v, c); if (z < 0.2) continue;
+        vec2 s = vec2(dot(v, cross(c, up)), dot(v, up)) / z / vec2(${KW_ECO.toFixed(3)}, ${(KW_ECO * 0.2).toFixed(4)});
+        if (abs(s.x) >= 1.0 || abs(s.y) >= 1.0) continue;
+        float col = mod(uSp[k].x, 2.0), row = floor(uSp[k].x / 2.0 + 0.01);
+        vec2 uf = vec2((col + 0.5 + 0.5 * s.x) / 2.0, 1.0 - (row + 0.5 - 0.5 * s.y) / 10.0);
+        ris = max(ris, texture2D(uFr, uf).r * uSp[k].y);
+        alo = max(alo, texture2D(uFr, uf, 4.0).r * uSp[k].y);
+      }
+      // 255.6 e 256: come attorno a una riserva vera, l'inchiostro che l'immagine ha lasciato si addensa sul bordo delle
+      // lettere (la stessa traccia, piu' densa: dove l'immagine non ha lasciato nulla non nasce nulla). Sui grigi
+      // intermedi il solo assorbimento non bastava a staccare la parola. Quando l'impressione si dissolve, la parola torna
+      // nella luce come prima
+      I *= 1.0 + 3.4 * alo;
+      // l'inchiostro si compone come su carta (assorbimento): il poco si vede, il molto non brucia
+      return vec3(1.0) - uEcoK * smoothstep(0.05, 0.4, wT) * (1.0 - exp(-4.0 * I)) * (1.0 - ris);
+    }
+    // 255.5: la stessa luce, secondo quanta ne arriva (dunque secondo il buio attraversato e la distanza dal «solo»), e'
+    // grigia fino quasi al massimo e si fa avorio solo li'. Il grigio caldo tiene un terzo del colore della carta
+    vec3 scala(vec3 c){
+      if (uGrigi < 0.5) return c;
+      float yL = dot(uLuce, vec3(0.2126, 0.7152, 0.0722)), y = dot(c, vec3(0.2126, 0.7152, 0.0722)), t = clamp(y / yL, 0.0, 1.0);
+      vec3 g = uGrigi < 1.5 ? vec3(1.0) : mix(vec3(1.0), uLuce / yL, 0.32);
+      return mix(g * y, c, smoothstep(0.78, 0.97, t));
+    }
     float G(float t, float b, float s){ return 2.0 / s * atan((t + b) / s); }
     float tratto(float t0, float t1, float b, float s){ return t1 <= t0 ? 0.0 : G(t1, b, s) - G(t0, b, s); }
+    // 256, la materia della luce. Il tono di un luogo e' una coordinata della geometria che c'e' gia': i cerchi di Hopf
+    // (gli anelli, la trama, il corridoio) passano tutti per la stanza e ne escono verso il «solo». Per ogni luogo:
+    // A = cos(eta), l'altezza piu' grande che raggiunge il suo cerchio (1 sulla fibra del «noi», 0 sull'equatore della
+    // stanza), e h = w / A, il punto del cerchio in cui sta (0 sulla parete, 1 in cima). Il nero della sfera esce dove
+    // escono i tori vicini all'asse del corridoio e sale lungo di essi schiarendo: buio = A^a (1 - h)^b, piu' tenue nella
+    // meta' dove il corridoio non c'e'. All'equatore della stanza il bordo resta netto. Nella stanza tutto nero; al «solo»
+    // e in cima a ogni cerchio nessun buio. Coordinate dei dati: segue la rotazione nella quarta dimensione
+    float buioDi(vec4 Y){                     // 1 - tono: quanto del nero della sfera e' salito fin qui lungo il suo toro
+      float w = dot(uN, Y); if (w <= 0.0) return 1.0;
+      float y = dot(uNy, Y), A = sqrt(w * w + y * y), h = clamp(w / max(A, 1e-4), 0.0, 1.0);
+      return pow(A, uTor.x) * pow(1.0 - h, uTor.y) * mix(uTor.z, 1.0, smoothstep(-0.3, 0.3, y / max(A, 1e-4)));
+    }
+    // una sola materia: piu' scuro il tono, piu' densa. Chi guarda riceve la luce del «solo» che ne resta dopo averla
+    // attraversata: il tono di un luogo si riconosce da ogni posizione e cambia con quanta materia c'e' in mezzo.
+    // La penombra di prima resta come la parte lieve della stessa materia, che si dirada verso il «solo» (1 - w)^2: la
+    // luce che rasenta la stanza ne attraversa di piu'
+    float materia(vec4 Y){ float w = dot(uN, Y); return w <= 0.0 ? 0.0 : uMat.x * pow(buioDi(Y), uMat.y) + uMat.z * (1.0 - w) * (1.0 - w); }
+    // quanta materia (metrica di S3) il raggio attraversa dall'occhio (angolo p0 del suo cerchio) fino a p1
+    float materiaRaggio(vec3 a, vec3 d, float b, float s, float p0, float p1){
+      if (uGrigi < 0.5 || p1 <= p0) return 0.0;
+      float dp = (p1 - p0) / ${NM_MAT}.0, m = 0.0;
+      for (int i = 0; i < ${NM_MAT}; i++) {
+        float t = s * tan(0.5 * (p0 + (float(i) + 0.5) * dp)) - b; if (t < 0.0) continue;
+        vec3 p = a + d * t; float q = dot(p, p);
+        m += materia(vec4(2.0 * p, q - 1.0) / (q + 1.0));
+      }
+      return m * dp / s;
+    }
     // con poca luce l'occhio non vede i colori (vedono i bastoncelli, ciechi al colore, un poco piu' sensibili al
     // blu-verde): la luce che arriva attraverso il buio perde il colore della carta man mano che si attenua, e del
     // tutto quando l'occhio si e' adattato al buio (ad). Prima, a meta' rotazione, la luce racchiusa nella stanza era
@@ -145,8 +230,8 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
         if (abs(A) < 1e-5) { if (B < 0.0) tp = -C / B; }
         else { float q = sqrt(max(B * B - 4.0 * A * C, 0.0)), r1 = (-B - q) / (2.0 * A), r2 = (-B + q) / (2.0 * A);
                float lo = min(r1, r2), hi = max(r1, r2); tp = lo > 0.0 ? lo : (hi > 0.0 ? hi : INF); }
-        float sw = 2.0 * atan(tp), e = exp(-uAlfa * sw);
-        gl_FragColor = vec4(scotopica(uLuce * (e * exp(-uKappa * 3.14159 * tinta) + (1.0 - e)), 0.0) * uG, 1.0); return;
+        float sw = 2.0 * atan(tp), e = exp(-uAlfa * sw), mtv = materiaRaggio(a, d, b, s, 2.0 * atan(b / s), 3.1406);
+        gl_FragColor = vec4(scotopica(scala(uLuce * (e * exp(-uKappa * 3.14159 * tinta) + (1.0 - e)) * exp(-mtv)), 0.0) * eco(d) * uG, 1.0); return;
       }
       // La luce viene dal «solo». Lungo il raggio (un cerchio di S3) la quota w e' una sinusoide nell'angolo psi del
       // cerchio: w = al + R cos(psi - pm), psi da 2 atan(b/s) (l'occhio) a pi (l'infinito della carta). Il raggio porta
@@ -165,10 +250,13 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
       // l'occhio nel buio profondo si adatta: la luce lontana gli appare piu' forte (nel passaggio non succede: li'
       // l'occhio non scende sotto -0,22 con la luce accesa)
       float wOcchio = C / (1.0 + dot(a, a)), ex = mix(14.0, 1.0, smoothstep(-0.6, -0.2, wOcchio));
-      gl_FragColor = vec4(scotopica(uLuce * min(vec3(1.0), glow * ex * exp(-uKappa * L * tinta)), smoothstep(1.5, 8.0, ex)) * uG, 1.0);
+      // 255.5 e 256: la materia che il raggio attraversa fino al punto da cui gli viene la luce (la penombra di prima,
+      // che stava solo attorno alla stanza, ora e' la stessa materia, del luogo: vedi materia())
+      float pen3 = exp(-materiaRaggio(a, d, b, s, p0, ps >= PI - 1e-4 ? PI - 1e-3 : ps));
+      gl_FragColor = vec4(scotopica(scala(uLuce * min(vec3(1.0), glow * ex * pen3 * exp(-uKappa * L * tinta))), smoothstep(1.5, 8.0, ex)) * eco(d) * uG, 1.0);
       // 250 («stesso universo»): vista dalla luce, la stanza non e' un vuoto nero ma l'inchiostro piu' denso della stessa
       // carta: il suo cuore e' bistro, non zero. Da dentro non cambia nulla
-      gl_FragColor.rgb = max(gl_FragColor.rgb, vec3(0.056, 0.045, 0.036) * smoothstep(0.0, 0.2, wOcchio) * uG);
+      gl_FragColor.rgb = max(gl_FragColor.rgb, (uGrigi > 0.5 && uGrigi < 1.5 ? vec3(0.047) : vec3(0.056, 0.045, 0.036)) * smoothstep(0.0, 0.2, wOcchio) * uG);
     }`,
 })));
 sfondo.frustumCulled = false; sfondo.renderOrder = -10; SL.add(sfondo);
@@ -325,7 +413,7 @@ void main(){
     const dat = new Uint8Array(133 * 4); for (let i = 0; i < 133; i++) { dat[4 * i] = Math.round(255 * dS(417 + i)); dat[4 * i + 3] = 255; }
     const tex = new THREE.DataTexture(dat, 133, 1, THREE.RGBAFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
     const sig = 20 * Math.PI / 180, forme = new URLSearchParams(location.search).get('forme') !== '0';
-    const UC = { uIM: U.uIM, uN: U.uN, uC: U.uC, uR: U.uR, uKappa: U.uKappa, uCam: U.uCam, uInvPV: U.uInvPV, uG: U.uG, uLuce: U.uLuce,
+    const UC = { uIM: U.uIM, uN: U.uN, uC: U.uC, uR: U.uR, uKappa: U.uKappa, uCam: U.uCam, uInvPV: U.uInvPV, uG: U.uG, uLuce: U.uLuce, uFp: U.uFp,
       uQg: { value: QG }, uTh0: { value: TH }, uDt: { value: tex }, uSig: { value: sig }, uAmaxV: { value: UA.uAmax.value },
       uKt: { value: forme ? 0.09 : 0.12 }, uCosCut: { value: Math.max(0, Math.cos(3 * sig + UA.uAmax.value)) }, uCaldo: { value: new THREE.Vector3(0.66, 0.62, 0.55) },
       // tre fogli a 9, 24 e 48 gradi dalla piega: l'ultimo avvolge mezzo cielo (v65: 6, 13 e 22 gradi, nella veduta intera
@@ -529,7 +617,7 @@ void main(){
     // il foglio di raggio r, attraversato dallo sguardo che passa a distanza b dalla piega: dentro, r / sqrt(r^2 - b^2) (1 di
     // fronte, cresce verso il bordo); il bordo non e' piu' denso di uCapF volte il velo, ne' piu' sottile di un pixel. Due
     // passaggi dello sguardo, ognuno coi suoi tre fogli
-    const FS_C = /* glsl */`uniform vec3 uRf, uAf, uKc, uKi; uniform float uCapF, uDbg; uniform vec4 uDis;
+    const FS_C = /* glsl */`uniform vec3 uRf, uAf, uKc, uKi; uniform float uCapF, uDbg, uFp; uniform vec4 uDis;
 varying float vT; varying vec3 vS; varying vec4 vB4, vW4, vF4, vL4, vQ4;
 float foglio(float b, float r, float fw){
   float cap = min(uCapF, sqrt(r / (2.0 * fw)));
@@ -566,6 +654,14 @@ void disegna(float b, float w, float f, float lg, float q, inout float ink, inou
     ink += w * uDis.y * sez * dentro * mix(0.45, 1.0, ombra) * sc * pre;
     bia += ok * w * uDis.z * luce * smoothstep(0.75 * r, r, b) * (1.0 - smoothstep(r - fw, r + fw, b));
   }
+  // 255.7, l'accaduto e il possibile: la sezione del fotogramma presente, dall'anello del secondo «Solo tu» (cio' che e'
+  // accaduto, al centro della piega) al margine (cio' che avrebbe potuto accadere senza la traccia del «noi»). E' lunga
+  // quanto la divergenza d(f) di quell'istante: il film la fa scorrere da f422 a f549, si allunga fino a f449 e si
+  // accorcia; fuori da li' non c'e', come i dati. Nel foglio piu' vicino alla piega (9 gradi), lo stesso inchiostro bruno
+  if (uFp > 0.0) {
+    float xs = (f - uFp) / max(1.2 * ff, 0.6);
+    ink += w * 1.4 * exp(-0.5 * xs * xs) * (1.0 - smoothstep(0.55 * uRf.x, uRf.x, b)) * sc;
+  }
 }
 void main(){
   float tau = fogli(vB4.x, vW4.x) + fogli(vB4.y, vW4.y) + fogli(vB4.z, vW4.z) + fogli(vB4.w, vW4.w);
@@ -597,6 +693,250 @@ void main(){
 const atl = new THREE.TextureLoader().load('fermi_hd.jpg', () => preparaTutto());   // subito sulla scheda: niente scatto dopo
 atl.generateMipmaps = true; atl.minFilter = THREE.LinearMipmapLinearFilter; atl.anisotropy = 8; atl.colorSpace = THREE.NoColorSpace;
 const U_ATL = { uAtl: { value: atl } };
+
+// ------------------------------------------------------------------ 255.6: gli echi del film e di Sinossi nella luce
+// La memoria degli echi e' la traccia della relazione del modello (app.js, FOS medio: tau 6 s, ingresso pesato da
+// 0,3 + 0,7 rel), rifatta qui perche' le tessiture di app.js stanno su un'altra scheda. Vi si posano i fermi del film
+// nelle direzioni delle due immagini grandi (cA, cB, che si sdoppiano con lo scarto delle bobine), dilatati e senza
+// rettangolo, in negativo: dove il film e' luce, nella luce lontana e' inchiostro, del suo colore. Equirettangolare per
+// direzione, come la memoria di app.js. Le parole di Sinossi non vi si scrivono: sono timbri in riserva (vedi eco() nello
+// sfondo). Come un'eco vengono dopo la voce: quando la frase finisce si stampano nella loro immagine, emergono con il
+// consolidamento del modello (tau 1,5 s, la memoria breve), restano leggibili finche' resta l'inchiostro attorno a loro e
+// le riempie l'inchiostro delle immagini che passano dopo (tau 6 s). Il suono ha la sua coda (3,4 s di riverbero).
+// Tre persistenze legate: il suono per conto suo, l'immagine con la traccia del modello, la parola solo dentro l'immagine
+const ECO = { K: 2.2, W: innerWidth < 900 ? 256 : 512, cur: 0, n: -1, timbri: [], nati: 0, voce: FRASI.map(() => false),
+  ult: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)] }, FONTE_ECO = 'Georgia, "Times New Roman", serif';
+{
+  const rt = () => { const r = new THREE.WebGLRenderTarget(ECO.W, ECO.W / 2, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false,
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping });
+    r.texture.colorSpace = THREE.NoColorSpace; return r; };
+  ECO.rt = [rt(), rt()];
+  ECO.dep = new THREE.ShaderMaterial({
+    uniforms: { prev: { value: null }, a: { value: 0 }, g: { value: 0 }, cel: { value: 0 }, uAtl: { value: atl },
+      cA: { value: new THREE.Vector3(0, 1, 0) }, uA: { value: new THREE.Vector3(1, 0, 0) }, cB: { value: new THREE.Vector3(0, 1, 0) }, uB: { value: new THREE.Vector3(1, 0, 0) } },
+    depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: /* glsl */`uniform sampler2D prev, uAtl; uniform float a, g, cel; uniform vec3 cA, uA, cB, uB; varying vec2 vUv;
+    const vec2 KE = vec2(${ECO.K.toFixed(3)}, ${(ECO.K * 1102 / 1572).toFixed(4)});
+    // come copia() di app.js (proiezione dal centro attorno all'immagine), ma dilatata e con un'ellisse sfumata al posto
+    // del rettangolo; il fermo e' preso sfocato (un riverbero non ha i dettagli del suono diretto)
+    float copiaE(vec3 d, vec3 c, vec3 up, out vec3 A){
+      A = vec3(0.0); float z = dot(d, c); if (z <= 0.05) return 0.0;
+      vec2 s = vec2(dot(d, cross(c, up)), dot(d, up)) / z / KE; float w = 1.0 - smoothstep(0.3, 1.0, length(s)); if (w <= 0.0) return 0.0;
+      vec2 t = clamp(0.5 + 0.5 * s, 0.03, 0.97); float col = mod(cel, 25.0), row = floor(cel / 25.0 + 0.001);
+      vec3 img = textureLod(uAtl, vec2((col + t.x) / 25.0, 1.0 - (row + 1.0 - t.y) / 14.0), 2.5).rgb;
+      // il negativo dei tondi (NEGATIVO): grafite-bistro dove il film e' acromatico, il suo rosso o il suo blu dove e' colore.
+      // Il film e' quasi tutto buio: il tono e' letto come da un occhio adattato al buio (curva piu' aperta dei tondi),
+      // senza normalizzare fotogramma per fotogramma (un'immagine piu' chiara lascia piu' inchiostro)
+      float L = dot(img, vec3(0.3, 0.55, 0.15)), tono = clamp(pow(L, 0.55) * 2.4, 0.0, 1.0);
+      float mx = max(img.r, max(img.g, img.b)); vec3 cn = img / max(mx, 0.03);
+      float cr = smoothstep(0.05, 0.28, 1.0 - min(cn.r, min(cn.g, cn.b))) * step(0.06, mx);
+      float lc = dot(cn, vec3(0.3333)); vec3 viva = clamp(vec3(lc) + (cn - vec3(lc)) * 3.2, 0.0, 1.0);
+      A = tono * (1.0 - mix(vec3(0.25, 0.22, 0.19), viva * 0.72, cr)); return w;
+    }
+    void main(){
+      float ph = (vUv.x * 2.0 - 1.0) * 3.14159265, th = (1.0 - vUv.y) * 3.14159265;
+      vec3 d = vec3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph));
+      vec3 Aa, Ab; float wa = copiaE(d, cA, uA, Aa), wb = copiaE(d, cB, uB, Ab);
+      vec3 F = (Aa * wa + Ab * wb) / max(wa + wb, 1e-5) * max(wa, wb) * g;      // le due bobine come in app.js
+      gl_FragColor = vec4(mix(texture2D(prev, vUv).rgb, F, a), 1.0);
+    }`,
+  });
+  ECO.S = new THREE.Scene(); ECO.C = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ECO.dep); q.frustumCulled = false; ECO.S.add(q);
+  // le frasi, bianche su nero, due colonne per dieci righe: il corsivo del sito, una sola misura per tutte (come nel film)
+  const cv = document.createElement('canvas'); cv.width = cv.height = ECO.W < 512 ? 1024 : 2048;
+  const x = cv.getContext('2d'), cw = cv.width / 2, ch = cv.height / 10, px = Math.round(ch * 0.27);
+  x.fillStyle = '#000'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  ECO.hw = []; ECO.hh = [];                                             // mezza larghezza e mezza altezza (tangente) di ogni frase
+  RIGHE.forEach((righe, j) => {
+    x.font = `italic ${px}px ${FONTE_ECO}`; let k = 1; for (const t of righe) k = Math.min(k, (cw * 0.94) / x.measureText(t).width);
+    const p = Math.floor(px * k); x.font = `italic ${p}px ${FONTE_ECO}`;
+    const lh = p * 1.12, y0 = Math.floor(j / 2) * ch + ch / 2 - ((righe.length - 1) * lh) / 2;
+    righe.forEach((t, i) => x.fillText(t, (j % 2) * cw + cw / 2, y0 + i * lh));
+    ECO.hw[j] = KW_ECO * Math.max(...righe.map((t) => x.measureText(t).width)) / cw; ECO.hh[j] = KW_ECO * 0.2 * (righe.length * lh) / ch;
+  });
+  const T = new THREE.CanvasTexture(cv); T.colorSpace = THREE.NoColorSpace; T.anisotropy = 4; T.minFilter = THREE.LinearMipmapLinearFilter;
+  U.uFr.value = T; U.uEco.value = ECO.rt[0].texture;
+}
+TU4.ECO = ECO;
+const REL_ECO = leggiC('rel'), _eu = new THREE.Vector3(), _e4b = new THREE.Vector4();
+const ecoBob = () => [O.UF.cA.value, O.UF.uA.value, O.UF.cB.value, O.UF.uB.value];
+function copertura(c) {                                                 // quanto le immagini di adesso coprono la direzione c
+  const [a, ua, b, ub] = ecoBob(), K = ECO.K, Ky = ECO.K * 1102 / 1572;
+  let w = 0;
+  for (const [cc, uu] of [[a, ua], [b, ub]]) {
+    const z = c.dot(cc); if (z <= 0.05) continue;
+    const sx = _eu.copy(cc).cross(uu).dot(c) / z / K, sy = uu.dot(c) / z / Ky;
+    w = Math.max(w, 1 - liscio((Math.hypot(sx, sy) - 0.3) / 0.7));
+  }
+  return w;
+}
+// la frase si legge dritta: il suo 'su' si volge verso l'alto di chi guarda, nei dati (come le bobine piccole di app.js)
+function suDi(t, dt) {
+  _eu.set(0, 1, 0).applyQuaternion(camera.quaternion); _e4b.set(_eu.x, _eu.y, _eu.z, 0).applyMatrix4(_Mt.copy(IM).transpose());
+  _eu.set(_e4b.x, _e4b.y, _e4b.z); _eu.addScaledVector(t.c, -_eu.dot(t.c));
+  if (_eu.lengthSq() < 0.02) return;
+  _eu.normalize(); t.u.addScaledVector(t.c, -t.u.dot(t.c));
+  if (t.u.lengthSq() < 1e-6) t.u.copy(_eu); else t.u.normalize().lerp(_eu, dt > 0 ? 1 - Math.exp(-dt / 0.35) : 1).normalize();
+}
+// la luce dei fermi a grana grossa (16 x 12 per fermo), letta una volta dall'atlante: dove l'immagine lascera' inchiostro
+let LUMF = null;
+const LGX = 16, LGY = 12;
+function lumFermi() {
+  if (LUMF || !atl.image || !atl.image.complete || !atl.image.naturalWidth) return LUMF;
+  const a = document.createElement('canvas'); a.width = 1600; a.height = 672; a.getContext('2d').drawImage(atl.image, 0, 0, 1600, 672);
+  const b = document.createElement('canvas'); b.width = 25 * LGX; b.height = 14 * LGY; const x = b.getContext('2d'); x.drawImage(a, 0, 0, b.width, b.height);
+  const px = x.getImageData(0, 0, b.width, b.height).data; LUMF = new Float32Array(b.width * b.height);
+  for (let i = 0; i < LUMF.length; i++) LUMF[i] = (0.3 * px[4 * i] + 0.55 * px[4 * i + 1] + 0.15 * px[4 * i + 2]) / 255;
+  return LUMF;
+}
+const _r3 = new THREE.Vector3(), _cand = new THREE.Vector3();
+function dirImg(c, up, sx, sy, out) {                                     // punto (sx, sy) dell'immagine dilatata -> direzione
+  _r3.copy(c).cross(up);
+  return out.copy(c).addScaledVector(_r3, sx * ECO.K).addScaledVector(up, sy * ECO.K * 1102 / 1572).normalize();
+}
+const _ev4 = new THREE.Vector4(), _evd = new THREE.Vector3(), _evp = new THREE.Vector3(), _evc = new THREE.Vector3(),
+  _evr = new THREE.Vector3(), _evu = new THREE.Vector3(), _evq = new THREE.Vector3();
+// quanta parte della frase j chi guarda vede (0..1) se il suo centro sta nella direzione dei dati vD: il centro, i due capi,
+// sopra e sotto, nello schermo e fuori dalla sagoma della stanza. Da dentro la stanza le parole non si cercano
+function inVista(vD, j) {
+  const dC = camera.position.distanceTo(SCw); if (dC < SR * 1.02) return 0;
+  _ev4.set(vD.x, vD.y, vD.z, 0).applyMatrix4(IM); _evd.set(_ev4.x, _ev4.y, _ev4.z).normalize();
+  _evc.copy(SCw).sub(camera.position).normalize(); const cs = Math.cos(Math.asin(SR / dC) + 0.04);
+  _evr.set(1, 0, 0).applyQuaternion(camera.quaternion); _evu.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  const hw = ECO.hw[j], hh = ECO.hh[j]; let k = 0;
+  for (const [a, b] of [[0, 0], [-hw, 0], [hw, 0], [0, -hh], [0, hh]]) {
+    _evq.copy(_evd).addScaledVector(_evr, a).addScaledVector(_evu, b).normalize();
+    if (_evq.dot(_evc) > cs) continue;                                    // dietro la stanza
+    _evp.copy(camera.position).addScaledVector(_evq, 1000).project(camera);
+    if (_evp.z < 1 && Math.abs(_evp.x) < 0.9 && Math.abs(_evp.y) < 0.86) k++;
+  }
+  return k / 5;
+}
+// Le zone di quiete: quando un'eco nasce, i piani davanti alla luce (tutto tranne lo sfondo) si disegnano una volta in
+// piccolo su un grigio medio; quanto un punto se ne scosta (inchiostro, biacca, buio del corridoio) dice quanto e' occupato.
+// La frase va dove l'architettura lascia luce: non sulla piega del possibile, non sul corridoio, non in un fitto di linee
+const QW = 160, QH = 96, QB = new Uint8Array(QW * QH * 4), _qc = new THREE.Color();
+let QRT = null;
+function mappaQuiete() {
+  if (!QRT) QRT = new THREE.WebGLRenderTarget(QW, QH, { depthBuffer: true, generateMipmaps: false });
+  const sf = SL.children[0], v0 = sf.visible, rp = RL.getRenderTarget(), a0 = RL.getClearAlpha(); RL.getClearColor(_qc);
+  sf.visible = false; RL.setRenderTarget(QRT); RL.setClearColor(0x808080, 1); RL.clear(); RL.render(SL, camera);
+  RL.readRenderTargetPixels(QRT, 0, 0, QW, QH, QB);
+  RL.setRenderTarget(rp); RL.setClearColor(_qc, a0); sf.visible = v0;
+  // il livello tipico della veduta (la mediana): il campo d'avorio, largo e liscio, e' l'aria della tavola, non un ingombro
+  const lum = new Uint8Array(QW * QH); for (let i = 0; i < lum.length; i++) lum[i] = 0.2126 * QB[4 * i] + 0.7152 * QB[4 * i + 1] + 0.0722 * QB[4 * i + 2];
+  const h = new Uint32Array(256); for (const l of lum) h[l]++;
+  let k = 0, c = 0; while (k < 255 && c + h[k] < lum.length / 2) c += h[k++];
+  QB.med = k; QB.lum = lum;
+  return QB;
+}
+ECO.mappa = mappaQuiete;                                                 // (per le prove)
+const _qd = new THREE.Vector3(), _q4 = new THREE.Vector4(), _qp = new THREE.Vector3();
+function occupato(vD, j, Q) {                                             // 0..1: quanto e' occupato il posto della frase
+  _q4.set(vD.x, vD.y, vD.z, 0).applyMatrix4(IM); _qd.set(_q4.x, _q4.y, _q4.z).normalize();
+  _qp.copy(camera.position).addScaledVector(_qd, 1000).project(camera); if (_qp.z > 1) return 1;
+  const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), tx = ty * camera.aspect;
+  const cx = (_qp.x * 0.5 + 0.5) * QW, cy = (_qp.y * 0.5 + 0.5) * QH, rx = Math.max(1, (ECO.hw[j] / tx) * 0.5 * QW), ry = Math.max(1, (ECO.hh[j] / ty) * 0.5 * QH * 1.6);
+  let s = 0, m = 0;
+  for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+    if (x < 0 || y < 0 || x >= QW || y >= QH) { s += 0.5; m++; continue; }
+    s += Math.abs(Q.lum[y * QW + x] - Q.med) / 128; m++;
+  }
+  return m ? Math.min(1, s / m) : 1;
+}
+// Nel film la frase non sta in un punto dell'immagine: e' sovrimpressa allo schermo. Qui si stampa una volta, quando la
+// voce finisce, dentro la sua immagine: nel punto piu' chiaro del fermo (dove l'immagine lascera' piu' inchiostro),
+// preferendo i punti che chi guarda vede (fuori dalla sagoma della stanza e nello schermo). Poi resta li': l'immagine
+// passa oltre, e la frase resta leggibile finche' dura la sua impressione. Lo stesso punto dell'immagine per le due
+// copie: dove le bobine coincidono, coincidono anche le due parole
+function scegli(bob, n, j) {
+  let sx = 0, sy = 0;
+  const L = lumFermi();
+  if (L) {
+    const fuori = st4.modo !== 'dentro', cel = Math.floor(n / 5), col = cel % 25, row = Math.floor(cel / 25);
+    const Q = fuori ? mappaQuiete() : null;
+    let best = -1;
+    for (let gy = 0; gy < LGY; gy++) for (let gx = 0; gx < LGX; gx++) {
+      const x = ((gx + 0.5) / LGX) * 2 - 1, y = 1 - ((gy + 0.5) / LGY) * 2, e = Math.hypot(x, y); if (e > 0.9) continue;
+      let vis = 0, occ = 1;
+      if (fuori) for (const [c, up] of bob) {
+        const v = inVista(dirImg(c, up, x, y, _cand), j);
+        if (v > 0) { const o = occupato(_cand, j, Q); if (v * (1 - o) > vis * (1 - occ)) { vis = v; occ = o; } }
+      }
+      // inchiostro che il fermo lascera' li' (la sua luce per l'ellisse sfumata dell'eco, come copiaE), in vista, in quiete
+      const tono = Math.min(1, Math.pow(L[(row * LGY + gy) * 25 * LGX + col * LGX + gx], 0.55) * 2.4);   // come in copiaE
+      const s = tono * (1 - liscio((e - 0.3) / 0.7)) * (0.15 + 0.85 * vis * (1 - Math.min(0.9, 3 * occ)));
+      if (s > best) { best = s; sx = x; sy = y; ECO.scelta = { x, y, vis, occ, s }; }
+    }
+  }
+  return [sx, sy];
+}
+const btFilm = document.getElementById('film'), btFrase = document.getElementById('tasto-frase');
+// 255.3/255.6: dove stanno sullo schermo le parole degli echi che si leggono. Le cifre (DOM, sopra la scena) ne lasciano
+// libero il posto: prima un «9» poteva cadere sopra «noi.»
+const ECO_R = [], _sr = new THREE.Vector3(), _sp4 = new THREE.Vector4(), _spp = new THREE.Vector3();
+function rettangoliEco() {
+  ECO_R.length = 0;
+  if (st4.modo === 'dentro' || (btFrase && btFrase.classList.contains('spento'))) return;
+  for (const t of ECO.timbri) {
+    if (t.r < 0.12) continue;
+    _sr.copy(t.c).cross(t.u); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, ok = 0;
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      _spp.copy(t.c).addScaledVector(_sr, a * ECO.hw[t.j] * 1.1).addScaledVector(t.u, b * ECO.hh[t.j] * 1.4).normalize();
+      _sp4.set(_spp.x, _spp.y, _spp.z, 0).applyMatrix4(IM);
+      _spp.set(_sp4.x, _sp4.y, _sp4.z).normalize().multiplyScalar(1000).add(camera.position).project(camera);
+      if (_spp.z > 1) break; ok++;
+      const x = (_spp.x + 1) * innerWidth / 2, y = (1 - _spp.y) * innerHeight / 2;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    if (ok === 4 && x1 > 0 && x0 < innerWidth && y1 > 0 && y0 < innerHeight) ECO_R.push([x0, y0, x1, y1]);
+  }
+}
+const suEco = (r) => ECO_R.some((m) => r[0] < m[2] && r[2] > m[0] && r[1] < m[3] && r[3] > m[1]);
+function eco(dt) {
+  if (U.uEcoK.value <= 0) return;
+  const n = ((Math.round(video.currentTime * FPS) % NF) + NF) % NF, gira = !video.paused && dt > 0;
+  const [a0, ua0, b0, ub0] = ecoBob();
+  if (gira) {
+    const x = ECO.rt[ECO.cur], y = ECO.rt[1 - ECO.cur], u = ECO.dep.uniforms, a = 1 - Math.exp(-dt / 6);
+    u.prev.value = x.texture; u.a.value = a; u.cel.value = Math.floor(n / 5);
+    u.g.value = btFilm && btFilm.classList.contains('spento') ? 0 : 0.3 + 0.7 * REL_ECO[n];   // film spento: lo togli a te
+    u.cA.value.copy(a0); u.uA.value.copy(ua0); u.cB.value.copy(b0); u.uB.value.copy(ub0);
+    const rp = RL.getRenderTarget(); RL.setRenderTarget(y); RL.render(ECO.S, ECO.C); RL.setRenderTarget(rp);
+    ECO.cur = 1 - ECO.cur; U.uEco.value = y.texture;
+    // le frasi: quando la voce finisce, l'eco della frase si stampa nella sua immagine, una copia per bobina (dove le
+    // bobine coincidono, una parola sola). Emerge con il consolidamento del modello (tau 1,5 s, nei primi 2 s); poi
+    // l'inchiostro delle immagini che le passano sopra la riempie (tau 6 s, la traccia)
+    for (let j = 0; j < FRASI.length; j++) {
+      const [s0, s1] = FRASI[j], ora = n >= s0 && n <= s1;
+      if (ECO.voce[j] && !ora && n > s1 && n <= s1 + 12) {                 // solo una voce finita (non un salto nel film)
+        const U4 = ECO.ult, bob = [[U4[0], U4[1]], [U4[2], U4[3]]], [sx, sy] = scegli(bob, s1, j);   // dove erano all'ultimo fotogramma della voce
+        bob.forEach(([c, up], bo) => {
+          const t = { j, bo, eta: 0, r: 0, nato: ++ECO.nati, c: dirImg(c, up, sx, sy, new THREE.Vector3()), u: new THREE.Vector3() };
+          t.u.copy(up).addScaledVector(t.c, -up.dot(t.c)).normalize(); ECO.timbri.push(t);
+        });
+      }
+      ECO.voce[j] = ora;
+    }
+    for (const t of ECO.timbri) {
+      t.eta += dt; if (t.eta < 2) t.r += (1 - t.r) * (1 - Math.exp(-dt / 1.5));
+      t.r *= 1 - a * copertura(t.c);
+    }
+    ECO.timbri = ECO.timbri.filter((t) => t.eta < 2 || t.r > 0.01);
+    if (ECO.timbri.length > 8) { ECO.timbri.sort((p, q) => q.nato - p.nato); ECO.timbri.length = 8; }
+    ECO.ult[0].copy(a0); ECO.ult[1].copy(ua0); ECO.ult[2].copy(b0); ECO.ult[3].copy(ub0);
+  }
+  ECO.n = n;
+  rettangoliEco();
+  const muta = btFrase && btFrase.classList.contains('spento');
+  for (let k = 0; k < 8; k++) {
+    const t = ECO.timbri[k];
+    if (!t) { U.uSp.value[k].set(0, 0); continue; }
+    suDi(t, dt); U.uSc.value[k].copy(t.c); U.uSu.value[k].copy(t.u); U.uSp.value[k].set(t.j, muta ? 0 : t.r);
+  }
+}
 
 // ------------------------------------------------------------------ gli anelli: uno per frase, di film, tondi che ruotano
 // Anello = fibra di Hopf del giro proprio: Q * e^{k t}. Lungo l'anello la stessa immagine gira su se stessa due volte
@@ -660,7 +1000,9 @@ void main(){
   float orlo = smoothstep(0.86, 0.94, r) * (1.0 - smoothstep(0.95, 0.99, r));
   T = mix(T, vec3(0.42, 0.37, 0.32), 0.4 * orlo);                // l'orlo del tondo: un filo, non una bolla
   vec3 nn = normalize(cross(dFdx(vPos), dFdy(vPos))), vv = normalize(cameraPosition - vPos);
-  float k = (0.62 + 0.38 * vA) * m * vVicino * smoothstep(0.1, 0.32, abs(dot(nn, vv))) * exp(-max(length(vPos - uC) - 2.0 * uR, 0.0) / uLontano) * uDens;
+  // 255.3, gerarchia per memoria: i fermi recenti pieni, i vecchi (quasi un giro fa) si ritirano, nell'inchiostro oltre
+  // che nella grandezza (prima restavano al 62%: tutti i tondi chiedevano lo sguardo insieme)
+  float k = (0.36 + 0.64 * vA) * m * vVicino * smoothstep(0.1, 0.32, abs(dot(nn, vv))) * exp(-max(length(vPos - uC) - 2.0 * uR, 0.0) / uLontano) * uDens;
   gl_FragColor = vec4(mix(vec3(1.0), T, clamp(k, 0.0, 1.0)), 1.0);
 }`;
 function nastro(SEG) {
@@ -692,14 +1034,20 @@ const vivo = new THREE.Mesh(gV, matAnello({ uW: { value: 0.06 } })); vivo.frustu
 // par: x = tratteggi per giro, y = larghezza in px, z = nascita (indice di relazione, -1 = sempre), w = 1 corridoio.
 const VS_CERCHIO = /* glsl */`${GLC}
 attribute vec2 st; attribute vec4 c4, a4, b4, col, par;
-uniform float uT, uNT, uPx, uTauF, uLontano, uFilm, uAdd, uMondo, uAlone, uSegno; uniform vec2 uOnda, uProf;
-varying vec4 vCol, vPar; varying float vS, vSide, vW0, vY0, vRho0, vOk, vAge, vFade, vOnda, vFase, vSeme, vAria, vSott, vBer, vLuce, vVic;
+uniform float uT, uNT, uPx, uTauF, uLontano, uFilm, uAdd, uMondo, uAlone, uSegno, uGrigi; uniform vec2 uOnda, uProf; uniform vec3 uTor;
+varying vec4 vCol, vPar; varying float vS, vSide, vW0, vY0, vRho0, vOk, vAge, vFade, vOnda, vFase, vSeme, vAria, vSott, vBer, vLuce, vVic, vNero;
 varying vec3 vPs;
 vec4 cerchio(float s){ float t = 6.2831853 * s; return normalize(c4 + a4 * cos(t) + b4 * sin(t)); }
 vec3 puntoC(float s){ float dd; return carta(uIM * cerchio(s), dd); }
 void main(){
   vec4 X = cerchio(st.x), X2 = cerchio(st.x + 0.0012);
   vW0 = X.w; vY0 = X.y; vRho0 = length(X.xyz) / max(1.0 - X.w, 1e-4);
+  // 256: il tono del luogo in cui passa il tratto (lo stesso buio salito lungo i tori che fa lo sfondo, vedi buioDi):
+  // dove il luogo e' scuro l'inchiostro non si legge piu', e la linea si fa luce, come nella stanza
+  if (uGrigi > 0.5 && X.w > 0.0) {
+    float Ab = sqrt(X.w * X.w + X.y * X.y), hb = clamp(X.w / max(Ab, 1e-4), 0.0, 1.0);
+    vNero = pow(Ab, uTor.x) * pow(1.0 - hb, uTor.y) * mix(uTor.z, 1.0, smoothstep(-0.3, 0.3, X.y / max(Ab, 1e-4)));
+  } else vNero = 0.0;
   float den, den2; vec3 P = carta(uIM * X, den), P2 = carta(uIM * X2, den2);
   vec4 cA = projectionMatrix * viewMatrix * vec4(P, 1.0), cB = projectionMatrix * viewMatrix * vec4(P2, 1.0);
   vOk = (den < 0.004 || den2 < 0.004 || cA.w < 0.03 || cB.w < 0.03) ? 0.0 : 1.0;
@@ -744,8 +1092,8 @@ void main(){
     gl_Position = cA + vec4(-d.y / asp, d.x, 0.0, 0.0) * (wpx * (1.0 + 2.2 * vOnda) * uPx * st.y * cA.w);
   }
 }`;
-const FS_CERCHIO = /* glsl */`uniform float uLato, uAdd, uK, uRhoMax, uOra, uFilm, uIni, uMondo, uAlone, uSegno, uDentro; uniform sampler2D uAtl;
-varying vec4 vCol, vPar; varying float vS, vSide, vW0, vY0, vRho0, vOk, vAge, vFade, vOnda, vFase, vSeme, vAria, vSott, vBer, vLuce, vVic;
+const FS_CERCHIO = /* glsl */`uniform float uLato, uAdd, uK, uKN, uRhoMax, uOra, uFilm, uIni, uMondo, uAlone, uSegno, uDentro; uniform sampler2D uAtl; uniform vec2 uScarica;
+varying vec4 vCol, vPar; varying float vS, vSide, vW0, vY0, vRho0, vOk, vAge, vFade, vOnda, vFase, vSeme, vAria, vSott, vBer, vLuce, vVic, vNero;
 varying vec3 vPs; uniform vec3 uC; uniform float uR, uDavanti;
 ${NEGATIVO}
 float rumH(float n){ return fract(sin(n * 127.1 + 0.37) * 43758.5453); }
@@ -762,14 +1110,23 @@ float davanti(vec3 P){
 void main(){
   if (vOk < 0.5) discard;
   if (uLato > 0.5 && vW0 < 0.0) discard;
-  float lumeF = 1.0;
-  if (uLato < -0.5 && vW0 > 0.0) { lumeF = uAdd > 0.5 && uFilm < 0.5 && uAlone < 1.01 ? 0.7 * uDavanti * davanti(vPs) : 0.0; if (lumeF < 0.01) discard; }
+  float lumeF = 1.0, nl = smoothstep(0.3, 0.75, vNero);   // 256: nel luogo scuro l'inchiostro cede alla luce
+  if (uLato < -0.5 && vW0 > 0.0) {
+    lumeF = uAdd > 0.5 && uFilm < 0.5 && uAlone < 1.01 ? max(0.7 * uDavanti * davanti(vPs), nl * uKN / max(uK, 1e-3)) : 0.0;
+    if (lumeF < 0.01) discard;
+  }
+  float inch = 1.0 - 0.8 * nl;
   float a = vCol.a, o = vOnda; vec3 tinta = vCol.rgb;      // griglia: l'onda di un colpo corre dal «noi» al «solo»
   tinta = mix(tinta, uAdd > 0.5 ? vec3(1.0, 0.97, 0.94) : vec3(0.1, 0.07, 0.05), min(1.0, 1.5 * o));
   if (vPar.w > 0.5 && vPar.w < 1.5) {                         // corridoio: solo il tratto fra la parete e le Σ successive
     if (vW0 < -0.02 || vY0 < 0.0 || vRho0 > uRhoMax) discard;
     a *= (1.0 - smoothstep(0.55 * uRhoMax, uRhoMax, vRho0)) * smoothstep(0.96, 1.08, vRho0);
-    a *= 0.55 + 0.45 * pow(0.5 + 0.5 * sin(9.0 * log(vRho0) - 2.4 * uOra + vPar.z), 3.0);   // impulsi che salgono
+    // 255.4 («niente animazione generica, pulsazione decorativa»): qui salivano impulsi a passo fisso, un orologio. Ora
+    // sale la scarica dei colpi veri del suono: nella stanza corre lungo i neuriti fino ai terminali in 0,28 s; questi
+    // neuriti portano un terminale, e la scarica prosegue lungo di loro verso le Σ, a passo costante sulla sfera (il
+    // fronte e' un arco di S3, asin w dalla parete), e si spegne salendo. Fra un colpo e l'altro il corridoio sta fermo
+    float dq = (asin(clamp(vW0, -1.0, 1.0)) - uScarica.x) / 0.11;
+    a *= 0.66 + 1.3 * uScarica.y * exp(-dq * dq);
   }
   if (uAlone > 1.01) {                                          // solo profondita': l'alone di chi passa davanti
     if (vCol.a * vAge * vFade * uK * (1.0 - 0.8 * vAria) < 0.02) discard; gl_FragColor = vec4(1.0); return;
@@ -818,7 +1175,7 @@ void main(){
       af = (1.0 - smoothstep(0.25 + 0.3 * pres, 0.6 + 0.4 * pres, lat)) * clamp(al * 3.2, 0.0, 0.92) * gr * (0.3 + 0.7 * pres) * mix(1.0, 0.09, vAria) * vSott;
       col = mix(mix(tinta * 0.66, tinta, smoothstep(0.0, 0.6, lat)), vec3(0.8, 0.77, 0.71), 0.65 * vAria);
     }
-    af = clamp(af + 0.6 * o * vFade * (1.0 - smoothstep(0.5, 1.0, lat)), 0.0, 1.0) * vVic;
+    af = clamp(af + 0.6 * o * vFade * (1.0 - smoothstep(0.5, 1.0, lat)), 0.0, 1.0) * vVic * inch;
     if (af < 0.003) discard;
     gl_FragColor = vec4(mix(vec3(1.0), col, af), 1.0); return;
   }
@@ -833,7 +1190,7 @@ void main(){
     float tela = 1.0 - smoothstep(0.86, 1.0, lat), orlo = smoothstep(0.6, 0.84, lat) * tela;
     // vicino: corpo e colore pieni; lontano il colore si ritira e il tratto lascia passare lo sguardo
     vec3 C = mix(mix(vec3(1.0), T, sep * (1.0 - 0.6 * vAria)), mix(tinta, vec3(0.62, 0.64, 0.68), 0.7 * vAria), orlo * 0.9);
-    float af = clamp(vCol.a * 2.6 * vAge * vFade * uK, 0.0, 1.0) * tela * mix(1.0, 0.16, vAria) * vSott;
+    float af = clamp(vCol.a * 2.6 * vAge * vFade * uK, 0.0, 1.0) * tela * mix(1.0, 0.16, vAria) * vSott * inch;
     if (af < 0.003) discard;
     gl_FragColor = vec4(mix(vec3(1.0), C, af), 1.0); return;
   }
@@ -841,7 +1198,7 @@ void main(){
   if (vPar.x > 0.5) { float q = fract(vS * vPar.x); aa *= 1.0 - smoothstep(0.42, 0.52, q) + smoothstep(0.92, 1.0, q); }
   // revisione 18/12: nel buio l'onda di un colpo si spegne con tutto il resto (uDentro). Prima restava piena finche' uK
   // non era zero: all'arrivo dell'ingresso, col tuono del primo «Tu», la griglia lampeggiava bianca dentro la stanza
-  a = clamp(a * aa * vAge * vFade * uK + (uK > 0.0 ? 0.85 * o * aa * vFade * (uAdd > 0.5 ? uDentro : 1.0) : 0.0), 0.0, 1.0) * lumeF;
+  a = clamp(a * aa * vAge * vFade * uK + (uK > 0.0 ? 0.85 * o * aa * vFade * (uAdd > 0.5 ? uDentro : 1.0) : 0.0), 0.0, 1.0) * lumeF * (uAdd > 0.5 ? 1.0 : inch);
   if (a < 0.003) discard;
   // nel buio la stessa linea e' luce: il colore d'inchiostro torna al colore del film da cui era stato scurito
   gl_FragColor = uAdd > 0.5 ? vec4((vec3(1.0) - (vec3(1.0) - tinta) / 2.5) * a, 1.0) : vec4(mix(vec3(1.0), tinta, a), 1.0);
@@ -857,7 +1214,7 @@ function mettiCerchio(g, i, c, a, b, col, par) {
 }
 const tocca = (g) => { for (const k of ['c4', 'a4', 'b4', 'col', 'par']) g.attributes[k].needsUpdate = true; };
 function matCerchio(add, lato, k, extra = {}) {
-  const u = { ...U, ...U_ATL, uFilm: { value: 0 }, uIni: { value: INIZIO }, uMondo: { value: 0 }, uAlone: { value: 1 }, uSegno: { value: 0 }, uLato: { value: lato }, uAdd: { value: add ? 1 : 0 }, uK: { value: k }, uRhoMax: { value: 4 }, uTauF: { value: 600 }, uDavanti: { value: 1 }, ...extra };
+  const u = { ...U, ...U_ATL, uFilm: { value: 0 }, uIni: { value: INIZIO }, uMondo: { value: 0 }, uAlone: { value: 1 }, uSegno: { value: 0 }, uLato: { value: lato }, uAdd: { value: add ? 1 : 0 }, uK: { value: k }, uKN: { value: 0 }, uRhoMax: { value: 4 }, uTauF: { value: 600 }, uDavanti: { value: 1 }, ...extra };
   return mio(new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS_CERCHIO, fragmentShader: FS_CERCHIO, side: THREE.DoubleSide, ...(add ? SOMMA : MOLT) }));
 }
 function doppio(g, kL, kS, ordine, extra = {}, latoL = 1, latoS = -1) {  // lo stesso insieme: inchiostro nella luce, luce nel buio
@@ -902,13 +1259,14 @@ const gGriglia = geoCerchi(80, 200);
 }
 // larghezza del tratto nella scena (non sullo schermo): la griglia incisa, la trama a filo sottile
 const W_GRIGLIA = 0.03 * SR, W_TRAMA = 0.0075 * SR;
-const GRIGLIA = doppio(gGriglia, 1.0, 0.05, 3, { uMondo: { value: W_GRIGLIA }, uSegno: { value: 1 } });   // le sfere annidate
+// uKN: quanta luce fa la linea nel luogo scuro del fuori (256), indipendente da quanto e' sommessa dentro la stanza
+const GRIGLIA = doppio(gGriglia, 1.0, 0.05, 3, { uMondo: { value: W_GRIGLIA }, uSegno: { value: 1 }, uKN: { value: 0.32 } });   // le sfere annidate
 
 // la tessitura: la superficie che gli anelli campionano. Ogni 20 fotogrammi (PASSO_T) la fibra di Hopf per la relazione di quel
 // momento, nel colore del film di quel fotogramma; un giro di film, poi svanisce (l'immagine 4 dell'autore, dai dati).
 const KT = 90, PASSO_T = 20;                                             // un giro di film in 90 fili
 const gTrama = geoCerchi(KT, 200);
-const TRAMA = doppio(gTrama, 1.0, 0.09, 2, { uTauF: { value: 720 }, uMondo: { value: W_TRAMA }, uSegno: { value: 2 } });
+const TRAMA = doppio(gTrama, 1.0, 0.09, 2, { uTauF: { value: 720 }, uMondo: { value: W_TRAMA }, uSegno: { value: 2 }, uKN: { value: 0.5 } });
 // gli incroci: prima la sola profondita' (con un alone piu' largo del tratto), poi l'inchiostro che la rispetta: chi passa
 // dietro si interrompe accanto a chi passa davanti, e subito dopo riprende
 function profondita(g, extra) {
@@ -955,12 +1313,14 @@ const tubo = (() => {
   g.setAttribute('aX4', new THREE.BufferAttribute(pos, 4)); g.setAttribute('aS', new THREE.BufferAttribute(sv, 1)); g.setIndex(idx);
   // il corridoio e' buio: e' la stanza che prosegue, e la sinapsi ci sta dentro come luce (nella luce non va portata)
   const m = mio(new THREE.ShaderMaterial({ uniforms: { ...U, uKc: { value: 1.2 } }, side: THREE.DoubleSide, ...MOLT,
-    vertexShader: `${GLC} attribute vec4 aX4; attribute float aS; varying vec3 vP; varying float vS, vDen;
-      void main(){ float den; vP = carta(uIM * aX4, den); vDen = den; vS = aS; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
-    fragmentShader: `uniform float uKc; varying vec3 vP; varying float vS, vDen;
+    vertexShader: `${GLC} attribute vec4 aX4; attribute float aS; varying vec3 vP; varying float vS, vDen, vW;
+      void main(){ float den; vP = carta(uIM * aX4, den); vDen = den; vS = aS; vW = aX4.w; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
+    fragmentShader: `uniform float uKc; varying vec3 vP; varying float vS, vDen, vW;
       void main(){ if (vDen < 0.004) discard;
         vec3 n = normalize(cross(dFdx(vP), dFdy(vP))), v = normalize(cameraPosition - vP);
-        float c = abs(dot(n, v)), k = uKc * smoothstep(0.0, 0.75, c) * smoothstep(0.0, 0.2, vS) * (1.0 - smoothstep(0.72, 1.0, vS));   // bordi sfumati, non un camino
+        // 256: il buio del toro e' quello della sua quota (la materia della luce): antracite alla base, poi grafite, e si
+        // dirada salendo verso il «solo», fino a confondersi con la luce
+        float c = abs(dot(n, v)), k = uKc * smoothstep(0.0, 0.75, c) * smoothstep(0.0, 0.2, vS) * pow(1.0 - clamp(vW, 0.0, 1.0), 1.6) * (1.0 - smoothstep(0.88, 1.0, vS));   // bordi sfumati, non un camino
         gl_FragColor = vec4(exp(-k * vec3(1.0, 0.985, 0.94)), 1.0); }` }));
   const t = new THREE.Mesh(g, m); t.frustumCulled = false; t.renderOrder = 1; SL.add(t); return t;
 })();
@@ -1264,8 +1624,8 @@ function onda() {
   const t = video.currentTime; let c = null;
   for (const k of COLPI) { if (k.t <= t + 1e-3) c = k; else break; }
   if (!c) return [0, 0, 0];
-  const e = t - c.t; if (e > 2.6) return [0, 0, 0];
-  return [Math.PI * Math.min(1.2, e / 1.15), c.forza * Math.exp(-e / 1.1) * liscio(e / 0.04), e];
+  const e = t - c.t; if (e > 2.6) return [0, 0, 0, 0];
+  return [Math.PI * Math.min(1.2, e / 1.15), c.forza * Math.exp(-e / 1.1) * liscio(e / 0.04), e, c.forza];
 }
 
 // ------------------------------------------------------------------ le celle del testo lungo (l'immagine 2 dell'autore)
@@ -1279,11 +1639,11 @@ const LETTI = new Float32Array(SEZ.length);
 // all'altra, ombra e tratteggio sul lato lontano dalla luce, il contorno del corpo dove la sua superficie volta. Provato e
 // scartato: lo spessore attraversato come volume (le celle riempiono S3: anche pesato per cella dava un velo lilla, -22%)
 const NSEZ = SEZ.length;
-const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -1 }, uLetti: { value: LETTI },
+const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -1 }, uLetti: { value: LETTI }, uVive: { value: new Float32Array(SEZ.length) },
     uSemi: { value: Array.from({ length: NSEZ }, () => new THREE.Vector4(0, 0, 0, 1)) }, uPesi: { value: new Float32Array(NSEZ) },
     uDens: { value: new Float32Array(NSEZ).fill(0.5) }, uTondo: { value: 0.1 }, uCorpo: { value: 0.3 }, uOmbra: { value: new THREE.Vector2(0.55, -0.35) } },
   side: THREE.DoubleSide, ...MOLT,
-  vertexShader: `${GLC} attribute vec4 aX4; attribute vec2 aC; uniform float uLetti[${NSEZ}]; uniform vec4 uSemi[${NSEZ}]; uniform float uPesi[${NSEZ}], uDens[${NSEZ}], uTondo;
+  vertexShader: `${GLC} attribute vec4 aX4; attribute vec2 aC; uniform float uLetti[${NSEZ}], uVive[${NSEZ}]; uniform vec4 uSemi[${NSEZ}]; uniform float uPesi[${NSEZ}], uDens[${NSEZ}], uTondo;
     varying vec2 vC; varying vec3 vP, vN; varying float vDen, vLetto, vCorpo; varying vec4 vX4;
     float letto(float c){ int i = int(c + 0.5); return (c < -0.5 || i >= ${NSEZ}) ? 0.0 : uLetti[i]; }
     vec3 inScena(vec4 X, vec4 t){ vec4 Y = uIM * X, T = uIM * t; float den = max(1.0 - Y.w, 2e-4); return (T.xyz + Y.xyz * (T.w / den)) / den; }
@@ -1299,7 +1659,7 @@ const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -
         for (int k = 0; k < ${NSEZ}; k++) if (k != c) G += exp((m - g[k]) / uTondo) * (Sc - uSemi[k]);
         G -= dot(G, X) * X;
         vN = -normalize(inScena(X, G));                                        // fuori dal corpo
-        vCorpo = uDens[c] * (1.0 + 0.6 * letto(float(c)));
+        vCorpo = uDens[c] * (1.0 + 0.6 * letto(float(c)) + 3.0 * uVive[c]);
       }
       gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
   // i volumi blu come in una tavola anatomica a penna: chiaroscuro (luce dall'alto a sinistra), tratteggio che segue la
@@ -2487,10 +2847,61 @@ function finisciIngresso() {
   if (AC && gMaestro) { AC.resume().catch(() => {}); gMaestro.gain.cancelScheduledValues(AC.currentTime); gMaestro.gain.setTargetAtTime(1, AC.currentTime, 0.15); }
   video.play().catch((e) => console.warn('tu4: il film non riparte', e));
 }
+// 255.2, le due vie d'accesso, gia' nella prima schermata. Coalescere: dalla luce, l'elica compone la stanza attorno a chi
+// entra, nel giro 4 del film (la relazione parte dal «solo»). Deiscere: si e' gia' nella stanza composta, nel giro 1 (la
+// relazione parte dal «noi»). Nei dati il giro 4 e' il giro 1 visto dall'altra bobina (Q4 ≈ -Q1 coniugato, entro 3,3°):
+// dove nell'uno il filo esce dalla parete, nell'altro entra, a tre gradi di distanza. Poi il ciclo dei sei giri prosegue:
+// ciascuna via, andando avanti, attraversa anche l'altra. Il tasto del sito resta (app.js lo ascolta), nascosto
+{
+  const e0 = O.entra;
+  if (e0 && e0.parentNode) {
+    const st = document.createElement('style');
+    // le due vie subito sotto la riga dei gesti, la legenda dopo: chi entra la prima volta sceglie senza dover studiare;
+    // la colonna non si centra piu' quando e' piu' alta dello schermo (a 1024 x 768 la riga in alto restava tagliata e
+    // il tasto d'ingresso finiva sotto il bordo)
+    st.textContent = '#t4-vie { display: flex; gap: 2.4em; justify-content: center; flex-wrap: wrap; } #t4-vie button { min-width: 9.5em; }'
+      + ' #avvio > .nota { order: 0; } #avvio > #stato { order: 1; } #avvio > #t4-vie { order: 2; } #avvio > #legenda { order: 3; margin-top: 0.6em; }'
+      + ' @media (min-height: 481px) { #avvio { justify-content: safe center; padding: 2em 0; box-sizing: border-box; } }';
+    document.head.appendChild(st);
+    const box = document.createElement('div'); box.id = 't4-vie';
+    for (const [via, tit] of [['coalescere', 'dalle relazioni alla stanza'], ['deiscere', 'dalla stanza alle relazioni']]) {
+      const b = document.createElement('button'); b.textContent = via; b.title = tit; b.disabled = e0.disabled;
+      b.addEventListener('click', () => { if (e0.disabled) return; TU4.via = via; e0.click(); });
+      box.appendChild(b);
+    }
+    e0.after(box); e0.style.display = 'none';
+    new MutationObserver(() => { for (const b of box.children) b.disabled = e0.disabled; }).observe(e0, { attributes: true, attributeFilter: ['disabled'] });
+  }
+}
+// Chi entra e non tocca nulla segue la relazione. Ogni volta che nei dati il filo passa la parete (Re Q cambia segno: sei
+// volte nei sei giri, a tre istanti), chi guarda la passa con lui: esce per il proprio anello come col tasto grande,
+// rientra chiudendo l'anello. Coalescere arriva nella stanza con l'elica; a 27,55 s il filo vi entra, a 56,39 s ne esce e
+// porta fuori chi guarda. Deiscere comincia nella stanza composta, che si apre: si esce per il proprio anello; a 27,55 s
+// il filo esce anche lui, a 56,39 s rientra e riporta dentro. Ciascuna via, andando avanti, compie l'opposta, e nessun
+// passaggio riporta allo stato di prima (l'anello si chiude dal punto opposto della parete; i due punti del filo distano
+// 3°). Al primo gesto la guida finisce per sempre: da li' in poi ci si muove solo da se'
+const ATTESA_DEISCERE = 3000, _gq = [0, 0, 0, 0];
+let reQPrima = null;
+function avviaGuida(via) {
+  st4.guida = { via, t0: performance.now(), aperta: via !== 'deiscere' };
+  const EV = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+  const basta = () => { st4.guida = null; for (const t of EV) removeEventListener(t, basta, true); };
+  for (const t of EV) addEventListener(t, basta, { capture: true, passive: true });
+}
+function guida(ora) {
+  const r = qRel(nRel, _gq)[3], r0 = reQPrima; reQPrima = r;
+  const g = st4.guida; if (!g) return;
+  if (!g.aperta) { if (st4.modo === 'dentro' && ora - g.t0 > ATTESA_DEISCERE) { g.aperta = true; esci(); } return; }
+  if (r0 == null || (r0 < 0) === (r < 0)) return;
+  if (r >= 0 && st4.modo === 'dentro') esci();
+  else if (r < 0 && st4.modo === 'fuori' && !st4.quarta && !st4.hopf && !st4.ritorno && st4.anello) rientra();
+}
 document.addEventListener('click', (e) => {
   if (e.target !== O.entra || O.entra.disabled || TU4.entrato) return;
   TU4.entrato = true;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || st4.modo !== 'dentro') return;
+  if (TU4.via === 'coalescere') giro = 3; else if (TU4.via === 'deiscere') giro = 0;
+  if (TU4.via && !matchMedia('(prefers-reduced-motion: reduce)').matches) avviaGuida(TU4.via);
+  if (TU4.via === 'deiscere' || matchMedia('(prefers-reduced-motion: reduce)').matches || st4.modo !== 'dentro') return;
   // il sito fa partire il film subito dopo (nel gesto: cosi' il browser lo lascera' ripartire piu' tardi); qui il suono
   // nasce muto e il film, appena parte, si ferma al primo fotogramma fino all'arrivo
   suono(); if (gMaestro) gMaestro.gain.value = 0;
@@ -3166,6 +3577,18 @@ function attraversaFrase(idA) {
 // una sola infografica, coi dati della pagina: dove sta nella relazione fra le bobine il punto del film di cui la sezione
 // parla (ancore verificate nel bozzetto del 17/12); per le altre, il primo giro intero. La 32 ha la tavola dei sei giri
 const ANCORA = { prologo: 157, '2': 404, '4': 422, '8': 857, '9': 1749, '10': 740, '12': 4, '13': 1470, '28': 234, '31': 1694 };
+// 255.4, la scala lenta: una membrana prende corpo quando il presente del film passa il punto di cui parla la sua sezione
+// (le ancore qui sopra) e lo perde con la memoria lunga della sfera nel sito (τ 70 s), solo mentre il film scorre. Dopo
+// una lunga permanenza le membrane portano, nell'ordine del film, il suo passaggio; le sezioni senza ancora restano ferme
+let fVive = null;
+function vive(dt) {
+  if (video.paused) { fVive = null; return; }
+  const V = FACCE_M.uniforms.uVive.value, k = Math.exp(-dt / 70);
+  for (let i = 0; i < V.length; i++) V[i] *= k;
+  const f = video.currentTime * FPS;
+  if (fVive != null && f > fVive && f - fVive < 30) for (const z of SEZ) { const a = ANCORA[z.id]; if (a != null && a > fVive && a <= f) V[z.i] = 1; }
+  fVive = f;
+}
 function infografica(z, corpo) {
   const f = ANCORA[z.id] ?? null, fig = document.createElement('figure'), c = document.createElement('canvas'), W = 680, H = 210;
   c.width = W * 2; c.height = H * 2; const x = c.getContext('2d'); x.scale(2, 2);
@@ -3271,7 +3694,7 @@ function etichette(dt) {
     const op = !r ? 0 : (corrente >= 0 && z.i !== corrente ? 0.55 : 1) * liscio((26 * SR - d) / (8 * SR)) * chiaro;
     z.op += (op - z.op) * sm; z.sp.material.opacity = z.op; z.sp.visible = z.op > 0.01; z.r = r;
   }
-  membrane(sm, inMoto, chiaro, nascosto, (r) => suStanza(r) || suGola(r) || suTasti(r), tanM, latoC, innerWidth - latoD);
+  membrane(sm, inMoto, chiaro, nascosto, (r) => suStanza(r) || suGola(r) || suTasti(r) || suEco(r), tanM, latoC, innerWidth - latoD);
 }
 
 // ------------------------------------------------------------------ le membrane scritte (prova su sei sezioni)
@@ -3312,8 +3735,40 @@ const INK_B = B0c.map((v) => Math.round(255 * Math.max(0, 1 - (1 - v) * 2.2) * 0
     font: 110px/0.84 Georgia, 'Times New Roman', serif; color: transparent; white-space: nowrap;
     background: repeating-linear-gradient(118deg, ${ink(0.9)} 0 1.5px, ${ink(0)} 1.5px 3.4px), repeating-linear-gradient(28deg, ${ink(0.4)} 0 0.9px, ${ink(0)} 0.9px 4.6px);
     -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 1.2px ${ink(0.9)};
-    text-shadow: 0 0 2px rgba(246, 239, 225, 0.95), 0 0 9px rgba(246, 239, 225, 0.85), 0 0 26px rgba(246, 239, 225, 0.6); }`;
+    text-shadow: 0 0 2px rgba(var(--al, 246, 239, 225), 0.95), 0 0 9px rgba(var(--al, 246, 239, 225), 0.85), 0 0 22px rgba(var(--al, 246, 239, 225), 0.6); }
+  .t4-cifra.chiara { background: repeating-linear-gradient(118deg, rgba(250, 245, 236, 0.92) 0 1.5px, rgba(250, 245, 236, 0) 1.5px 3.4px),
+    repeating-linear-gradient(28deg, rgba(250, 245, 236, 0.45) 0 0.9px, rgba(250, 245, 236, 0) 0.9px 4.6px); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-stroke: 1.2px rgba(250, 245, 236, 0.85); }`;
   document.head.appendChild(st);
+}
+// 256: il tono del fondo attorno a un punto della scena, come lo da' lo sfondo quando il «solo» e' all'infinito: la luce
+// che resta dopo la materia attraversata (vedi materia() nello sfondo), a 24 passi. Le cifre ne prendono la carta:
+// l'alone che le stacca dal groviglio e' del colore del fondo su cui stanno (sul grigio non si vede come un disco chiaro),
+// e dove il fondo e' scuro la cifra si fa chiara, come le linee
+const _ta = new THREE.Vector3(), _td = new THREE.Vector3();
+function tonoCielo(P) {
+  if (U.uGrigi.value < 0.5) return 1;
+  const a = _ta.copy(camera.position).sub(SCw).divideScalar(SR), d = _td.copy(P).sub(camera.position).normalize();
+  const b = a.dot(d), s = Math.sqrt(Math.max(1 + a.lengthSq() - b * b, 1e-6)), p0 = 2 * Math.atan(b / s), n = 24, dp = (Math.PI - 1e-3 - p0) / n;
+  const N = U.uN.value, Ny = U.uNy.value, T = U.uTor.value, M = U.uMat.value; let m = 0;
+  for (let i = 0; i < n; i++) {
+    const t = s * Math.tan(0.5 * (p0 + (i + 0.5) * dp)) - b; if (t < 0) continue;
+    const px = a.x + d.x * t, py = a.y + d.y * t, pz = a.z + d.z * t, q = px * px + py * py + pz * pz, k = 1 / (q + 1);
+    const Y0 = 2 * px * k, Y1 = 2 * py * k, Y2 = 2 * pz * k, Y3 = (q - 1) * k;
+    const w = N.x * Y0 + N.y * Y1 + N.z * Y2 + N.w * Y3; if (w <= 0) continue;
+    const y = Ny.x * Y0 + Ny.y * Y1 + Ny.z * Y2 + Ny.w * Y3, A = Math.sqrt(w * w + y * y), h = Math.min(1, w / Math.max(A, 1e-4));
+    const bu = Math.pow(A, T.x) * Math.pow(1 - h, T.y) * (T.z + (1 - T.z) * liscio((y / Math.max(A, 1e-4) + 0.3) / 0.6));
+    m += M.x * Math.pow(bu, M.y) + M.z * (1 - w) * (1 - w);
+  }
+  return Math.exp(-m * dp / s);
+}
+TU4.tonoCielo = tonoCielo;
+function tonoCifra(c, P) {
+  const T = tonoCielo(P), Lc = U.uLuce.value, yL = 0.2126 * Lc.x + 0.7152 * Lc.y + 0.0722 * Lc.z, iv = liscio((T - 0.78) / 0.19);
+  const al = [Lc.x, Lc.y, Lc.z].map((v) => 4 * Math.round(64 * Math.min(1, (1 + (v / yL - 1) * 0.32) * T * yL * (1 - iv) + v * T * iv))).map((v) => Math.min(255, v)).join(', ');
+  if (al !== c.al) { c.al = al; c.el.style.setProperty('--al', al); }
+  const chiara = c.chiara ? T < 0.5 : T < 0.38;                          // con un margine: non cambia avanti e indietro
+  if (chiara !== !!c.chiara) { c.chiara = chiara; c.el.classList.toggle('chiara', chiara); }
 }
 function frasConAccento(el, frase, acc) {
   el.textContent = ''; const k = acc ? frase.indexOf(acc) : -1;
@@ -3407,7 +3862,8 @@ function ancoraCifra(c, z, x0, y0, W, H) {
 }
 // ogni 150 ms: quali membrane numerate si vedono, e quali meritano la cifra (chi c'e' resta, per non sfarfallare)
 function scegliCifre(W, H, nascosto, ingombra, xMin, xMax) {
-  const nMax = Math.min(W, H) < 560 ? 3 : 5, cand = [];
+  // 255.3 («i numeri delle celle … rivendicano contemporaneamente l'attenzione»): al piu' tre insieme, due sul telefono
+  const nMax = Math.min(W, H) < 560 ? 2 : 3, cand = [];
   for (const z of SEZ) {
     if (!z.vtx || !NUMERO(z)) { z.vis = null; continue; }
     const v = doveSiVede(z, W, H, nascosto, ingombra, xMin, xMax); z.vis = v; if (!v) continue;
@@ -3445,11 +3901,13 @@ function membrane(sm, inMoto, chiaro, nascosto, ingombra, tanM, xMin, xMax) {
       const den = suCarta(c.a, _w4);
       if (den > 0.02 && !nascosto(_w4, _w4.distanceTo(camera.position))) {
         const pr = -_mq.copy(_w4).applyMatrix4(camera.matrixWorldInverse).z, r2 = _w4.distanceToSquared(SCw) / (SR * SR);
+        if (ora - (c.tT || 0) > 120 || !c.al) { c.tT = ora; tonoCifra(c, _w4); }
         _w4.project(camera);
         if (pr > 0.05 && _w4.z < 1) {
           const x = (_w4.x + 1) * W / 2, y = (1 - _w4.y) * H / 2;
           // la cella in quel punto della carta: raggio angolare rho, che la carta dilata di (1 + r2)/2
-          const px = THREE.MathUtils.clamp(SR * 0.55 * (c.z.rho || 0.3) * (1 + r2) / 2 / pr * (H / 2) / tanM, 28, 150);
+          // 255.3: le cifre non devono dominare: un poco piu' piccole (prima 0,55 e fino a 150 px)
+          const px = THREE.MathUtils.clamp(SR * 0.46 * (c.z.rho || 0.3) * (1 + r2) / 2 / pr * (H / 2) / tanM, 26, 118);
           const pq = c.px ? c.px + (px - c.px) * Math.min(1, sm * 1.5) : px;
           const hw = 0.34 * c.z.id.length * pq + 6, q = [x - hw, y - 0.62 * pq, x + hw, y + 0.5 * pq];
           if (q[0] >= xMin + 4 && q[2] <= xMax - 4 && q[1] >= 6 && q[3] <= H - 96 && !ingombra(q)
@@ -3593,7 +4051,7 @@ let filoK = 1, sDK = 0;
 function prima() {
   const ora = performance.now(), dt = Math.min(0.1, Math.max(0, (ora - ultimo) / 1000)); ultimo = ora;
   if (TU4.daRiscaldare) { TU4.daRiscaldare = false; riscaldaFuori(); }
-  aggiornaTempo(); U.uOra.value = ora / 1000;
+  aggiornaTempo(); U.uOra.value = ora / 1000; guida(ora);
   soglia(dt);
   // nel quadro in cui si rientra il sito ha gia' messo la sua camera (quella di prima dell'uscita): si tiene la nostra,
   // che coincide con quella che il sito usera' dal quadro dopo (O.guarda)
@@ -3645,7 +4103,7 @@ function prima() {
     camera.updateMatrixWorld();
   }
   // la luce: quanto chi guarda e' vicino alla parete o fuori (w originale), e la rotazione dell'ipersfera
-  const e = IM.elements; U.uN.value.set(e[12], e[13], e[14], e[15]);
+  const e = IM.elements; U.uN.value.set(e[12], e[13], e[14], e[15]); U.uNy.value.set(e[4], e[5], e[6], e[7]);
   { const Dc = camera.position.distanceTo(SCw); U.uProf.value.set(Math.max(0.3 * SR, Dc - 1.1 * SR), Dc + 1.6 * SR); }   // l'aria: vicino pieno, lontano trasparente
   PIEGA_U.tu4On.value = st4.modo === 'occhi' || st4.modo === 'ingresso' || st4.quarta || st4.hopf ? 1 : 0;
   const w = st4.modo === 'dentro' ? -1 : quotaOcchio();
@@ -3696,9 +4154,13 @@ function prima() {
   const o4 = st4.occhi, filoMeta = st4.modo === 'occhi' ? (o4 && o4.fase === 'avvio' ? 1 - liscio(o4.t / 0.5) : 0) : st4.modo === 'ingresso' ? gLuce : 1 - vis;
   filoK = filoMeta < filoK ? filoMeta : filoK + (filoMeta - filoK) * (1 - Math.exp(-dt / 0.6));
   FILO.S.material.uniforms.uK.value = filoK; if (filoK <= 0.001) FILO.S.visible = false;
-  const [fr, amp] = onda(); U.uOnda.value.set(fr, amp); U.uScossa.value = amp;
+  const [fr, amp, eC, fz] = onda(); U.uOnda.value.set(fr, amp); U.uScossa.value = amp;
+  { const ec = eC - 0.28; U.uScarica.value.set(ec > 0 ? 0.72 * ec : -9, ec > 0 && fz > 0 ? fz * Math.exp(-ec / 0.9) : 0); }
+  { const fp = video.currentTime * FPS; U.uFp.value = fp >= 421.5 && fp <= 549 ? fp : -1; }   // la sezione presente della piega
+  vive(dt);
   U.uLuce.value.copy(LUCE).multiplyScalar(1 + 0.045 * amp);
   etichette(dt);
+  try { eco(dt); } catch (err) { if (!TU4.ecoErr) { TU4.ecoErr = String(err); console.error('tu4 eco', err); } }
 }
 let leggeDa = 0, saltaL = 0;
 function dopo() {
