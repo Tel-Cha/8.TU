@@ -82,7 +82,8 @@ const dentroFermo = () => quotaFermo() < -0.05;                          // ferm
 
 // ------------------------------------------------------------------ lo strato di luce
 const cvL = document.getElementById('luce');
-const RL = new THREE.WebGLRenderer({ canvas: cvL, antialias: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+// NERA: la tela tiene l'alfa, che nella lettura scura porta la luce disponibile in ogni punto (vedi NERO)
+const RL = new THREE.WebGLRenderer({ canvas: cvL, antialias: true, alpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
 RL.outputColorSpace = THREE.LinearSRGBColorSpace; RL.setClearColor(0x000000, 1); RL.autoClear = true;
 const SL = new THREE.Scene();
 // la luce di fuori non e' bianca: e' la carta delle tavole anatomiche di Leonardo (l'autore, 18/12: «tra un disegno
@@ -107,10 +108,14 @@ const U = {
   uEcoK: { value: (() => { const g = new URLSearchParams(location.search).get('eco'); return g === null || Number.isNaN(Number(g)) ? 0.8 : Number(g); })() },
   uSc: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 1, 0)) }, uSu: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1, 0, 0)) },
   uSp: { value: Array.from({ length: 8 }, () => new THREE.Vector2(0, 0)) },
+  // 276: di ogni parola la curvatura della riga e la mezza misura (tangenti), vedi curvaDi()
+  uSk: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0.1, 0.03)) },
   // 256, la materia della luce: uNy e' l'asse y dei dati nella carta (con uN, l'asse w: il piano della fibra del «noi»);
   // uTor = (vicinanza all'asse a, salita b, buio nella meta' senza corridoio), uMat = (densita', curva, penombra)
   // 263 («rendi ancora l'insieme meno fumoso»): la penombra, il velo morbido che avvolgeva tutto, da 0,25 a 0,08; la
   // materia dei tori (il nero che esce dal collo e sale schiarendo) resta com'e'
+  // NERA: 1 la lettura in campo scuro, 0 quella in campo chiaro (la v73, invariata); uRiv il riverbero della parete
+  uNero: { value: 1 }, uForma: { value: 0.4 }, uOrlo: { value: 0.4 }, uParola: { value: 0.6 }, uAssi: { value: 0.2 }, uRiv: { value: null }, uTar: { value: new THREE.Vector4(0.4, 1.1, 1.15, 0.28) },
   uNy: { value: new THREE.Vector4(0, 1, 0, 0) }, uTor: { value: new THREE.Vector3(3.0, 1.0, 0.3) }, uMat: { value: new THREE.Vector3(1.6, 1.0, 0.08) },
 };
 const NM_MAT = innerWidth < 900 ? 20 : 40;                               // passi lungo il raggio per la materia della luce
@@ -124,14 +129,47 @@ vec3 carta(vec4 Y, out float den){ den = 1.0 - Y.w; vec3 v = Y.xyz / max(den, 2e
 const MOLT = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
   blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor };
 const SOMMA = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
-const mio = (m) => { m.userData.tu4 = true; return m; };
+
+// ================================================================== NERA: campo chiaro e campo scuro
+// Brief dell'autore del 18/12 sera («il nero come condizione originaria ... la luce come conseguenza delle relazioni»).
+// La scena, lo stato, la memoria, la camera, il film sono uno solo. Cambia la lettura, come al microscopio:
+// - in campo chiaro (la v73) la luce del «solo» arriva agli occhi e ogni segno ne toglie una parte: pixel = L * prodotto(F);
+// - in campo scuro la luce diretta non arriva: il fondo e' nero, e si vede solo cio' che i segni rendono: la stessa parte
+//   che prima toglievano, L * (1 - F), con la loro tinta. Per un segno acromatico isolato chiaro + scuro = L: niente si
+//   aggiunge, niente si perde.
+// L, la luce che c'e' in ogni punto, e' quella della v73 (buio attraversato, materia dei tori, distanza dal «solo»): la
+// progressione dalla sfera alla parete resta quella, ma ora la portano i segni e non il fondo. Lo sfondo la scrive
+// nell'alfa della tela; ogni segno la legge dalla fusione (DST_ALPHA) e copre in parte cio' che gli sta dietro.
+// La meta' buia assorbe senza rendere: la sfera e il corridoio restano neri.
+const SEGNI = [];                                                        // i materiali che in campo chiaro sono inchiostro
+const F_CHIARO = { blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: null, blendDstAlpha: null };
+const F_SCURO = { blendSrc: THREE.DstAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+const F_CAMPO = { blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+const F_TUBO = { blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.DstAlphaFactor, blendDstAlpha: THREE.ZeroFactor };
+// il segno: F = quanta luce lascia passare. La quantita' resa e' la luminanza tolta; la tinta e' quella dell'inchiostro
+// (i canali che assorbe di piu' si abbassano), da pigmento e non da lampada: rosso e blu restano minerali
+const SEGNO = /* glsl */`uniform float uNero;
+vec4 rendi(vec3 F, float forza, float copre){
+  vec3 D = -log(clamp(F, 0.02, 1.0)); float M = max(D.r, max(D.g, D.b)), m = min(D.r, min(D.g, D.b));
+  // la luce entra nel segno e ne torna, come su una carta che riflette: due passaggi e un poco (2,4 tarato a occhio)
+  float q = 1.0 - pow(dot(clamp(F, 0.0, 1.0), vec3(0.2126, 0.7152, 0.0722)), 2.6 + 2.0 * uNero);
+  vec3 tin = vec3(1.0, 0.988, 0.965) * (vec3(1.0) - 0.53 * (D - vec3(m)) / max(M, 1e-4));
+  return vec4(tin * q * forza, clamp(q * copre, 0.0, 1.0)); }
+vec4 segno(vec3 F){ return uNero < 0.5 ? vec4(F, 1.0) : rendi(F, 0.86, 0.9); }
+`;
+const mio = (m) => { m.userData.tu4 = true; if (m.blending === THREE.CustomBlending && m.blendSrc === THREE.DstColorFactor && m.blendDst === THREE.ZeroFactor) SEGNI.push(m); return m; };
 
 // lo sfondo: la luce che arriva da lontano, assorbita dalla meta' buia lungo il raggio (metrica di S3: ds = 2/(1+|p|^2) dl)
 const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.ShaderMaterial({
   uniforms: U, depthWrite: false, depthTest: false,
   vertexShader: `varying vec2 vN; void main(){ vN = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
   fragmentShader: /* glsl */`varying vec2 vN; uniform vec3 uCam, uC, uLuce, uMat, uTor; uniform vec4 uN, uNy; uniform float uKappa, uR, uVera, uAlfa, uG, uGrigi; uniform mat4 uInvPV, uIM;
-    uniform sampler2D uEco, uFr; uniform float uEcoK; uniform mat3 uEcoR; uniform vec3 uSc[8], uSu[8], uLampoC; uniform vec2 uSp[8], uOnda;
+    uniform sampler2D uEco, uFr, uRiv; uniform float uEcoK, uNero, uForma, uOrlo, uParola; uniform vec4 uTar; /* uTar: adattamento, luce dei segni, argento degli echi, memoria lunga */ uniform mat3 uEcoR; uniform vec3 uSc[8], uSu[8], uSk[8], uLampoC; uniform vec2 uSp[8], uOnda;
+    // 276 («appiccicati, effetto etichetta ... piu' lisci sulla parete»): la riga di una parola non e' una retta tesa davanti
+    // alla parete ma un arco di cerchio attorno alla stanza, come tutto cio' che la parete porta. Dal piano tangente alle
+    // coordinate della riga distesa (K: curvatura, positiva se il centro sta sotto la parola)
+    vec2 distesa(vec2 p, float K){ if (abs(K) < 0.02) return p; float R = 1.0 / K, sg = sign(K), y = p.y + R;
+      return vec2(atan(p.x * sg, y * sg) * R, sg * length(vec2(p.x, y)) - R); }
     // 255.6, gli echi. L'infinito della carta ha le direzioni della parete: ogni direzione vista dal centro della stanza
     // e' un meridiano di S3 che va dal «noi» alla parete e da li' al «solo». Li' la luce porta la memoria del film (ECO):
     // per direzione (riportata ai dati con la rotazione della quarta), in negativo, assorbita dal buio come la luce
@@ -144,25 +182,18 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
       // 257.3: la memoria scorre (uEcoR, dalla memoria alla parete: vedi scorriEco()): la si legge nel suo riferimento
       vec3 vm = v * uEcoR;
       vec3 I = texture2D(uEco, vec2(atan(vm.z, vm.x) / 6.2831853 + 0.5, 1.0 - acos(clamp(vm.y, -1.0, 1.0)) / 3.14159265)).rgb;
-      float ris = 0.0, alo = 0.0;
+      float ris = 0.0;
       for (int k = 0; k < 8; k++) {
         if (uSp[k].y < 0.004) continue;
         vec3 c = uSc[k], up = uSu[k]; float z = dot(v, c); if (z < 0.2) continue;
-        vec2 s = vec2(dot(v, cross(c, up)), dot(v, up)) / z / vec2(${KW_ECO.toFixed(3)}, ${(KW_ECO * 0.2).toFixed(4)});
+        vec2 s = distesa(vec2(dot(v, cross(c, up)), dot(v, up)) / z, uSk[k].x) / vec2(${KW_ECO.toFixed(3)}, ${(KW_ECO * 0.2).toFixed(4)});
         if (abs(s.x) >= 1.0 || abs(s.y) >= 1.0) continue;
         float col = mod(uSp[k].x, 2.0), row = floor(uSp[k].x / 2.0 + 0.01);
         vec2 uf = vec2((col + 0.5 + 0.5 * s.x) / 2.0, 1.0 - (row + 0.5 - 0.5 * s.y) / 10.0);
-        ris = max(ris, texture2D(uFr, uf).r * uSp[k].y);
-        alo = max(alo, texture2D(uFr, uf, 2.5).r * uSp[k].y);
+        ris = max(ris, (0.6 * texture2D(uFr, uf).r + 0.4 * texture2D(uFr, uf, 1.4).r) * uSp[k].y);
       }
-      // 255.6 e 256: come attorno a una riserva vera, l'inchiostro che l'immagine ha lasciato si addensa sul bordo delle
-      // lettere (la stessa traccia, piu' densa: dove l'immagine non ha lasciato nulla non nasce nulla). Sui grigi
-      // intermedi il solo assorbimento non bastava a staccare la parola. Quando l'impressione si dissolve, la parola torna
-      // nella luce come prima
-      // 258 («troppo fumoso, offuscato»): l'addensarsi attorno alle lettere piu' stretto e piu' lieve (era una nube attorno
-      // alla parola, un cartello); e il poco inchiostro (le code che svaniscono, il buio del film) non vela piu' la parete:
-      // resta carta. Il molto resta pieno. Prima la composizione (1 - e^-5,5I) dava un quarto di velo gia' a I = 0,05
-      I *= 1.0 + 1.6 * alo;
+      // 276: attorno alle lettere l'inchiostro si addensava (255.6, 256, 258) e dentro la carta restava intatta: un bordo e
+      // un riempimento uguale dappertutto, cioe' un'etichetta. Ora la lettera e' solo un diradarsi dell'inchiostro che c'e'
       // 262, l'autore: «gli echi scorrono davanti al fruitore». La stanza (la sfera del film, che lo schermo somma alla
       // luce) sta davanti alla parete: l'eco vi trapelava nei bui del film e scorreva sulla sfera, davanti a chi guarda.
       // Ora dentro la sagoma della stanza l'eco non passa (da dentro la stanza, in nessuna direzione): resta sulla parete
@@ -178,9 +209,11 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
       // solo lei, si alza di quel che manca, in biacca neutra: sempre piu' chiara del suo fondo, nessun alone attorno.
       // Dove l'inchiostro basta, tutto come prima
       float ecoV = vis * smoothstep(0.05, 0.4, wT);
-      vec3 ecoF = luce * (vec3(1.0) - uEcoK * ecoV * smoothstep(vec3(0.08), vec3(0.32), I));
-      float ecoA = max(0.0, 0.22 - dot(luce - ecoF, vec3(0.2126, 0.7152, 0.0722))) * ecoV;
-      return mix(ecoF, max(luce, min(vec3(1.0), luce + vec3(ecoA))), ris);
+      vec3 ecoI = uEcoK * ecoV * smoothstep(vec3(0.08), vec3(0.32), I), ecoF = luce * (vec3(1.0) - ecoI);
+      // 276: un terzo dell'immagine resta nella lettera, e la biacca che manca allo stacco e' una velatura che la lascia vedere
+      vec3 ecoL = luce * (vec3(1.0) - 0.34 * ecoI), LU = vec3(0.2126, 0.7152, 0.0722);
+      float ecoA = max(0.0, 0.24 - dot(ecoL - ecoF, LU)) * ecoV;
+      return mix(ecoF, ecoL + (max(vec3(1.0), ecoL) - ecoL) * min(1.0, ecoA / max(1.0 - dot(ecoL, LU), 0.04)), ris);
     }
     // 255.5: la stessa luce, secondo quanta ne arriva (dunque secondo il buio attraversato e la distanza dal «solo»), e'
     // una scala di grigi. 257, l'autore: «non voglio più per essa l'avorio. via quella tinta. usa la scala di grigi»: anche
@@ -189,6 +222,83 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
       if (uGrigi < 0.5) return c;
       float yL = dot(uLuce, vec3(0.2126, 0.7152, 0.0722)), y = dot(c, vec3(0.2126, 0.7152, 0.0722));
       return (uGrigi < 1.5 ? vec3(1.0) : mix(vec3(1.0), uLuce / yL, 0.12)) * y;
+    }
+    // ---------------- NERA: la parete in campo scuro
+    // la grana della parete: come la lastra della maniera nera, che stampa tutta nera e da cui si cavano le luci
+    // brunendola. Sta nelle direzioni dei dati (gira con la parete), e dove sarebbe piu' fine del pixel si spegne
+    float hg(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+    float vg(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(hg(i), hg(i + vec3(1,0,0)), f.x), mix(hg(i + vec3(0,1,0)), hg(i + vec3(1,1,0)), f.x), f.y),
+                 mix(mix(hg(i + vec3(0,0,1)), hg(i + vec3(1,0,1)), f.x), mix(hg(i + vec3(0,1,1)), hg(i + vec3(1,1,1)), f.x), f.y), f.z); }
+    float grana(vec3 v, float fw){ return mix(0.5, 0.5 * vg(v * 263.0 + 3.0) + 0.5 * vg(v * 541.0 + 7.0), 1.0 - smoothstep(0.4, 1.2, fw * 263.0)); }
+    float lum3(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+    // rgb: cio' che la parete rende; alfa: la luce disponibile per i segni che le stanno davanti
+    vec4 notte(vec3 d, vec3 Lv, float lampo){
+      float L = lum3(Lv);
+      vec4 T = vec4(d, 0.0) * uIM; float wT = length(T.xyz); vec3 v = T.xyz / max(wT, 1e-4); float kw = smoothstep(0.05, 0.4, wT);
+      vec3 vm = v * uEcoR, fv = fwidth(v); float g = grana(v, max(fv.x, max(fv.y, fv.z)));
+      vec2 uvm = vec2(atan(vm.z, vm.x) / 6.2831853 + 0.5, 1.0 - acos(clamp(vm.y, -1.0, 1.0)) / 3.14159265);
+      vec4 me = texture2D(uEco, uvm); float riv = texture2D(uRiv, uvm).r;
+      float ris = 0.0, alo = 0.0;
+      for (int k = 0; k < 8; k++) {
+        if (uSp[k].y < 0.004) continue;
+        vec3 c = uSc[k], up = uSu[k]; float z = dot(v, c); if (z < 0.2) continue;
+        vec2 s = distesa(vec2(dot(v, cross(c, up)), dot(v, up)) / z, uSk[k].x) / vec2(${KW_ECO.toFixed(3)}, ${(KW_ECO * 0.2).toFixed(4)});
+        if (abs(s.x) >= 1.0 || abs(s.y) >= 1.0) continue;
+        float col = mod(uSp[k].x, 2.0), row = floor(uSp[k].x / 2.0 + 0.01);
+        vec2 uf = vec2((col + 0.5 + 0.5 * s.x) / 2.0, 1.0 - (row + 0.5 - 0.5 * s.y) / 10.0);
+        // il tratto entra un poco nella grana (niente bordo da stampatello); attorno, un campo largo piu' di una riga e senza bordo
+        ris = max(ris, mix(textureLod(uFr, uf, 0.0).r, textureLod(uFr, uf, 1.6).r, 0.4) * uSp[k].y);
+        vec2 o5 = vec2(24.0) / vec2(textureSize(uFr, 0)); float la = 0.0;
+        for (int i = 0; i < 4; i++) la += textureLod(uFr, uf + o5 * vec2(i < 2 ? -0.5 : 0.5, (i == 0 || i == 2) ? -0.5 : 0.5), 5.0).r * 0.25;
+        alo = max(alo, smoothstep(0.0, 0.3, la) * (1.0 - smoothstep(0.75, 1.0, max(abs(s.x), abs(s.y)))) * min(1.0, 1.6 * uSp[k].y));
+      }
+      // come nella v73 gli echi stanno sulla parete, mai davanti alla stanza
+      float vis = 1.0;
+      { vec3 ac = (uCam - uC) / uR; float bc = dot(ac, d), aa = dot(ac, ac);
+        vis = aa <= 1.0 ? 0.0 : (bc < 0.0 ? smoothstep(1.0, 1.06, aa - bc * bc) : 1.0); }
+      vis *= kw;
+      // l'eco: la stessa traccia, con la stessa soglia. Dove in campo chiaro l'immagine lasciava inchiostro (le sue luci)
+      // qui la lastra e' brunita e rende argento: il negativo del negativo e' di nuovo l'immagine
+      vec3 E = max(me.rgb - 0.07, 0.0); E = 1.0 - exp(-E * E * 5.2 - E * 0.9); float M = max(E.r, max(E.g, E.b)), m = min(E.r, min(E.g, E.b));
+      float q = uEcoK * vis * M; vec3 tin = vec3(1.0, 0.985, 0.955) * (vec3(1.0) - 0.7 * (E - vec3(m)) / max(M, 1e-3));
+      float qs = pow(q, 0.9), brun = qs * mix(1.0, smoothstep(0.8 * g - 0.42, 0.8 * g + 0.36, qs), 0.5);
+      // un campo uniforme del film non e' una forma (263): largo e tutto argento diventava una fascia piatta. La lastra vi e'
+      // brunita a meta'; piena dove l'immagine si stacca dal suo intorno (la media su un cerchio di 7 gradi nella memoria)
+      vec3 ta = normalize(cross(vm, abs(vm.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), tb = cross(vm, ta); float med = 0.0;
+      for (int k = 0; k < 12; k++) { float an = 2.39996323 * float(k), rg = 0.125 * sqrt((float(k) + 0.5) / 12.0);
+        vec3 w = normalize(vm + (ta * cos(an) + tb * sin(an)) * rg), Iw = textureLod(uEco, vec2(atan(w.z, w.x) / 6.2831853 + 0.5, 1.0 - acos(clamp(w.y, -1.0, 1.0)) / 3.14159265), 0.0).rgb;
+        med += max(Iw.r, max(Iw.g, Iw.b)) / 12.0; }
+      float forma = smoothstep(-0.02, 0.16, max(me.r, max(me.g, me.b)) - med);
+      vec3 c = tin * min(1.0, uTar.z * brun) * mix(uForma, 1.0, forma) * mix(1.0, 0.72 + 0.5 * g, 0.5);
+      // la memoria lunga (alfa della stessa tessitura): dove una traccia e' durata o due si sono sovrapposte la lastra
+      // resta un poco consumata: rende appena, e solo dove l eco di adesso tace
+      c += vec3(1.0, 0.985, 0.96) * uTar.w * vis * (1.0 - min(1.0, uTar.z * brun)) * (1.0 - exp(-20.0 * me.a)) * (0.35 + 0.4 * g);   // misurata: in un minuto di film me.a sta fra 0,01 e 0,12
+      // la parola («appiccicati, effetto etichetta»: prima biacca coprente dentro un alone nero stretto). Ora e' la stessa
+      // lastra: brunita con la stessa legge e la stessa grana degli echi, nella tinta che la parete ha li'. Dove passa,
+      // l'immagine si abbassa piano su un campo largo, senza un contorno che si veda
+      c *= 1.0 - uParola * vis * alo;
+      float rs = pow(ris, 0.8); rs *= mix(1.0, smoothstep(0.8 * g - 0.42, 0.8 * g + 0.36, rs), 0.5) * mix(1.0, 0.72 + 0.5 * g, 0.5);
+      c = mix(c, max(c, mix(vec3(1.0, 0.988, 0.96), tin, 0.5 * min(1.0, 2.0 * M)) * mix(0.84, 1.0, riv)), vis * min(1.0, 1.08 * rs));
+      // il lampo: cio' che il colpo aggiungeva alla luce. Per un istante mostra la materia: la grana, e cio che la parete ricorda; il fondo resta nero
+      c += 0.42 * lampo * uLampoC * (0.1 + 1.1 * riv + 0.16 * g);
+      // l occhio si adatta: dove di luce ce n e poca un segno chiaro sul nero si legge ancora (potenza 0,6: l ordine dei toni,
+      // dalla stanza al solo, resta). Sotto l uno per cento e il buio della stanza, e li non si vede nulla
+      float ad = pow(max(L, 1e-5), uTar.x) * smoothstep(0.006, 0.05, L); c *= Lv / max(L, 1e-5) * mix(L, ad, 0.6);
+      c += vec3(1.0, 0.988, 0.96) * vis * rs * max(0.0, 0.4 - lum3(c)) * uG;   // 276: la parola si legge anche nel buio
+      // la luce per i segni: quella del luogo, piu' il riverbero di cio' che la parete ricorda da quella parte
+      float a = ad * (uTar.y + 0.55 * riv) * (1.0 + 0.9 * lampo);
+      // l'orlo della stanza: un corpo nero e levigato, visto di taglio, riflette cio' che ha attorno (Fresnel, (1 - cos)^5:
+      // due o tre centesimi di raggio). Riflette la parete nella direzione calcolata: dove la parete ricorda l'orlo si
+      // accende, dove tace resta un filo; il corpo della sfera non si vela
+      { vec3 ac = (uCam - uC) / uR; float bc = dot(ac, d), aa = dot(ac, ac), p2 = aa - bc * bc, ep = max(fwidth(p2), 1e-5);
+        if (aa > 1.0 && bc < 0.0 && p2 < 1.0) { float co = sqrt(1.0 - p2); vec3 n = normalize(ac + d * (-bc - co)), r = d - 2.0 * dot(d, n) * n;
+          vec3 vr = normalize((vec4(r, 0.0) * uIM).xyz + 1e-5) * uEcoR; vec2 uvr = vec2(atan(vr.z, vr.x) / 6.2831853 + 0.5, 1.0 - acos(clamp(vr.y, -1.0, 1.0)) / 3.14159265);
+          vec3 Ir = clamp((textureLod(uEco, uvr, 0.0).rgb - 0.04) / 0.46, 0.0, 1.0); float rr = textureLod(uRiv, uvr, 0.0).r, co1 = 1.0 - co;
+          c += co1 * co1 * co1 * co1 * co1 * min(1.0, (1.0 - p2) / ep) * vec3(1.0, 0.988, 0.965) * (uOrlo + 0.3 * rr + 0.4 * lum3(Ir) + 0.4 * lampo) * uG; } }
+      // i neri scendono per gradi piu' fini di quelli dello schermo
+      c += (hg(vec3(gl_FragCoord.xy, 3.0)) - 0.5) / 255.0 * step(1e-4, lum3(c));
+      return vec4(max(c, 0.0), clamp(a, 0.0, 1.0));
     }
     float G(float t, float b, float s){ return 2.0 / s * atan((t + b) / s); }
     float tratto(float t0, float t1, float b, float s){ return t1 <= t0 ? 0.0 : G(t1, b, s) - G(t0, b, s); }
@@ -257,7 +367,8 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
         else { float q = sqrt(max(B * B - 4.0 * A * C, 0.0)), r1 = (-B - q) / (2.0 * A), r2 = (-B + q) / (2.0 * A);
                float lo = min(r1, r2), hi = max(r1, r2); tp = lo > 0.0 ? lo : (hi > 0.0 ? hi : INF); }
         float sw = 2.0 * atan(tp), e = exp(-uAlfa * sw), mtv = materiaRaggio(a, d, b, s, 2.0 * atan(b / s), 3.1406);
-        gl_FragColor = vec4(eco(d, scotopica(scala(uLuce * (e * exp(-uKappa * 3.14159 * tinta) + (1.0 - e)) * exp(-mtv)), 0.0)) * uG, 1.0); return;
+        vec3 Lv = scotopica(scala(uLuce * (e * exp(-uKappa * 3.14159 * tinta) + (1.0 - e)) * exp(-mtv)), 0.0);
+        gl_FragColor = uNero > 0.5 ? notte(d, Lv * uG, 0.0) : vec4(eco(d, Lv) * uG, 1.0); return;
       }
       // La luce viene dal «solo». Lungo il raggio (un cerchio di S3) la quota w e' una sinusoide nell'angolo psi del
       // cerchio: w = al + R cos(psi - pm), psi da 2 atan(b/s) (l'occhio) a pi (l'infinito della carta). Il raggio porta
@@ -284,7 +395,9 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
       // L'inchiostro degli echi resta: nel lampo le immagini si staccano. 261: il lampo ha il colore del film in
       // quell'istante (uLampoC), cioe' i colori della sfera portati nella luce lontana
       float lampo = uOnda.y * smoothstep(1.3, 1.7, uOnda.x);
-      gl_FragColor = vec4(eco(d, scotopica(scala(uLuce * min(vec3(1.0), glow * ex * pen3 * exp(-uKappa * L * tinta))), smoothstep(1.5, 8.0, ex)) * (vec3(1.0) + 0.9 * lampo * uLampoC)) * uG, 1.0);
+      vec3 Lv = scotopica(scala(uLuce * min(vec3(1.0), glow * ex * pen3 * exp(-uKappa * L * tinta))), smoothstep(1.5, 8.0, ex));
+      if (uNero > 0.5) { gl_FragColor = notte(d, Lv * uG, lampo); return; }
+      gl_FragColor = vec4(eco(d, Lv * (vec3(1.0) + 0.9 * lampo * uLampoC)) * uG, 1.0);
       // 250 («stesso universo»): vista dalla luce, la stanza non e' un vuoto nero ma l'inchiostro piu' denso della stessa
       // carta: il suo cuore e' bistro, non zero. Da dentro non cambia nulla
       // 257: nella scala di grigi anche quel cuore e' grigio (prima bistro)
@@ -659,7 +772,7 @@ void main(){
     // fronte, cresce verso il bordo); il bordo non e' piu' denso di uCapF volte il velo, ne' piu' sottile di un pixel. Due
     // passaggi dello sguardo, ognuno coi suoi tre fogli
     const FS_C = /* glsl */`uniform vec3 uRf, uAf, uKc, uKi; uniform float uCapF, uDbg, uFp; uniform vec4 uDis;
-uniform sampler2D uP0, uP1, uP2, uP3; uniform mat4 uIM, uInvPV; uniform vec3 uCam, uC, uCaldo; uniform vec4 uN; uniform float uG, uR, uKappa, uPronto;
+uniform sampler2D uP0, uP1, uP2, uP3; uniform mat4 uIM, uInvPV; uniform vec3 uCam, uC, uCaldo; uniform vec4 uN; uniform float uG, uR, uKappa, uPronto, uNero;
 varying vec2 vN;
 float vT, vX; vec3 vS; vec4 vB4, vW4, vF4, vL4, vQ4;
 ${BUIO_GLSL}
@@ -672,29 +785,49 @@ float fogli(float b, float w){
   float fw = max(fwidth(b), 1e-5);
   return w * (uAf.x * foglio(b, uRf.x, fw) + uAf.y * foglio(b, uRf.y, fw) + uAf.z * foglio(b, uRf.z, fw));
 }
+float hg(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float vg(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hg(i), hg(i + vec3(1,0,0)), f.x), mix(hg(i + vec3(0,1,0)), hg(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hg(i + vec3(0,0,1)), hg(i + vec3(1,0,1)), f.x), mix(hg(i + vec3(0,1,1)), hg(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float h1(float i){ return fract(sin(i * 127.1 + 311.7) * 43758.5453); }
 float rum1(float x){ float i = floor(x), t = fract(x); return mix(h1(i), h1(i + 1.0), t * t * (3.0 - 2.0 * t)); }
 // il disegno di un passaggio: l'inchiostro (spessore ottico in piu', bruno) e la biacca (luce in piu', bianca)
+float lipV, okS = 1.0;                                          // NERA: quanto ruota la direzione della parete in un pixel; e il salto
+// NERA: fra un texel e l altro della carta una distanza vera ha la stessa pendenza che ha accanto. Dove la pendenza al
+// centro e un altra, li la carta salta da un passaggio all altro, e il contorno seguirebbe i lati dei texel (scalini)
+float salto(sampler2D t, vec2 uv, float b){ vec2 n = vec2(textureSize(t, 0)), e = 1.0 / n; float j = 0.0;
+  for (int k = 0; k < 2; k++) { vec2 a = k == 0 ? vec2(e.x, 0.0) : vec2(0.0, e.y);
+    float m2 = textureLod(t, uv - 2.0 * a, 0.0).x, m1 = textureLod(t, uv - a, 0.0).x, q1 = textureLod(t, uv + a, 0.0).x, q2 = textureLod(t, uv + 2.0 * a, 0.0).x;
+    j = max(j, abs((q1 - m1) - (q2 - q1) - (m1 - m2))); }
+  float s = b > 0.5 ? 0.5 : 0.32; return 1.0 - smoothstep(s, s + 0.35, j * n.y / 3.14159265); }
 void disegna(float b, float w, float f, float lg, float q, inout float ink, inout float bia){
   float fw = max(fwidth(b), 1e-5), ff = max(fwidth(f), 1e-4);    // prima di ogni ramo: le derivate valgono per tutti
   if (w < 1e-4 || b > 1.1) return;
   // dove la distanza salta da un vertice all'altro (un passaggio che compare o sparisce) il segno seguirebbe i lati della
   // griglia: li' non si disegna (ok). Le sezioni solo dove il fotogramma scorre continuo (sc)
-  float ok = 1.0 - smoothstep(0.015, 0.05, fw), sc = ok * q * (1.0 - smoothstep(0.3, 0.75, ff));
+  float ok = 1.0 - smoothstep(0.015, 0.05, fw);
+  // NERA: b e una distanza, e non puo crescere piu in fretta di quanto ci si sposta: dove lo fa e il salto fra due
+  // passaggi (la seghettatura), non un contorno
+  if (uNero > 0.5) ok *= okS * (1.0 - smoothstep(1.15, 1.7, fw / max(lipV, 1e-6)));
+  float sc = ok * q * (1.0 - smoothstep(0.3, 0.75, ff));
   // vista dalla luce, quasi ogni passaggio cade dalla parte del «solo» (lg da 0,4 a 1): l'ombra e' relativa
-  float ombra = smoothstep(0.95, 0.35, lg), luce = smoothstep(0.75, 1.0, lg);
+  // NERA: su carta preparata scura si disegnano le luci, non le ombre: contorno e sezioni si caricano dalla parte del «solo»
+  float ombra = uNero < 0.5 ? smoothstep(0.95, 0.35, lg) : smoothstep(0.35, 0.95, lg), luce = smoothstep(0.75, 1.0, lg);
   float pre = mix(0.8, 0.45 + 0.55 * rum1(f / 9.0), sc);         // la pressione della penna lungo la piega
   float pen = sc * smoothstep(0.62, 0.86, rum1(f / 14.0 + 7.3));  // dove la linea e' stata cercata due volte
   // un fotogramma ogni tre, col passo appena irregolare della mano
-  float fj = f / 3.0 + 0.22 * (rum1(f / 2.1 + 1.3) - 0.5);
-  float sez = 1.0 - smoothstep(0.35, 1.0, abs(fract(fj + 0.5) - 0.5) * 3.0 / (1.2 * ff));
+  // NERA: sulla carta scura le sezioni sono piu fitte e ognuna ha la sua lunghezza: un tratteggio, non una scala a pioli
+  float pf = uNero > 0.5 ? 1.25 : 3.0, fj = f / pf + 0.22 * (rum1(f / 2.1 + 1.3) - 0.5), hj = h1(floor(fj + 0.5) + 17.0);
+  float sez = 1.0 - smoothstep(0.35, 1.0, abs(fract(fj + 0.5) - 0.5) * pf / ((uNero > 0.5 ? 0.75 : 1.2) * ff));
+  if (uNero > 0.5) sez *= (1.0 - smoothstep(0.28, 0.6, ff / pf)) * (0.08 + 0.5 * h1(floor(fj + 0.5) + 3.0));
   for (int j = 0; j < 3; j++) {
     float r = j == 0 ? uRf.x : (j == 1 ? uRf.y : uRf.z);
     float lw = fw * mix(1.0, 2.2, ombra) * pre, x = (b - r) / lw;
     ink += w * uDis.x * exp(-0.5 * x * x) * mix(0.6, 1.0, ombra) * pre * ok;
     float xp = (b - 0.95 * r) / (0.7 * fw);
     ink += w * uDis.w * pen * exp(-0.5 * xp * xp) * ok;
-    float dentro = smoothstep(0.6 * r, 0.97 * r, b) * (1.0 - smoothstep(r - 0.5 * fw, r + 1.5 * fw, b));
+    float dentro = smoothstep((uNero > 0.5 ? 0.5 + 0.42 * hj : 0.6) * r, 0.97 * r, b) * (1.0 - smoothstep(r - 0.5 * fw, r + 1.5 * fw, b));
+    if (uNero > 0.5) dentro *= dentro;
     ink += w * uDis.y * sez * dentro * mix(0.45, 1.0, ombra) * sc * pre;
     bia += ok * w * uDis.z * luce * smoothstep(0.75 * r, r, b) * (1.0 - smoothstep(r - fw, r + fw, b));
   }
@@ -724,17 +857,20 @@ void main(){
   vB4 = vec4(p0.x, p1.x, p2.x, p2.z); vW4 = vec4(p0.y, p1.y, p2.y, p2.w) * gw;
   vF4 = vec4(p0.z + 483.0, p1.z + 483.0, 483.0, 483.0); vL4 = vec4(p0.w, p1.w, 0.5, 0.5); vQ4 = vec4(p3.x, p3.y, 0.0, 0.0);
   vX = p3.z; vT = mix(1.0, p3.w, gw); vS = (1.0 - p3.w) * uCaldo * gw;
+  lipV = length(dFdx(v)) + length(dFdy(v));
   float tau = fogli(vB4.x, vW4.x) + fogli(vB4.y, vW4.y) + fogli(vB4.z, vW4.z) + fogli(vB4.w, vW4.w);
   float ink = 0.0, bia = 0.0;
-  disegna(vB4.x, vW4.x, vF4.x, vL4.x, vQ4.x, ink, bia); disegna(vB4.y, vW4.y, vF4.y, vL4.y, vQ4.y, ink, bia);
+  vec3 sa = vec3(1.0); if (uNero > 0.5 && gw > 0.004) sa = vec3(salto(uP0, uv, vB4.x), salto(uP1, uv, vB4.y), salto(uP2, uv, vB4.z));
+  okS = sa.x; disegna(vB4.x, vW4.x, vF4.x, vL4.x, vQ4.x, ink, bia); okS = sa.y; disegna(vB4.y, vW4.y, vF4.y, vL4.y, vQ4.y, ink, bia); okS = sa.z;
   disegna(vB4.z, vW4.z, vF4.z, vL4.z, vQ4.z, ink, bia); disegna(vB4.w, vW4.w, vF4.w, vL4.w, vQ4.w, ink, bia);
   // 257.1: la piega stessa, sulla parete, dove il meridiano la tocca (b ~ 0): vi si addensa la luce (biacca, come la luce
   // che si addensava nella piega). Il suo margine dalla parte dell'accaduto (l'anello del secondo «Solo tu») e' un tratto di
   // grafite; dalla parte del possibile (il controfattuale senza la traccia del «noi») un filo di biacca. Peso d(f), come
   // tutto il disegno; dove il passaggio piu' vicino salta da un vertice all'altro non si disegna
-  { float fb = max(fwidth(vB4.x), 1e-5), okp = 1.0 - smoothstep(0.015, 0.05, fb), w0 = min(vW4.x, 1.2);
+  { float fb = max(fwidth(vB4.x), 1e-5), okp = sa.x * (1.0 - smoothstep(0.015, 0.05, fb)), w0 = min(vW4.x, 1.2);
     float pie = 1.0 - smoothstep(0.012, 0.04, vB4.x), vic = 1.0 - smoothstep(0.025, 0.08, vB4.x);
-    float fx = max(1.4 * fwidth(vX), 0.012), xa = vX / fx, xp = (vX - 1.0) / fx;
+    // NERA: il margine e un tratto, largo quanto la punta e non quanto la piega (in chiaro, dove la piega e piatta, una banda)
+    float fx = uNero > 0.5 ? max(1.3 * fwidth(vX), 1e-5) : max(1.4 * fwidth(vX), 0.012), xa = vX / fx, xp = (vX - 1.0) / fx;
     bia += w0 * okp * (0.28 * pie + 0.5 * exp(-0.5 * xp * xp) * vic);
     ink += w0 * okp * 0.85 * exp(-0.5 * xa * xa) * vic; }
   // 257.1, l'autore: «Gli aloni bruni, ereditati dal precedente fondo avorio, risultano cromaticamente estranei alla nuova
@@ -745,6 +881,15 @@ void main(){
   // modo non fumoso di metterle». Il fumo erano le velature: la luce trasmessa dai gusci (vT, vS) e lo spessore dei fogli
   // (tau), grandi campiture morbide sulla parete. Restano solo i segni, come in un disegno a punta: contorni, sezioni,
   // margini della piega in grafite, lumi in biacca. La costruzione e' la stessa (tau, vT restano calcolati, per il controllo)
+  if (uNero > 0.5) {                                          // grafite che rende argento, biacca piena nei lumi
+    // la biacca non e' una campitura: e' stesa a tratti che seguono il guscio (le curve di livello della distanza dalla
+    // piega, la superficie calcolata), spezzati e di pressione diversa, e prende sulla grana della carta
+    float hb = vB4.x * 92.0 + 0.9 * rum1(vF4.x / 11.0) + 0.35 * rum1(vF4.x / 3.7 + 5.0), wb = max(fwidth(hb), 1e-4), ib = floor(hb + 0.5);
+    float lun = smoothstep(0.3, 0.62, rum1(vF4.x / (5.0 + 5.0 * h1(ib)) + 31.0 * h1(ib + 9.0)));
+    float lum = (1.0 - smoothstep(0.25, 1.15, abs(hb - ib) / (wb * (0.7 + 0.7 * lun)))) * lun * (1.0 - smoothstep(0.18, 0.4, wb)) * (1.0 - smoothstep(1.15, 1.7, fwidth(vB4.x) / max(lipV, 1e-6)));
+    float gr = 1.0 - exp(-1.7 * min(ink, 2.0)), bi = min(1.0, min(bia, 0.6) / 0.3) * lum * mix(0.6, 1.0, smoothstep(0.2, 0.7, vg(v * 420.0)));
+    gl_FragColor = vec4(mix(vec3(1.0, 0.988, 0.965) * 0.74 * gr, vec3(1.0, 0.99, 0.965), 0.85 * bi), clamp(0.85 * gr + 0.6 * bi, 0.0, 1.0)); return;
+  }
   vec3 F = exp(-min(ink, 2.0) * uKi);
   F *= 1.0 + min(bia, 0.6) * vec3(0.85);
   float a = min(1.0, min(F.r, min(F.g, F.b)));
@@ -776,7 +921,7 @@ void main(){
       depthTest: false, depthWrite: false }));
     pq.frustumCulled = false; PS.add(pq);
     const UCd = { uIM: U.uIM, uInvPV: U.uInvPV, uCam: U.uCam, uC: U.uC, uR: U.uR, uN: U.uN, uKappa: U.uKappa, uG: U.uG, uFp: U.uFp,
-      uCaldo: UC.uCaldo, uRf: UC.uRf, uAf: UC.uAf, uCapF: UC.uCapF, uDbg: UC.uDbg, uKc: UC.uKc, uKi: UC.uKi, uDis: UC.uDis, uPronto: { value: 0 },
+      uCaldo: UC.uCaldo, uRf: UC.uRf, uAf: UC.uAf, uCapF: UC.uCapF, uDbg: UC.uDbg, uKc: UC.uKc, uKi: UC.uKi, uDis: UC.uDis, uPronto: { value: 0 }, uNero: U.uNero,
       uP0: { value: rtP.textures[0] }, uP1: { value: rtP.textures[1] }, uP2: { value: rtP.textures[2] }, uP3: { value: rtP.textures[3] } };
     TU4.parete = { fatto: 0, rt: rtP, passo() {
       if (this.fatto >= STRISCE) return;
@@ -798,7 +943,7 @@ void main(){
 // ------------------------------------------------------------------ atlante dei fermi (un fermo ogni 5 fotogrammi)
 const atl = new THREE.TextureLoader().load('fermi_hd.jpg', () => preparaTutto());   // subito sulla scheda: niente scatto dopo
 atl.generateMipmaps = true; atl.minFilter = THREE.LinearMipmapLinearFilter; atl.anisotropy = 8; atl.colorSpace = THREE.NoColorSpace;
-const U_ATL = { uAtl: { value: atl } };
+const U_ATL = { uAtl: { value: atl }, uNero: U.uNero };
 
 // ------------------------------------------------------------------ 255.6: gli echi del film e di Sinossi nella luce
 // La memoria degli echi e' la traccia della relazione del modello (app.js, FOS medio: tau 6 s, ingresso pesato da
@@ -820,11 +965,11 @@ const ECO = { K: 2.2, W: innerWidth < 900 ? 256 : 1024, cur: 0, n: -1, timbri: [
     r.texture.colorSpace = THREE.NoColorSpace; return r; };
   ECO.rt = [rt(), rt()];
   ECO.dep = new THREE.ShaderMaterial({
-    uniforms: { prev: { value: null }, a: { value: 0 }, aS: { value: 0 }, g: { value: 0 }, cel: { value: 0 }, rot: U.uEcoR, uAtl: { value: atl },
+    uniforms: { prev: { value: null }, a: { value: 0 }, aS: { value: 0 }, aM: { value: new THREE.Vector2() }, g: { value: 0 }, cel: { value: 0 }, rot: U.uEcoR, uAtl: { value: atl },
       cA: { value: new THREE.Vector3(0, 1, 0) }, uA: { value: new THREE.Vector3(1, 0, 0) }, cB: { value: new THREE.Vector3(0, 1, 0) }, uB: { value: new THREE.Vector3(1, 0, 0) } },
     depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: /* glsl */`uniform sampler2D prev, uAtl; uniform float a, aS, g, cel; uniform mat3 rot; uniform vec3 cA, uA, cB, uB; varying vec2 vUv;
+    fragmentShader: /* glsl */`uniform sampler2D prev, uAtl; uniform float a, aS, g, cel; uniform vec2 aM; uniform mat3 rot; uniform vec3 cA, uA, cB, uB; varying vec2 vUv;
     const vec2 KE = vec2(${ECO.K.toFixed(3)}, ${(ECO.K * 1102 / 1572).toFixed(4)});
     // come copia() di app.js (proiezione dal centro attorno all'immagine), ma dilatata e con un'ellisse sfumata al posto
     // del rettangolo; il fermo e' preso sfocato (un riverbero non ha i dettagli del suono diretto)
@@ -863,8 +1008,12 @@ const ECO = { K: 2.2, W: innerWidth < 900 ? 256 : 1024, cur: 0, n: -1, timbri: [
       // 257.3: l'inchiostro s'imprime con il consolidamento del modello (aS, tau 1,5 s) e svanisce con la sua traccia (a,
       // tau 6 s), come un riverbero: l'immagine che passa si legge, le precedenti restano come code che si spengono.
       // Prima saliva lento quanto svaniva, e sei secondi di film diversi si mescolavano in una poltiglia
-      vec3 P = texture2D(prev, vUv).rgb;
-      gl_FragColor = vec4(P + (F - P) * mix(vec3(a), vec3(aS), step(P, F)), 1.0);
+      vec4 P4 = texture2D(prev, vUv); vec3 P = P4.rgb;
+      // NERA: l'alfa (prima inutilizzata) ricorda dove una traccia e' durata o due si sono incontrate: cresce col prodotto
+      // fra cio' che la parete ricorda e cio' che vi arriva, e si perde in un giro di film (70 s, come le membrane vive)
+      float inc = smoothstep(0.02, 0.2, max(P.r, max(P.g, P.b)) * max(F.r, max(F.g, F.b)));
+      float me = P4.a + (1.0 - P4.a) * inc * aM.x - P4.a * aM.y;
+      gl_FragColor = vec4(P + (F - P) * mix(vec3(a), vec3(aS), step(P, F)), clamp(me, 0.0, 1.0));
     }`,
   });
   ECO.S = new THREE.Scene(); ECO.C = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -883,6 +1032,23 @@ const ECO = { K: 2.2, W: innerWidth < 900 ? 256 : 1024, cur: 0, n: -1, timbri: [
   });
   const T = new THREE.CanvasTexture(cv); T.colorSpace = THREE.NoColorSpace; T.anisotropy = 4; T.minFilter = THREE.LinearMipmapLinearFilter;
   U.uFr.value = T; U.uEco.value = ECO.rt[0].texture;
+  // NERA, il riverbero: quanta luce la parete, cosi' come ricorda adesso, manda verso ogni direzione (la media della
+  // memoria su un lobo di coseno): 64 x 32 bastano, e' liscio. I segni davanti a una parete che splende ne prendono
+  const rv = new THREE.WebGLRenderTarget(64, 32, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping }); rv.texture.colorSpace = THREE.NoColorSpace;
+  ECO.riv = rv; U.uRiv.value = rv.texture;
+  ECO.mRiv = new THREE.ShaderMaterial({ uniforms: { uMemo: { value: null } }, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: /* glsl */`uniform sampler2D uMemo; varying vec2 vUv;
+    void main(){ float ph = (vUv.x * 2.0 - 1.0) * 3.14159265, th = (1.0 - vUv.y) * 3.14159265;
+      vec3 n = vec3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph)), t = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0))), b = cross(n, t);
+      float s = 0.0;
+      for (int i = 0; i < 64; i++) { float u = (float(i) + 0.5) / 64.0, r = sqrt(u) * 0.8, a = 2.39996323 * float(i);
+        vec3 d = n * sqrt(1.0 - r * r) + (t * cos(a) + b * sin(a)) * r;
+        vec3 I = textureLod(uMemo, vec2(atan(d.z, d.x) / 6.2831853 + 0.5, 1.0 - acos(clamp(d.y, -1.0, 1.0)) / 3.14159265), 0.0).rgb;
+        s += smoothstep(0.08, 0.32, max(I.r, max(I.g, I.b))); }
+      gl_FragColor = vec4(min(1.0, 2.2 * s / 64.0), 0.0, 0.0, 1.0); }` });
+  ECO.SR = new THREE.Scene(); { const qr = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ECO.mRiv); qr.frustumCulled = false; ECO.SR.add(qr); }
 }
 TU4.ECO = ECO;
 const REL_ECO = leggiC('rel'), _eu = new THREE.Vector3(), _e4b = new THREE.Vector4();
@@ -904,6 +1070,25 @@ function suDi(t, dt) {
   if (_eu.lengthSq() < 0.02) return;
   _eu.normalize(); t.u.addScaledVector(t.c, -t.u.dot(t.c));
   if (t.u.lengthSq() < 1e-6) t.u.copy(_eu); else t.u.normalize().lerp(_eu, dt > 0 ? 1 - Math.exp(-dt / 0.35) : 1).normalize();
+}
+// 276: la riga segue il cerchio che passa per la parola attorno alla stanza, vista da chi guarda: sopra la stanza e' un
+// arco, sotto una conca, di lato quasi diritta (la parola resta dritta per chi legge: di quel cerchio si prende la parte che
+// la piega). Da dentro la stanza e' diritta
+function curvaDi(t) {
+  if (camera.position.distanceTo(SCw) < SR * 1.02) return 0;
+  _eu.copy(SCw).sub(camera.position).normalize(); _e4b.set(_eu.x, _eu.y, _eu.z, 0).applyMatrix4(_Mt.copy(IM).transpose());
+  _eu.set(_e4b.x, _e4b.y, _e4b.z); if (_eu.lengthSq() < 0.02) return 0; _eu.normalize();
+  const co = _eu.dot(t.c), si = Math.sqrt(Math.max(1 - co * co, 1e-6)), su = _eu.dot(t.u) / si;
+  return Math.max(-1.1, Math.min(1.1, -su * Math.max(co, 0) / Math.max(si, 0.2)));
+}
+const _cu = [0, 0];
+function piegata(k, u, v) {                                                // (lungo la riga, sopra la riga) -> piano tangente
+  if (Math.abs(k) < 0.02) { _cu[0] = u; _cu[1] = v; } else { const R = 1 / k, a = u / R; _cu[0] = (R + v) * Math.sin(a); _cu[1] = (R + v) * Math.cos(a) - R; }
+  return _cu;
+}
+function distesa(k, x, y) {                                                // e ritorno (come distesa() nello sfondo)
+  if (Math.abs(k) < 0.02) { _cu[0] = x; _cu[1] = y; } else { const R = 1 / k, s = Math.sign(k), b = y + R; _cu[0] = Math.atan2(x * s, b * s) * R; _cu[1] = s * Math.hypot(x, b) - R; }
+  return _cu;
 }
 // la luce dei fermi a grana grossa (16 x 12 per fermo), letta una volta dall'atlante: dove l'immagine lascera' inchiostro
 let LUMF = null;
@@ -972,11 +1157,12 @@ function rettangoliUI() {
 const QW = 160, QH = 96, QB = new Uint8Array(QW * QH * 4), _qc = new THREE.Color();
 let QRT = null;
 function mappaQuiete() {
+  const otN = U.uNero.value; leggiIn(0);   // NERA: sempre come nella v73, cosi' la parola nasce nello stesso posto nelle due letture
   if (!QRT) QRT = new THREE.WebGLRenderTarget(QW, QH, { depthBuffer: true, generateMipmaps: false });
   const sf = SL.children[0], v0 = sf.visible, rp = RL.getRenderTarget(), a0 = RL.getClearAlpha(); RL.getClearColor(_qc);
   sf.visible = false; RL.setRenderTarget(QRT); RL.setClearColor(0x808080, 1); RL.clear(); RL.render(SL, camera);
   RL.readRenderTargetPixels(QRT, 0, 0, QW, QH, QB);
-  RL.setRenderTarget(rp); RL.setClearColor(_qc, a0); sf.visible = v0;
+  RL.setRenderTarget(rp); RL.setClearColor(_qc, a0); sf.visible = v0; leggiIn(otN);
   // il livello tipico della veduta (la mediana): il campo d'avorio, largo e liscio, e' l'aria della tavola, non un ingombro
   const lum = new Uint8Array(QW * QH); for (let i = 0; i < lum.length; i++) lum[i] = 0.2126 * QB[4 * i] + 0.7152 * QB[4 * i + 1] + 0.0722 * QB[4 * i + 2];
   const h = new Uint32Array(256); for (const l of lum) h[l]++;
@@ -1006,17 +1192,18 @@ function occupato(vD, j, Q) {                                             // 0..
 const _prD = new THREE.Vector3(), _prP = new THREE.Vector3(), _prT = { c: new THREE.Vector3(), u: new THREE.Vector3(), j: 0 };
 const siLegge = (t) => t.r * (t.ui === undefined ? 1 : t.ui) > 0.12;
 const nellaParola = (p, t) => { const z = p.dot(t.c); if (z < 0.2) return false; _prD.copy(t.c).cross(t.u);
-  return Math.abs(p.dot(_prD)) / z < ECO.hw[t.j] * 1.04 && Math.abs(p.dot(t.u)) / z < ECO.hh[t.j] * 1.15; };
+  const q = distesa(t.k || 0, p.dot(_prD) / z, p.dot(t.u) / z); return Math.abs(q[0]) < ECO.hw[t.j] * 1.04 && Math.abs(q[1]) < ECO.hh[t.j] * 1.15; };
 function siCoprono(a, b) {
   if (a.c.dot(b.c) < Math.cos(Math.min(3, 1.1 * (Math.hypot(ECO.hw[a.j], ECO.hh[a.j]) + Math.hypot(ECO.hw[b.j], ECO.hh[b.j]))))) return false;   // lontane
   for (const [x, y] of [[a, b], [b, a]]) for (let i = -8; i <= 8; i++) for (const k of [-1, 0, 1]) {
-    _prP.copy(x.c).cross(x.u).multiplyScalar((i / 8) * ECO.hw[x.j]).add(x.c).addScaledVector(x.u, k * ECO.hh[x.j]).normalize();
+    const q = piegata(x.k || 0, (i / 8) * ECO.hw[x.j], k * ECO.hh[x.j]), qx = q[0], qy = q[1];
+    _prP.copy(x.c).cross(x.u).multiplyScalar(qx).add(x.c).addScaledVector(x.u, qy).normalize();
     if (nellaParola(_prP, y)) return true;
   }
   return false;
 }
 function sopraUnAltra(c, up, j, vive) {                                   // la frase j, stampata in c, coprirebbe una di quelle?
-  _prT.j = j; _prT.c.copy(c); _prT.u.copy(up).addScaledVector(c, -up.dot(c)).normalize(); suDi(_prT, 0);
+  _prT.j = j; _prT.c.copy(c); _prT.u.copy(up).addScaledVector(c, -up.dot(c)).normalize(); suDi(_prT, 0); _prT.k = curvaDi(_prT);
   return vive.some((t) => siCoprono(_prT, t));
 }
 // Nel film la frase non sta in un punto dell'immagine: e' sovrimpressa allo schermo. Qui si stampa una volta, quando la
@@ -1061,8 +1248,9 @@ const btFilm = document.getElementById('film'), btFrase = document.getElementByI
 const ECO_R = [], _sr = new THREE.Vector3(), _sp4 = new THREE.Vector4(), _spp = new THREE.Vector3();
 function riquadroEco(t) {                                                 // il riquadro di una parola sullo schermo (null: dietro)
   _sr.copy(t.c).cross(t.u); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    _spp.copy(t.c).addScaledVector(_sr, a * ECO.hw[t.j] * 1.1).addScaledVector(t.u, b * ECO.hh[t.j] * 1.4).normalize();
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1]]) {
+    const q = piegata(t.k || 0, a * ECO.hw[t.j] * 1.1, b * ECO.hh[t.j] * 1.4);
+    _spp.copy(t.c).addScaledVector(_sr, q[0]).addScaledVector(t.u, q[1]).normalize();
     _sp4.set(_spp.x, _spp.y, _spp.z, 0).applyMatrix4(IM);
     _spp.set(_sp4.x, _sp4.y, _sp4.z).normalize().multiplyScalar(1000).add(camera.position).project(camera);
     if (_spp.z > 1) return null;
@@ -1136,10 +1324,12 @@ function eco(dt) {
     // 264 («risolvi tutto»: echi piu' netti senza rimpicciolirli): l'impronta sale in 0,7 s (era 1,5: un secondo e mezzo
     // di film in moto vi si sovrapponeva) e svanisce in 4 s (era 6: le inquadrature passate restavano sotto le nuove)
     const x = ECO.rt[ECO.cur], y = ECO.rt[1 - ECO.cur], u = ECO.dep.uniforms, a = 1 - Math.exp(-dt / 4);
-    u.prev.value = x.texture; u.a.value = a; u.aS.value = 1 - Math.exp(-dt / 0.7); u.cel.value = Math.floor(n / 5);
+    u.prev.value = x.texture; u.a.value = a; u.aS.value = 1 - Math.exp(-dt / 0.7); u.aM.value.set(1 - Math.exp(-dt / 25), 1 - Math.exp(-dt / 70)); u.cel.value = Math.floor(n / 5);
     u.g.value = btFilm && btFilm.classList.contains('spento') ? 0 : 0.3 + 0.7 * REL_ECO[n];   // film spento: lo togli a te
     u.cA.value.copy(a0); u.uA.value.copy(ua0); u.cB.value.copy(b0); u.uB.value.copy(ub0);
-    const rp = RL.getRenderTarget(); RL.setRenderTarget(y); RL.render(ECO.S, ECO.C); RL.setRenderTarget(rp);
+    const rp = RL.getRenderTarget(); RL.setRenderTarget(y); RL.render(ECO.S, ECO.C);
+    if (OTT.modo !== 'chiara') { ECO.mRiv.uniforms.uMemo.value = y.texture; RL.setRenderTarget(ECO.riv); RL.render(ECO.SR, ECO.C); }
+    RL.setRenderTarget(rp);
     ECO.cur = 1 - ECO.cur; U.uEco.value = y.texture;
     // le frasi: quando la voce finisce, l'eco della frase si stampa nella sua immagine, una copia per bobina (dove le
     // bobine coincidono, o le due copie si coprirebbero, una parola sola: 274). Emerge con il consolidamento del modello (tau 1,5 s); dopo 8 s l'inchiostro
@@ -1150,7 +1340,7 @@ function eco(dt) {
         const U4 = ECO.ult, bob = [[U4[0], U4[1]], [U4[2], U4[3]]], [sx, sy, meglio] = scegli(bob, s1, j);   // dove erano all'ultimo fotogramma della voce
         const vive = ECO.timbri.filter(siLegge), nate = bob.map(([c, up], bo) => {
           const t = { j, bo, eta: 0, r: 0, c: dirImg(c, up, sx, sy, new THREE.Vector3()), u: new THREE.Vector3() };
-          t.u.copy(up).addScaledVector(t.c, -up.dot(t.c)).normalize(); suDi(t, 0); t.cr = versoMemoria(t.c); return t;
+          t.u.copy(up).addScaledVector(t.c, -up.dot(t.c)).normalize(); suDi(t, 0); t.k = curvaDi(t); t.cr = versoMemoria(t.c); return t;
         }), prima = nate[meglio], altra = nate[1 - meglio];
         prima.nato = ++ECO.nati; ECO.timbri.push(prima);
         if (!siCoprono(altra, prima) && !vive.some((o) => siCoprono(altra, o))) { altra.nato = ++ECO.nati; ECO.timbri.push(altra); }
@@ -1181,6 +1371,7 @@ function eco(dt) {
     t.u.copy(t.ur).applyMatrix3(ECO.Rm); if (t.cr) t.c.copy(t.cr).applyMatrix3(ECO.Rm);
     const libera = sottoTasti(t) ? 0 : 1; t.ui = t.ui === undefined ? libera : t.ui + (libera - t.ui) * (1 - Math.exp(-Math.max(dt, 0) / 0.25));
     U.uSc.value[k].copy(t.c); U.uSu.value[k].copy(t.u); U.uSp.value[k].set(t.j, muta ? 0 : t.r * t.ui);
+    U.uSk.value[k].set(t.k || 0, ECO.hw[t.j], ECO.hh[t.j]);
   }
 }
 
@@ -1211,7 +1402,7 @@ void main(){
 // Stampa a tratto: il tono del fotogramma entra solo in parte (un campo luminoso uniforme non diventa un disco grigio
 // pieno), i contorni (luminanza meno la media dei vicini) entrano pieni: le immagini restano disegni leggibili. Lontano,
 // con la mipmap, i contorni si spengono da soli e resta un'ombra leggera.
-const NEGATIVO = /* glsl */`float lumN(vec3 c){ return dot(c, vec3(0.3, 0.55, 0.15)); }
+const NEGATIVO = /* glsl */`${SEGNO}float lumN(vec3 c){ return dot(c, vec3(0.3, 0.55, 0.15)); }
 vec3 negativo(sampler2D at, vec2 a, vec3 img){
   vec2 d = vec2(1.6 / 6400.0, 1.6 / 2520.0); float L = lumN(img);
   float Lm = 0.25 * (lumN(texture2D(at, a + vec2(d.x, 0.0)).rgb) + lumN(texture2D(at, a - vec2(d.x, 0.0)).rgb)
@@ -1226,6 +1417,8 @@ vec3 negativo(sampler2D at, vec2 a, vec3 img){
   // il tono pesa piu' dei contorni: il fotogramma si stampa come immagine (si riconosce), non come puntinato di bordi.
   // 251.5 (l'autore: «quelle nuove nubi nere intorno alla sfera che sono?»): erano questi fotogrammi, stampati fino al 94%
   // d'inchiostro dove il film e' chiaro. Ora un'acquarellatura di bistro (al piu' il 70%): restano immagini, non nubi
+  // NERA: in campo scuro il fotogramma torna positivo; i contorni (che valgono per i due lati del margine) pesano meno
+  if (uNero > 0.5) return mix(vec3(1.0), mix(vec3(0.1), viva * 0.8, cr), (1.0 - pow(1.0 - min(0.84, 0.95 * pow(L, 0.85) + 0.05 * tratto), 0.4167)) / 0.9);   // la luminanza del film, resa tale e quale
   return mix(vec3(1.0), ink, clamp((0.4 + 0.2 * cr) * tono + 0.42 * tratto, 0.0, 0.7));
 }`;
 const FS_ANELLO = /* glsl */`uniform sampler2D uAtl; uniform vec3 uC; uniform float uR, uLontano, uDens;
@@ -1249,7 +1442,9 @@ void main(){
   // 255.3, gerarchia per memoria: i fermi recenti pieni, i vecchi (quasi un giro fa) si ritirano, nell'inchiostro oltre
   // che nella grandezza (prima restavano al 62%: tutti i tondi chiedevano lo sguardo insieme)
   float k = (0.36 + 0.64 * vA) * m * vVicino * smoothstep(0.1, 0.32, abs(dot(nn, vv))) * exp(-max(length(vPos - uC) - 2.0 * uR, 0.0) / uLontano) * uDens;
-  gl_FragColor = vec4(mix(vec3(1.0), T, clamp(k, 0.0, 1.0)), 1.0);
+  // NERA: il tondo prende luce come un corpo, pieno al centro e in calo verso l orlo: un fermo chiaro non e una moneta piatta
+  if (uNero > 0.5) k *= 0.3 + 0.6 * sqrt(max(0.0, 1.0 - r * r));
+  gl_FragColor = segno(mix(vec3(1.0), T, clamp(k, 0.0, 1.0)));
 }`;
 function nastro(SEG) {
   const g = new THREE.InstancedBufferGeometry(), st = new Float32Array((SEG + 1) * 4), idx = [];
@@ -1338,7 +1533,7 @@ void main(){
     gl_Position = cA + vec4(-d.y / asp, d.x, 0.0, 0.0) * (wpx * (1.0 + 2.2 * vOnda) * uPx * st.y * cA.w);
   }
 }`;
-const FS_CERCHIO = /* glsl */`uniform float uLato, uAdd, uK, uKN, uRhoMax, uOra, uFilm, uIni, uMondo, uAlone, uSegno, uDentro; uniform sampler2D uAtl; uniform vec2 uScarica;
+const FS_CERCHIO = /* glsl */`uniform float uFitta, uAssi, uLato, uAdd, uK, uKN, uRhoMax, uOra, uFilm, uIni, uMondo, uAlone, uSegno, uDentro; uniform sampler2D uAtl; uniform vec2 uScarica;
 varying vec4 vCol, vPar; varying float vS, vSide, vW0, vY0, vRho0, vOk, vAge, vFade, vOnda, vFase, vSeme, vAria, vSott, vBer, vLuce, vVic, vNero;
 varying vec3 vPs; uniform vec3 uC; uniform float uR, uDavanti;
 ${NEGATIVO}
@@ -1384,6 +1579,7 @@ void main(){
       float sc = 0.5 + 0.5 * sin(6.2831853 * (vS * 5.0 + vSeme)) * sin(6.2831853 * (vS * 2.0 + 0.61 * vSeme) + 1.3);
       af = exp(-pow(vSide / 0.62, 2.0)) * clamp(al * 1.6, 0.0, 0.62) * (0.3 + 0.7 * sc) * mix(1.0, 0.1, vAria) * vSott;
       col = mix(tinta, vec3(0.78, 0.75, 0.69), 0.6 * vAria);
+      if (uNero > 0.5) { af = exp(-pow(vSide / 0.62, 2.0)) * clamp(al * 1.6, 0.0, 0.62) * (0.3 + 0.7 * sc) * mix(1.0, uFitta > 0.5 ? 0.45 : 0.4, vAria) * vSott; if (uFitta > 0.5) af = min(0.6, af * uFitta); col = mix(tinta, vec3(0.3), uFitta > 0.5 ? 0.45 + 0.35 * vAria : 0.5 * vAria); }
     } else if (vPar.w > 1.5) {
       // le linee rosse e blu: stesso asse, stessa curva, stesso colore. Nello spessore, un fascio di fibre sottilissime
       // che si separano, si addensano e si sfiorano, con piccoli rigonfiamenti (come i bottoni lungo un assone). Nessuna
@@ -1397,7 +1593,7 @@ void main(){
       // correvano diritte e parallele, a binario)
       float sp = mix(0.24, 0.94, smoothstep(-0.55, 0.75, 0.7 * rum(14.0 * vS + 31.0 * vSeme) + 0.3 * rum(37.0 * vS + 17.0 * vSeme)));
       float st = 0.5 + 0.5 * rum(9.0 * vS + 5.0 * vSeme);                                     // il fascio respira
-      vec3 ink = mix(vec3(1.0), mix(tinta, vec3(1.0), 0.55), 0.14 * (1.0 - smoothstep(sp, sp + 0.12, lat)));   // la guaina
+      vec3 ink = mix(vec3(1.0), mix(tinta, vec3(1.0), 0.55), (uNero > 0.5 ? 0.34 : 0.14) * (1.0 - smoothstep(sp, sp + 0.12, lat)));   // la guaina
       for (int i = 0; i < 9; i++) {
         float fi = float(i), h = fract(sin(fi * 91.17 + vSeme * 317.3) * 43758.5453), h2 = fract(h * 13.37 + 0.21), h3 = fract(h * 7.11 + 0.63);
         float y = clamp((-1.0 + 2.0 * (fi + 0.5 + 0.8 * (h - 0.5)) / 9.0) * sp * st
@@ -1420,10 +1616,13 @@ void main(){
                          + 0.18 * sin(6.2831853 * (23.0 * vS + 5.3 * vSeme)), 0.16, 1.0);
       af = (1.0 - smoothstep(0.25 + 0.3 * pres, 0.6 + 0.4 * pres, lat)) * clamp(al * 3.2, 0.0, 0.92) * gr * (0.3 + 0.7 * pres) * mix(1.0, 0.09, vAria) * vSott;
       col = mix(mix(tinta * 0.66, tinta, smoothstep(0.0, 0.6, lat)), vec3(0.8, 0.77, 0.71), 0.65 * vAria);
+      // NERA: l'inchiostro pieno di questi assi renderebbe biacca piena, e una retta bianca e' un ago. Qui sono punta
+      // d'argento: la pressione della mano, la stessa, li porta dal filo appena visibile all'argento
+      if (uNero > 0.5) af *= uAssi * (0.25 + 0.75 * pres * pres);
     }
     af = clamp(af + 0.6 * o * vFade * (1.0 - smoothstep(0.5, 1.0, lat)), 0.0, 1.0) * vVic * inch;
     if (af < 0.003) discard;
-    gl_FragColor = vec4(mix(vec3(1.0), col, af), 1.0); return;
+    gl_FragColor = segno(mix(vec3(1.0), col, af)); return;
   }
   if (uFilm > 0.5 && uAdd < 0.5) {                            // la griglia: striscia di pellicola, fotogrammi veri in fila
     float k = floor(vFase), f = fract(vFase);
@@ -1438,7 +1637,7 @@ void main(){
     vec3 C = mix(mix(vec3(1.0), T, sep * (1.0 - 0.6 * vAria)), mix(tinta, vec3(0.62, 0.64, 0.68), 0.7 * vAria), orlo * 0.9);
     float af = clamp(vCol.a * 2.6 * vAge * vFade * uK, 0.0, 1.0) * tela * mix(1.0, 0.16, vAria) * vSott * inch;
     if (af < 0.003) discard;
-    gl_FragColor = vec4(mix(vec3(1.0), C, af), 1.0); return;
+    gl_FragColor = segno(mix(vec3(1.0), C, af)); return;
   }
   float aa = 1.0 - smoothstep(0.3, 1.0, abs(vSide));
   if (vPar.x > 0.5) { float q = fract(vS * vPar.x); aa *= 1.0 - smoothstep(0.42, 0.52, q) + smoothstep(0.92, 1.0, q); }
@@ -1447,7 +1646,7 @@ void main(){
   a = clamp(a * aa * vAge * vFade * uK + (uK > 0.0 ? 0.85 * o * aa * vFade * (uAdd > 0.5 ? uDentro : 1.0) : 0.0), 0.0, 1.0) * lumeF * (uAdd > 0.5 ? 1.0 : inch);
   if (a < 0.003) discard;
   // nel buio la stessa linea e' luce: il colore d'inchiostro torna al colore del film da cui era stato scurito
-  gl_FragColor = uAdd > 0.5 ? vec4((vec3(1.0) - (vec3(1.0) - tinta) / 2.5) * a, 1.0) : vec4(mix(vec3(1.0), tinta, a), 1.0);
+  gl_FragColor = uAdd > 0.5 ? vec4((vec3(1.0) - (vec3(1.0) - tinta) / 2.5) * a, 1.0) : segno(mix(vec3(1.0), tinta, a));
 }`;
 function geoCerchi(n, SEG = 160) {
   const g = nastro(SEG);
@@ -1460,7 +1659,7 @@ function mettiCerchio(g, i, c, a, b, col, par) {
 }
 const tocca = (g) => { for (const k of ['c4', 'a4', 'b4', 'col', 'par']) g.attributes[k].needsUpdate = true; };
 function matCerchio(add, lato, k, extra = {}) {
-  const u = { ...U, ...U_ATL, uFilm: { value: 0 }, uIni: { value: INIZIO }, uMondo: { value: 0 }, uAlone: { value: 1 }, uSegno: { value: 0 }, uLato: { value: lato }, uAdd: { value: add ? 1 : 0 }, uK: { value: k }, uKN: { value: 0 }, uRhoMax: { value: 4 }, uTauF: { value: 600 }, uDavanti: { value: 1 }, ...extra };
+  const u = { ...U, ...U_ATL, uFilm: { value: 0 }, uIni: { value: INIZIO }, uMondo: { value: 0 }, uAlone: { value: 1 }, uSegno: { value: 0 }, uLato: { value: lato }, uAdd: { value: add ? 1 : 0 }, uK: { value: k }, uKN: { value: 0 }, uRhoMax: { value: 4 }, uFitta: { value: 0 }, uTauF: { value: 600 }, uDavanti: { value: 1 }, ...extra };
   return mio(new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS_CERCHIO, fragmentShader: FS_CERCHIO, side: THREE.DoubleSide, ...(add ? SOMMA : MOLT) }));
 }
 function doppio(g, kL, kS, ordine, extra = {}, latoL = 1, latoS = -1) {  // lo stesso insieme: inchiostro nella luce, luce nel buio
@@ -1539,6 +1738,22 @@ function tessi(n) {                                                      // aggi
   if (cambiato) tocca(gTrama);
 }
 
+// NERA: la massa grigia dei tori, che in campo chiaro era un tono continuo del fondo, qui la fanno le fibre. Stessa regola
+// della tessitura (la fibra di Hopf della relazione di un fotogramma, nel colore di quel fotogramma, un giro di film),
+// campionata ogni 5 fotogrammi invece che ogni 20: e la stessa superficie, risolta nei suoi fili. Ogni fibra rende quanto
+// la relazione del modello era forte in quel fotogramma: 0,3 + 0,7 rel, la legge con cui si depositano gli echi
+const P_FITTA = innerWidth < 900 ? 10 : 5, K_FITTA = NF / P_FITTA, gFitta = geoCerchi(K_FITTA, 140);
+const FITTA = (() => { const m = matCerchio(false, 1, 1, { uTauF: { value: 900 }, uMondo: { value: 0.55 * W_TRAMA }, uSegno: { value: 2 }, uFitta: { value: 2.0 } });
+  m.depthTest = true; m.depthFunc = THREE.LessEqualDepth;
+  const me = new THREE.Mesh(gFitta, m); me.frustumCulled = false; me.renderOrder = 1.5; me.visible = false; SL.add(me); TU4.FITTA = me; return me; })();
+let fittaN = null;
+function tessiFitta(n) {
+  const scrivi = (k) => { const X = qRel(k, _q), f = fotoDi(k); mettiCerchio(gFitta, ((Math.round(k / P_FITTA) % K_FITTA) + K_FITTA) % K_FITTA, [0, 0, 0, 0], aY(X), aY(perK(X)), [...inchiostro(f), 0.34 * (0.3 + 0.7 * REL_ECO[f])], [0, 10, k, 0]); };
+  const ultimo = Math.floor(n / P_FITTA) * P_FITTA;
+  if (fittaN == null || ultimo < fittaN - 1 || ultimo - fittaN > NF) { for (let j = 0; j < K_FITTA; j++) scrivi(ultimo - j * P_FITTA); fittaN = ultimo; gFitta.instanceCount = K_FITTA; tocca(gFitta); return; }
+  let c = false; while (fittaN < ultimo) { fittaN += P_FITTA; scrivi(fittaN); c = true; } if (c) tocca(gFitta);
+}
+
 // il corridoio delle Σ: la sinapsi prosegue, dentro un tubo di buio, lungo la fibra del «noi» (la stessa famiglia degli
 // anelli: e' la fibra che passa per «noi» e per «solo»). Le Σ successive non sono costruite: solo il loro posto.
 const EPS_C = 0.125, S_FINE = 0.9 * Math.PI, SIGMA = [0.64 * Math.PI, 0.81 * Math.PI], R_SIGMA = 0.15;
@@ -1561,13 +1776,14 @@ const tubo = (() => {
   const m = mio(new THREE.ShaderMaterial({ uniforms: { ...U, uKc: { value: 1.2 } }, side: THREE.DoubleSide, ...MOLT,
     vertexShader: `${GLC} attribute vec4 aX4; attribute float aS; varying vec3 vP; varying float vS, vDen, vW;
       void main(){ float den; vP = carta(uIM * aX4, den); vDen = den; vS = aS; vW = aX4.w; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
-    fragmentShader: `uniform float uKc; varying vec3 vP; varying float vS, vDen, vW;
+    fragmentShader: `uniform float uKc, uNero; varying vec3 vP; varying float vS, vDen, vW;
       void main(){ if (vDen < 0.004) discard;
         vec3 n = normalize(cross(dFdx(vP), dFdy(vP))), v = normalize(cameraPosition - vP);
         // 256: il buio del toro e' quello della sua quota (la materia della luce): antracite alla base, poi grafite, e si
         // dirada salendo verso il «solo», fino a confondersi con la luce
         float c = abs(dot(n, v)), k = uKc * smoothstep(0.0, 0.75, c) * smoothstep(0.0, 0.2, vS) * pow(1.0 - clamp(vW, 0.0, 1.0), 1.6) * (1.0 - smoothstep(0.88, 1.0, vS));   // bordi sfumati, non un camino
-        gl_FragColor = vec4(exp(-k * vec3(1.0, 0.985, 0.94)), 1.0); }` }));
+        gl_FragColor = vec4(exp(-k * vec3(1.0, 0.985, 0.94)), uNero < 0.5 ? 1.0 : exp(-k)); }` }));
+  m.userData.tubo = true;
   const t = new THREE.Mesh(g, m); t.frustumCulled = false; t.renderOrder = 1; SL.add(t); return t;
 })();
 // ------------------------------------------------------------------ le diramazioni vere che proseguono nel corridoio
@@ -1748,7 +1964,7 @@ const FS_PUNTO = (add) => `uniform sampler2D uAtl; uniform float uF, uK; varying
     // un ovale a bordo sfumato, come i tondi dei fermi (non un rettangolo: sembrava un riquadro dell'interfaccia)
     float bordo = 1.0 - smoothstep(0.62, 1.0, length((vUv - 0.5) * 2.0));
     ${add ? 'gl_FragColor = vec4(clamp(img * 1.3, 0.0, 1.0) * uK * bordo, 1.0);'
-    : 'gl_FragColor = vec4(mix(vec3(1.0), negativo(uAtl, at, img) * 0.93, uK * bordo), 1.0);'} }`;
+    : 'gl_FragColor = segno(mix(vec3(1.0), negativo(uAtl, at, img) * 0.93, uK * bordo));'} }`;
 const puntoL = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mio(new THREE.ShaderMaterial({ uniforms: { ...U_ATL, uF: { value: 0 }, uK: { value: 1 } }, vertexShader: VS_PUNTO, fragmentShader: FS_PUNTO(false), ...MOLT })));
 const puntoS = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mio(new THREE.ShaderMaterial({ uniforms: { ...U_ATL, uF: { value: 0 }, uK: { value: 0 } }, vertexShader: VS_PUNTO, fragmentShader: FS_PUNTO(true), ...SOMMA })));
 puntoL.renderOrder = 8; SL.add(puntoL); puntoS.renderOrder = 8; puntoS.layers.set(L_PAGINA); puntoS.frustumCulled = false; scene.add(puntoS);
@@ -1854,7 +2070,7 @@ const FILO = (() => {
         float wpx = uLato < -0.5 ? 0.6 + 1.9 * vA : clamp(px, 0.7, 30.0);
         vPx = wpx;
         gl_Position = c + vec4(-d.y / asp, d.x, 0.0, 0.0) * (wpx * uPx * aS * c.w); }`,
-    fragmentShader: `uniform float uK, uLato, uR, uLontano; uniform vec3 uC; varying float vS, vOk, vA, vW, vAria, vVic, vU, vPx; varying vec3 vCol, vP;
+    fragmentShader: `${SEGNO} uniform float uK, uLato, uR, uLontano; uniform vec3 uC; varying float vS, vOk, vA, vW, vAria, vVic, vU, vPx; varying vec3 vCol, vP;
       float rumH(float n){ return fract(sin(mod(n, 1000.0) * 127.1 + 0.37) * 43758.5453); }
       float rum(float x){ float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return 2.0 * mix(rumH(i), rumH(i + 1.0), f) - 1.0; }
       void main(){ if (vOk < 0.5 || vVic < 0.002) discard; if (uLato > 0.5 && vW < 0.0) discard; if (uLato < -0.5 && vW > 0.0) discard;
@@ -1881,7 +2097,7 @@ const FILO = (() => {
         }
         vec3 col = mix(lin, fib, smoothstep(3.0, 9.0, px));
         if (min(col.r, min(col.g, col.b)) > 0.997) discard;
-        gl_FragColor = vec4(col, 1.0);`} }` }));
+        gl_FragColor = segno(col);`} }` }));
   const L = new THREE.Mesh(g, mat(false)), S2 = new THREE.Mesh(g, mat(true));
   for (const m of [L, S2]) { m.frustumCulled = false; m.renderOrder = 6; }
   S2.layers.set(L_PAGINA); SL.add(L); scene.add(S2);
@@ -1917,7 +2133,7 @@ const PELL = (() => {
         float bordo = smoothstep(0.0, 0.1, min(min(vUv.x, 1.0 - vUv.x) * 1.4222, min(vUv.y, 1.0 - vUv.y)));
         float k = (0.55 + 0.45 * vA) * vVic * uK * bordo;
         ${add ? 'gl_FragColor = vec4(clamp(img * 1.35, 0.0, 1.0) * k, 1.0);'
-    : 'gl_FragColor = vec4(mix(vec3(1.0), negativo(uAtl, at, img) * 0.94, k), 1.0);'} }` }));
+    : 'gl_FragColor = segno(mix(vec3(1.0), negativo(uAtl, at, img) * 0.94, k));'} }` }));
   const L = new THREE.Mesh(g, mat(false)), S2 = new THREE.Mesh(g, mat(true));
   for (const m of [L, S2]) { m.frustumCulled = false; m.renderOrder = 7; }
   S2.layers.set(L_PAGINA); SL.add(L); scene.add(S2);
@@ -1972,7 +2188,7 @@ const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -
   // i volumi blu come in una tavola anatomica a penna: chiaroscuro (luce dall'alto a sinistra), tratteggio che segue la
   // forma della cella (curve di livello nelle sue coordinate: e' legato alla materia, non allo schermo), piu' fitto e
   // incrociato nell'ombra, contorni blu. Restano trasparenti: si vede cio' che sta dietro.
-  fragmentShader: `uniform float cor; uniform vec3 uC; uniform vec2 uOmbra; uniform float uR, uLontano, uCorpo; varying vec2 vC; varying vec3 vP, vN; varying float vDen, vLetto, vCorpo; varying vec4 vX4;
+  fragmentShader: `${SEGNO} uniform float cor; uniform vec3 uC; uniform vec2 uOmbra; uniform float uR, uLontano, uCorpo; varying vec2 vC; varying vec3 vP, vN; varying float vDen, vLetto, vCorpo; varying vec4 vX4;
     // 250: i tratti non sono piu' trattini uguali da tavola tecnica: ogni tratto e' tirato a mano, entra e esce sottile
     // (pressione della penna), e la sua lunghezza (f) cresce nell'ombra
     float tratti(float h, float u, float f){             // linee a h intero, spezzate in tratti sfalsati lungo u
@@ -1990,6 +2206,8 @@ const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -
       // l'ombra si spegne dove il corpo volta (cosi' fra una cella e l'altra non resta uno scalino di tono: il confine lo
       // disegnano gli spigoli e il contorno a tratti)
       float tono = 1.0 - clamp(lr, 0.0, 1.0), ombra = smoothstep(uOmbra.x, uOmbra.y, lr) * smoothstep(0.05, 0.6, abs(dot(nr, v)));
+      // NERA: sulla carta scura il corpo si modella con le luci: il tratteggio passa dal lato in ombra a quello illuminato
+      if (uNero > 0.5) { tono = clamp(lr, 0.0, 1.0); ombra = smoothstep(0.2, 0.9, lr) * smoothstep(0.05, 0.6, abs(dot(nr, v))); }
       float h1 = dot(vX4, vec4(0.43, 0.61, -0.37, 0.55)) * 120.0, h2 = dot(vX4, vec4(-0.52, 0.18, 0.66, 0.5)) * 120.0;
       // 251: il tratteggio delle celle solo nell'ombra piena (prima da meta' tono: tratti paralleli su tutto il cielo, una
       // pioggia che faceva rete con le forme del possibile, ora disegnate anch'esse a tratteggio)
@@ -2021,7 +2239,7 @@ const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -
              * mix(vec3(1.0), b * 0.5, clamp((0.24 + 0.9 * carne) * tr, 0.0, 0.42) * k)   // il tratteggio, solo nell'ombra
              * mix(vec3(1.0), b * 0.55, 0.12 * vLetto * tl * k)                       // la memoria della lettura
              * mix(vec3(1.0), b * 0.6, 0.12 * sel * k);
-      gl_FragColor = vec4(c, 1.0); }` }));
+      gl_FragColor = uNero < 0.5 ? vec4(c, 1.0) : rendi(c, 0.5, 0.3); }` }));
 const SPIGOLI_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U }, side: THREE.DoubleSide, ...MOLT,
   vertexShader: `${GLC} uniform float uPx; attribute vec4 aA4, aB4; attribute float aE, aS; varying float vS, vOk; varying vec3 vP;
     void main(){
@@ -2033,9 +2251,9 @@ const SPIGOLI_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U }, side: THREE
       vec2 d = (cB.xy / cB.w - cA.xy / cA.w) * vec2(asp, 1.0); float l = length(d); d = l > 1e-9 ? d / l : vec2(1.0, 0.0);
       vOk *= 1.0 - smoothstep(0.2, 0.5, l);                                  // a un soffio dall'occhio: niente righe sullo schermo
       gl_Position = c + vec4(-d.y / asp, d.x, 0.0, 0.0) * (1.25 * uPx * aS * c.w); }`,
-  fragmentShader: `uniform vec3 uC; uniform float uR, uLontano; varying float vS, vOk; varying vec3 vP;
+  fragmentShader: `${SEGNO} uniform vec3 uC; uniform float uR, uLontano; varying float vS, vOk; varying vec3 vP;
     void main(){ if (vOk < 0.002) discard; float a = vOk * (1.0 - smoothstep(0.3, 1.0, abs(vS))) * 0.08 * exp(-max(length(vP - uC) - 2.0 * uR, 0.0) / (1.4 * uLontano));
-      gl_FragColor = vec4(mix(vec3(1.0), vec3(0.09, 0.1, 0.13), a), 1.0); }` }));
+      gl_FragColor = segno(mix(vec3(1.0), vec3(0.09, 0.1, 0.13), a)); }` }));
 const FONTE_T = 'Georgia, "Times New Roman", serif';
 function etichetta(testo, px = 40) {
   const c = document.createElement('canvas'), x = c.getContext('2d');
@@ -3597,25 +3815,25 @@ body.t4-indice #tasti.quieto ~ #t4-indice { opacity: 0.62; }   /* fermi, i numer
    cella), e attraversando una frontiera la filigrana prosegue e si trasforma con lo sguardo. Inchiostro per il testo */
 /* 251.6 («quando apro il testo dei numeri è un po' scattoso»): niente sfocatura dietro la carta. Il browser la
    ricalcolava a ogni fotogramma sulla scena che gira (la cella che viene davanti), insieme al cerchio che si apre */
-body.fuori #t4-lettura { background: rgba(239, 237, 235, 0.85); }
-body.fuori #t4-lettura .pagina { color: #252525; }
-body.fuori #t4-lettura h2, body.fuori #t4-lettura h3 { color: #171716; }
-body.fuori #t4-lettura .parte, body.fuori #t4-lettura .fonte, body.fuori #t4-lettura .accanto, body.fuori #t4-lettura figcaption { color: #636261; }
-body.fuori #t4-lettura .cit { color: #1c1c1c; }
-body.fuori #t4-lettura .firma, body.fuori #t4-lettura .firma + .fonte { color: #323231; }
-body.fuori #t4-lettura .cifra { background: repeating-linear-gradient(115deg, rgba(36, 36, 35, 0.82) 0 1.1px, rgba(36, 36, 35, 0) 1.1px 3.6px);
+body.fuori:not(.notte) #t4-lettura { background: rgba(239, 237, 235, 0.85); }
+body.fuori:not(.notte) #t4-lettura .pagina { color: #252525; }
+body.fuori:not(.notte) #t4-lettura h2, body.fuori:not(.notte) #t4-lettura h3 { color: #171716; }
+body.fuori:not(.notte) #t4-lettura .parte, body.fuori:not(.notte) #t4-lettura .fonte, body.fuori:not(.notte) #t4-lettura .accanto, body.fuori:not(.notte) #t4-lettura figcaption { color: #636261; }
+body.fuori:not(.notte) #t4-lettura .cit { color: #1c1c1c; }
+body.fuori:not(.notte) #t4-lettura .firma, body.fuori:not(.notte) #t4-lettura .firma + .fonte { color: #323231; }
+body.fuori:not(.notte) #t4-lettura .cifra { background: repeating-linear-gradient(115deg, rgba(36, 36, 35, 0.82) 0 1.1px, rgba(36, 36, 35, 0) 1.1px 3.6px);
   -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 0.7px rgba(36, 36, 35, 0.5); }
-body.fuori #t4-lettura .cerniera .frase { border-bottom-color: rgba(48, 48, 47, 0.22); }
-body.fuori #t4-lettura .cerniera .frase:hover, body.fuori #t4-lettura .cerniera .frase:focus-visible { border-bottom-color: rgba(48, 48, 47, 0.6); }
-body.fuori #t4-lettura .cerniera .acc { color: #0e1430; }
-body.fuori #t4-lettura .cerniera .margine { color: #7d7d7b; }
-body.fuori #t4-lettura .accanto button { color: #323231; text-decoration-color: rgba(48, 48, 47, 0.3); }
-body.fuori #t4-lettura .accanto button:hover, body.fuori #t4-lettura .accanto button:focus-visible { color: #101010; text-decoration-color: rgba(16, 16, 16, 0.7); }
-body.fuori #t4-lettura .passi button { color: #4e4e4d; }
-body.fuori #t4-lettura .passi button:hover, body.fuori #t4-lettura .passi button:focus-visible { color: #101010; }
-body.fuori #t4-lettura .chiudi { color: #252525; background: rgba(247, 245, 243, 0.75); border-color: rgba(48, 48, 47, 0.35); }
-body.fuori #t4-lettura figure canvas { box-shadow: 0 1px 10px rgba(43, 43, 42, 0.16); }
-body.fuori #t4-lettura .trasparenza { color: rgba(48, 48, 47, 0.1); }
+body.fuori:not(.notte) #t4-lettura .cerniera .frase { border-bottom-color: rgba(48, 48, 47, 0.22); }
+body.fuori:not(.notte) #t4-lettura .cerniera .frase:hover, body.fuori:not(.notte) #t4-lettura .cerniera .frase:focus-visible { border-bottom-color: rgba(48, 48, 47, 0.6); }
+body.fuori:not(.notte) #t4-lettura .cerniera .acc { color: #0e1430; }
+body.fuori:not(.notte) #t4-lettura .cerniera .margine { color: #7d7d7b; }
+body.fuori:not(.notte) #t4-lettura .accanto button { color: #323231; text-decoration-color: rgba(48, 48, 47, 0.3); }
+body.fuori:not(.notte) #t4-lettura .accanto button:hover, body.fuori:not(.notte) #t4-lettura .accanto button:focus-visible { color: #101010; text-decoration-color: rgba(16, 16, 16, 0.7); }
+body.fuori:not(.notte) #t4-lettura .passi button { color: #4e4e4d; }
+body.fuori:not(.notte) #t4-lettura .passi button:hover, body.fuori:not(.notte) #t4-lettura .passi button:focus-visible { color: #101010; }
+body.fuori:not(.notte) #t4-lettura .chiudi { color: #252525; background: rgba(247, 245, 243, 0.75); border-color: rgba(48, 48, 47, 0.35); }
+body.fuori:not(.notte) #t4-lettura figure canvas { box-shadow: 0 1px 10px rgba(43, 43, 42, 0.16); }
+body.fuori:not(.notte) #t4-lettura .trasparenza { color: rgba(48, 48, 47, 0.1); }
 body.fuori #gira { display: none; }   /* l'invito del sito a girare il telefono vale nella stanza: nella luce cadeva sui numeri */
 .t4-voce, .t4-confine { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; opacity: 0; will-change: transform, opacity;
   font: italic 15px/1.45 Georgia, 'Times New Roman', serif; color: #191918; text-align: center; max-width: 24em;
@@ -3625,15 +3843,15 @@ body.fuori #gira { display: none; }   /* l'invito del sito a girare il telefono 
 .t4-confine .acc { font-style: normal; text-transform: uppercase; letter-spacing: 0.16em; margin-right: -0.16em; font-size: 0.84em; color: #0e1430; }
 body.fuori #guida.quieto, body.fuori #tasti.quieto { opacity: 0.62; }   /* sulla carta un quarto di opacita' non si vede */
 /* 251.3 («renderei un pochino più trasparenti i bianchi»): nella luce i tasti chiari lasciano vedere di più quel che coprono */
-body.fuori #tasti button, body.fuori #modi button { background: rgba(247, 245, 243, 0.62); color: rgba(25, 25, 25, 0.94); border-color: rgba(48, 48, 47, 0.48); box-shadow: 0 1px 7px rgba(43, 43, 42, 0.12); }
-body.fuori #t4-passo { background: rgba(247, 245, 243, 0.72); }
-body.fuori #t4-rientra, body.fuori #t4-indietro { background: rgba(247, 245, 243, 0.56); }
-body.fuori #tasti button:hover, body.fuori #modi button:hover { color: #101010; border-color: rgba(48, 48, 47, 0.65); }
-body.fuori #tasti button.attivo, body.fuori #modi button.attivo, body.fuori #modi button.t4-attivo { background: rgba(33, 33, 33, 0.84); color: #f1efed; }
-body.fuori #modi button.attivo:not(.t4-attivo) { background: rgba(247, 245, 243, 0.62); color: rgba(25, 25, 25, 0.94); }
-body.fuori #leva, body.fuori #quota { background: radial-gradient(circle at 50% 50%, rgba(250, 248, 246, 0.5), rgba(224, 223, 220, 0.35) 70%); border-color: rgba(48, 48, 47, 0.3); }
-body.fuori #guida .segno, body.fuori #guida .anello { stroke: rgba(42, 41, 41, 0.45); }
-body.fuori #guida .pomo { background: radial-gradient(circle at 38% 34%, rgba(44, 43, 43, 0.9), rgba(62, 62, 61, 0.45) 46%, rgba(82, 81, 81, 0.1) 76%); }
+body.fuori:not(.notte) #tasti button, body.fuori:not(.notte) #modi button { background: rgba(247, 245, 243, 0.62); color: rgba(25, 25, 25, 0.94); border-color: rgba(48, 48, 47, 0.48); box-shadow: 0 1px 7px rgba(43, 43, 42, 0.12); }
+body.fuori:not(.notte) #t4-passo { background: rgba(247, 245, 243, 0.72); }
+body.fuori:not(.notte) #t4-rientra, body.fuori:not(.notte) #t4-indietro { background: rgba(247, 245, 243, 0.56); }
+body.fuori:not(.notte) #tasti button:hover, body.fuori:not(.notte) #modi button:hover { color: #101010; border-color: rgba(48, 48, 47, 0.65); }
+body.fuori:not(.notte) #tasti button.attivo, body.fuori:not(.notte) #modi button.attivo, body.fuori:not(.notte) #modi button.t4-attivo { background: rgba(33, 33, 33, 0.84); color: #f1efed; }
+body.fuori:not(.notte) #modi button.attivo:not(.t4-attivo) { background: rgba(247, 245, 243, 0.62); color: rgba(25, 25, 25, 0.94); }
+body.fuori:not(.notte) #leva, body.fuori:not(.notte) #quota { background: radial-gradient(circle at 50% 50%, rgba(250, 248, 246, 0.5), rgba(224, 223, 220, 0.35) 70%); border-color: rgba(48, 48, 47, 0.3); }
+body.fuori:not(.notte) #guida .segno, body.fuori:not(.notte) #guida .anello { stroke: rgba(42, 41, 41, 0.45); }
+body.fuori:not(.notte) #guida .pomo { background: radial-gradient(circle at 38% 34%, rgba(44, 43, 43, 0.9), rgba(62, 62, 61, 0.45) 46%, rgba(82, 81, 81, 0.1) 76%); }
 /* fuori il mouse e la casa non hanno senso: si nascondono; gli altri tasti di sinistra diventano dell'ipersfera */
 #t4-passo.gira-ora { opacity: 0.78; }
 #t4-indice .didascalia, #t4-passo .t i { display: none !important; }
@@ -3661,7 +3879,23 @@ body.fuori.t4-transito #modi button { opacity: 0.35; pointer-events: none; }
   font: italic 14px Georgia, 'Times New Roman', serif; letter-spacing: 0.02em; white-space: nowrap;
   color: rgba(32, 31, 31, 0.92); background: rgba(247, 245, 243, 0.8); border: 1px solid rgba(55, 54, 54, 0.2); border-radius: 14px; padding: 3px 11px 4px; }
 #t4-viaggio.visibile { opacity: 1; }
-body.fuori #modi button.t4-attivo.t4-fermo { background: rgba(247, 245, 243, 0.74); color: rgba(25, 25, 25, 0.95); box-shadow: inset 0 0 0 1.5px rgba(33, 33, 33, 0.8); }
+body.fuori:not(.notte) #modi button.t4-attivo.t4-fermo { background: rgba(247, 245, 243, 0.74); color: rgba(25, 25, 25, 0.95); box-shadow: inset 0 0 0 1.5px rgba(33, 33, 33, 0.8); }
+/* NERA: numeri, nome del viaggio, tasto attivo in campo scuro; il resto e' gia' lo stile della stanza */
+body.notte #t4-indice { color: rgba(226, 229, 235, 0.92); }
+body.notte #t4-indice button { border-color: rgba(176, 186, 206, 0.4); background: rgba(6, 7, 9, 0.84); color: rgba(226, 230, 238, 0.96); box-shadow: none; }
+body.notte #t4-indice button:hover, body.notte #t4-indice button:focus-visible { border-color: rgba(236, 240, 247, 0.85); color: #fff; }
+body.notte #t4-indice button.letta { border-color: rgba(214, 221, 234, 0.75); color: #fff; }
+body.notte #t4-indice button.corrente { background: rgba(224, 228, 236, 0.9); border-color: rgba(224, 228, 236, 0.9); color: #101114; }
+body.fuori.notte #tasti button, body.fuori.notte #modi button { background: rgba(6, 7, 9, 0.84); color: rgba(226, 230, 238, 0.96); border-color: rgba(176, 186, 206, 0.5); }
+body.fuori.notte #tasti button:hover, body.fuori.notte #modi button:hover { color: #fff; border-color: rgba(236, 240, 247, 0.8); }
+body.fuori.notte #modi button.t4-attivo { background: rgba(224, 228, 236, 0.88); color: #101114; border-color: rgba(224, 228, 236, 0.9); box-shadow: none; }
+body.fuori.notte #modi button.t4-attivo.t4-fermo { background: rgba(8, 9, 12, 0.7); color: #fff; box-shadow: inset 0 0 0 1.5px rgba(224, 228, 236, 0.85); }
+body.fuori.notte #modi button.attivo:not(.t4-attivo) { background: rgba(8, 9, 12, 0.6); box-shadow: none; }
+body.notte #t4-viaggio { color: rgba(236, 238, 242, 0.95); background: rgba(8, 9, 12, 0.72); border-color: rgba(176, 186, 206, 0.35); }
+body.notte .t4-voce, body.notte .t4-confine { color: #e6e8ec; text-shadow: 0 0 5px #000, 0 0 12px rgba(0, 0, 0, 0.9); }
+body.fuori.notte #guida .segno, body.fuori.notte #guida .anello { stroke: rgba(226, 231, 240, 0.8); }
+body.fuori.notte #leva, body.fuori.notte #quota { background: rgba(6, 7, 9, 0.8); }
+body.fuori.notte #guida.quieto, body.fuori.notte #tasti.quieto { opacity: 0.86; }
 body.fuori #segui { order: 1; } body.fuori #presente { order: 2; } body.fuori #dentro { order: 3; } body.fuori #giro { order: 4; } body.fuori #voltati { order: 5; }
 @media (max-height: 480px) { body.fuori #modi { left: 12px; bottom: 117px; grid-template-columns: repeat(5, 30px); } }
 @media (max-width: 560px) and (orientation: portrait) { body.fuori #modi { bottom: 184px; } }   /* sopra la musica */
@@ -4121,7 +4355,11 @@ const INK_B = B0c.map((v) => Math.round(255 * Math.max(0, 1 - (1 - v) * 2.2) * 0
     text-shadow: 0 0 2px rgba(var(--al, 241, 239, 237), 0.95), 0 0 9px rgba(var(--al, 241, 239, 237), 0.85), 0 0 22px rgba(var(--al, 241, 239, 237), 0.6); }
   .t4-cifra.chiara { background: repeating-linear-gradient(118deg, rgba(247, 245, 243, 0.92) 0 1.5px, rgba(247, 245, 243, 0) 1.5px 3.4px),
     repeating-linear-gradient(28deg, rgba(247, 245, 243, 0.45) 0 0.9px, rgba(247, 245, 243, 0) 0.9px 4.6px); -webkit-background-clip: text; background-clip: text;
-    -webkit-text-stroke: 1.2px rgba(247, 245, 243, 0.85); }`;
+    -webkit-text-stroke: 1.2px rgba(247, 245, 243, 0.85); }
+  /* NERA: la cifra incisa a punta d'argento, col blu dei contorni appena sotto; l'alone e' il nero della lastra */
+  .t4-cifra.notte { background: repeating-linear-gradient(118deg, rgba(206, 214, 236, 0.95) 0 1.5px, rgba(206, 214, 236, 0) 1.5px 3.4px),
+    repeating-linear-gradient(28deg, rgba(150, 168, 220, 0.5) 0 0.9px, rgba(150, 168, 220, 0) 0.9px 4.6px); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-stroke: 1.2px rgba(212, 219, 238, 0.9); text-shadow: 0 0 3px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.75); }`;
   document.head.appendChild(st);
 }
 // 256: il tono del fondo attorno a un punto della scena, come lo da' lo sfondo quando il «solo» e' all'infinito: la luce
@@ -4147,6 +4385,10 @@ function tonoCielo(P) {
 }
 TU4.tonoCielo = tonoCielo;
 function tonoCifra(c, P) {
+  // NERA: in campo scuro (e nella meta' scura del confronto) la cifra e' chiara sul nero
+  const nt = OTT.modo === 'nera' || (OTT.modo === 'confronto' && c.x >= OTT.x * innerWidth);
+  if (nt !== !!c.notte) { c.notte = nt; c.el.classList.toggle('notte', nt); }
+  if (nt) { c.al = c.al || '0, 0, 0'; return; }
   // l'alone ha il grigio del fondo, come scala() nello sfondo (257: niente piu' avorio al massimo della luce)
   const T = tonoCielo(P), Lc = U.uLuce.value, yL = 0.2126 * Lc.x + 0.7152 * Lc.y + 0.0722 * Lc.z;
   const al = [Lc.x, Lc.y, Lc.z].map((v) => 4 * Math.round(64 * Math.min(1, (1 + (v / yL - 1) * 0.12) * T * yL))).map((v) => Math.min(255, v)).join(', ');
@@ -4531,7 +4773,7 @@ function prima() {
   const sDentro = sDK < 0.002 ? 0 : sDK > 0.998 ? 1 : sDK; U.uDentro.value = sDentro;
   // nel buio della stanza vista da fuori il fermo e' sommesso: non deve bruciare la struttura ne' i fotogrammi delle pareti
   puntoL.visible = den > 0.01 && !buio; puntoS.material.uniforms.uK.value = buio && den > 0.01 ? (cavalca ? 0.75 : 0.3) * sDentro : 0;
-  tessi(nRel);
+  tessi(nRel); if (OTT.modo !== 'chiara') tessiFitta(nRel);
   MIO.visible = !!st4.anello && sDentro > 0; U_ANELLO.uDens.value = 0.85 * sDentro;
   GRIGLIA.S.uniforms.uK.value = 0.05 * sDentro; TRAMA.S.uniforms.uK.value = 0.09 * sDentro;
   SIGMA_D.S.uniforms.uK.value = 0.8 * sDentro; PELL.S.material.uniforms.uK.value = 0.4 * sDentro;
@@ -4556,6 +4798,40 @@ function prima() {
   try { eco(dt); } catch (err) { if (!TU4.ecoErr) { TU4.ecoErr = String(err); console.error('tu4 eco', err); } }
   if (TU4.parete) TU4.parete.passo();                                    // la carta della parete, una striscia per volta
 }
+// ================================================================== NERA: le due letture e il confronto
+// Lo stesso stato, la stessa camera, lo stesso fotogramma: si ridisegna la stessa scena con l'altra ottica. Nel confronto
+// la tela e' divisa da un confine: a sinistra il campo chiaro, a destra il campo scuro, nello stesso quadro.
+// Nella versione pubblicata c'e' la sola lettura in campo scuro (276): il confronto resta nella pagina di lavoro
+const OTT = { modo: 'nera', x: 0.5, prima: 'nera' };
+const SIGILLO = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true,   // alla fine l'alfa torna 1
+  vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }',
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor }));
+SIGILLO.frustumCulled = false; SIGILLO.renderOrder = 1000; SL.add(SIGILLO);
+// in campo scuro un segno copre quel che gli sta dietro: i fermi, il filo e la pellicola rispettano la profondita' delle
+// linee (in campo chiaro, dove tutto si moltiplica, non serve e resta com'era)
+const IN_PROFONDITA = [anelli, vivo, MIO, FILO.L, PELL.L, puntoL].map((o) => o.material);
+let letta = -1;
+function leggiIn(n) {
+  if (n === letta) return; letta = n; U.uNero.value = n;
+  for (const m of SEGNI) if (m.colorWrite) Object.assign(m, n ? (m.userData.tubo ? F_TUBO : F_SCURO) : F_CHIARO);
+  if (TU4.avorio && TU4.avorio.campo) Object.assign(TU4.avorio.campo.material, n ? F_SCURO : F_CAMPO);
+  for (const m of IN_PROFONDITA) m.depthTest = !!n;
+  SIGILLO.visible = FITTA.visible = !!n;
+}
+function disegnaLuce() {
+  if (OTT.modo !== 'confronto') { leggiIn(OTT.modo === 'nera' ? 1 : 0); RL.render(SL, camera); return; }
+  const s = RL.getSize(new THREE.Vector2()), x = Math.round(s.x * OTT.x);
+  RL.setScissorTest(true);
+  RL.setScissor(0, 0, x, s.y); leggiIn(0); RL.render(SL, camera);
+  RL.setScissor(x, 0, s.x - x, s.y); leggiIn(1); RL.render(SL, camera);
+  RL.setScissorTest(false);
+}
+function ottica(m) {
+  if (m !== OTT.modo && OTT.modo !== 'confronto') OTT.prima = OTT.modo;
+  OTT.modo = m; document.body.classList.toggle('notte', m !== 'chiara'); document.body.classList.toggle('t4-conf', m === 'confronto');
+  for (const c of CIFRE) c.tT = 0;
+}
+{ ottica(OTT.modo); TU4.OTT = OTT; TU4.ottica = ottica; TU4.leggiIn = leggiIn; }
 let leggeDa = 0, saltaL = 0;
 function dopo() {
   if (st4.modo === 'dentro' && gLuce <= 0.001) { if (!TU4.nero) { RL.setClearColor(0x000000, 1); RL.clear(); TU4.nero = true; } return; }
@@ -4568,7 +4844,7 @@ function dopo() {
   const sz = renderer.getSize(new THREE.Vector2()); if (cvL.width !== Math.round(sz.x * dpr) || cvL.height !== Math.round(sz.y * dpr)) RL.setSize(sz.x, sz.y, false);
   U.uPx.value = 1 / sz.y;
   camera.updateMatrixWorld(); U.uCam.value.copy(camera.position); U.uInvPV.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
-  RL.render(SL, camera);
+  disegnaLuce();
   if (TU4.cattura) TU4.cattura();
 }
 const farOrig = camera.far;

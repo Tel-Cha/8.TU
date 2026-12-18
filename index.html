@@ -45,11 +45,11 @@
   #t4-rientra.visibile, #t4-indietro.visibile { display: block; }
   #t4-rientra:hover, #t4-indietro:hover { color: #fff; border-color: rgba(255,255,255,0.55); }
   #t4-indietro::before { content: "\2039\00a0"; font-style: normal; opacity: 0.7; }
-  body.fuori #t4-passo { background: rgba(250,245,235,0.92); color: rgba(34,26,18,0.95); border-color: rgba(70,52,34,0.34);
+  body.fuori:not(.notte) #t4-passo { background: rgba(250,245,235,0.92); color: rgba(34,26,18,0.95); border-color: rgba(70,52,34,0.34);
     box-shadow: 0 0 0 1px rgba(255,250,240,0.5), 0 4px 22px rgba(70,48,24,0.18); }
-  body.fuori #t4-passo:hover { border-color: rgba(70,52,34,0.66); color: #140e08; }
-  body.fuori #t4-rientra, body.fuori #t4-indietro { color: rgba(52,38,26,0.88); background: rgba(250,245,235,0.74); border-color: rgba(70,52,34,0.26); }
-  body.fuori #t4-rientra:hover, body.fuori #t4-indietro:hover { color: #140e08; border-color: rgba(70,52,34,0.55); }
+  body.fuori:not(.notte) #t4-passo:hover { border-color: rgba(70,52,34,0.66); color: #140e08; }
+  body.fuori:not(.notte) #t4-rientra, body.fuori:not(.notte) #t4-indietro { color: rgba(52,38,26,0.88); background: rgba(250,245,235,0.74); border-color: rgba(70,52,34,0.26); }
+  body.fuori:not(.notte) #t4-rientra:hover, body.fuori:not(.notte) #t4-indietro:hover { color: #140e08; border-color: rgba(70,52,34,0.55); }
   @media (max-width: 1180px) { #t4-rientra, #t4-indietro { top: auto; bottom: 100%; transform: none; }
     #t4-rientra { left: 50%; margin: 0 0 6px 5px; } #t4-indietro { right: 50%; margin: 0 5px 6px 0; } }
   @media (max-width: 760px) { #t4-percorso { bottom: 150px; }
@@ -364,8 +364,8 @@
 </div>
 <div id="gira">gira il telefono in orizzontale</div>
 <video id="atl" src="atlante.mp4" playsinline loop preload="auto" style="display:none"></video>
-<script type="module" src="tu4_pre.js?v=76"></script>
+<script type="module" src="tu4_pre.js?v=77"></script>
 <script type="module" src="app.js?v=1712q"></script>
-<script type="module" src="tu4.js?v=76"></script>
+<script type="module" src="tu4.js?v=77"></script>
 </body>
 </html>
