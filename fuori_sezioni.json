@@ -1,0 +1,1191 @@
+{
+ "fonte": "TU.pdf dell’autore (Downloads), estratto da sezioni_pdf.py. Corretto il 18/12/2026 (C e T senza ρ, aste, ℓ^Σ, il «noi» segnalato al modello, contatori Ψ e tensegrità) e completato con la sezione 32, sull’ipersfera. Il PDF resta intatto.",
+ "sezioni": [
+  {
+   "id": "prologo",
+   "parte": "Prologo",
+   "titolo": "Prologo",
+   "blocchi": [
+    {
+     "t": "cit",
+     "x": "«La realtà è contraddizione e trasformazione, non una totalità compiuta. Una forma acquista consistenza attraverso rapporti che la sostengono, la contrastano e la modificano, senza esaurirsi in essa.»"
+    },
+    {
+     "t": "fonte",
+     "x": "Dal nucleo della TCS"
+    },
+    {
+     "t": "cit",
+     "x": "«Solo tu. Tu che nel parlare di certe cose hai sempre usato il noi. Solo tu.»"
+    },
+    {
+     "t": "p",
+     "x": "Poco più avanti, nella Sinossi, le due parole si scambiano di posto e fra loro cade una virgola."
+    },
+    {
+     "t": "cit",
+     "x": "«Te ne stavi lì, gettato davanti, tu, solo.»"
+    },
+    {
+     "t": "cit",
+     "x": "Fra «solo tu» e «tu, solo» corre la distanza che separa l’essere l’unico dall’essere solo. In Tu questa distanza si può percorrere."
+    },
+    {
+     "t": "p",
+     "x": "Il film scorre sulla parete interna di una sfera. Due immagini dello stesso istante possono allontanarsi tanto che per seguire la seconda bisogna dare le spalle alla prima. In due punti del film le immagini combaciano. Una volta su «noi». L’altra su «solo»."
+    },
+    {
+     "t": "p",
+     "x": "Al centro, dieci aste sospese in una trama di fibre luminose. Le fibre vengono dalle fotografie di una coltura di neuroni dell’ippocampo. Per registrare il mutare dei loro contatti sono occorse quindici ore. Nella sfera passano in settanta secondi."
+    },
+    {
+     "t": "p",
+     "x": "Fra i due tempi, quello del film e quello della coltura, lavora un modello costruito a partire dalla trattografia di un cervello umano. A ogni fotogramma il modello riceve parole, suoni e immagini. Da come li accoglie dipendono il cammino della luce lungo le fibre, l’equilibrio delle aste, la persistenza di un’immagine sulla parete."
+    },
+    {
+     "t": "p",
+     "x": "Del «noi» che intercorre fra i due «Solo tu» il modello conserva una traccia. Si può cancellarla, lasciando intatto il film, e aspettare che le due parole ritornino."
+    }
+   ]
+  },
+  {
+   "id": "1",
+   "parte": "I. L’OPERA",
+   "titolo": "Entrare",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Al primo ingresso lo sguardo sale fra le aste, attraverso due ordini di veli, verso il punto della sfera in cui sta passando il film. Di qui si è liberi di volare. Si possono seguire le immagini lungo la parete, entrare nel folto della struttura, accostarsi a una fibra fino a perdere di vista l’insieme."
+    },
+    {
+     "t": "p",
+     "x": "Anche da così vicino, qualcosa di quel che avviene sulla parete arriva fino a noi. Un colpo di tamburo, per esempio, scuote l’asta che abbiamo davanti. Se nel passare la urtiamo, la spinta percorre la rete in senso inverso. Lontano da noi, sul bordo di un’immagine, un punto si tende e si illumina."
+    },
+    {
+     "t": "p",
+     "x": "Dove il nostro corpo ha fatto ombra, la parete rimane per qualche tempo più scura."
+    }
+   ]
+  },
+  {
+   "id": "2",
+   "parte": "I. L’OPERA",
+   "titolo": "Le due bobine",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Il film dura settanta secondi. Sui suoi 1.750 fotogrammi scorrono, frase per frase, le settantadue parole che aprono la Sinossi, da «Tu,» a «un altro io». Si sentono una voce di donna che ride e canta, gli strumenti, i tuoni."
+    },
+    {
+     "t": "p",
+     "x": "Le immagini sono impresse su due bobine sovrapposte. Per un tratto scorrono insieme, poi slittano l’una rispetto all’altra. Misurato fotogramma per fotogramma, lo scarto raggiunge i 158,5 pixel. Si annulla in corrispondenza di «hai sempre usato il noi» e di «solo». La distanza che nella sfera obbliga a voltarsi ha origine qui, dentro il film."
+    },
+    {
+     "t": "p",
+     "x": "Torna la risata dell’inizio. Il film deve ancora finire e già, a orecchio, lo si sente ricominciare."
+    },
+    {
+     "t": "cit",
+     "x": "«Una ripresa può riarticolare ciò da cui parte: il ritorno non rende identici né l’origine raccontata né chi la racconta.»"
+    },
+    {
+     "t": "fonte",
+     "x": "Ricomposizione della TCS, 6.11"
+    }
+   ]
+  },
+  {
+   "id": "3",
+   "parte": "I. L’OPERA",
+   "titolo": "Quindici ore",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Seguendo lo stesso ramo da una fotografia alla successiva, si vede comparire un punto là dove prima non c’era. Più in là un altro si spegne. A distanza di ore, l’equilibrio fra i contatti eccitatori e quelli inibitori si mantiene, benché a sostenerlo siano, in parte, contatti diversi. È il fenomeno documentato dallo studio del 2026 da cui provengono le immagini di Tu. All’undicesimo giorno di coltura, neuroni dell’ippocampo di topo sono stati fotografati a intervalli di cinque minuti, per quindici ore. Allineando le 181 riprese si può seguire nel tempo lo stesso tratto di tessuto. Ogni ripresa comprende quattro canali. Il primo restituisce il corpo del neurone e le sue ramificazioni. Gli altri tre permettono di distinguere i due versanti di un possibile contatto. Dal lato di chi riceve, due proteine d’impalcatura, Homer1 e gefirina, contrassegnano rispettivamente le strutture postsinaptiche eccitatorie e inibitorie. Dal lato di chi trasmette, la sinaptobrevina 2 segnala la presenza delle vescicole presinaptiche. Dove i segnali dei due versanti si sovrappongono, nei limiti della risoluzione ottica, si può individuare un possibile contatto sinaptico. I pixel di queste fotografie forniscono a Tu la materia visibile. Lungo i rami che vi si distinguono passerà una luce il cui moto ha tutt’altra origine."
+    }
+   ]
+  },
+  {
+   "id": "4",
+   "parte": "I. L’OPERA",
+   "titolo": "Il film ricevuto",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "A ricevere il film è un modello a grande scala del cervello umano. L’anatomia della rete e le immagini della coltura provengono dunque da due fonti distinte. La prima è una ricostruzione delle vie di connessione ottenuta mediante risonanza magnetica di diffusione su un singolo partecipante e resa disponibile in pubblico dominio. Un atlante anatomico distingue 82 regioni corticali e sottocorticali. Per ciascuna delle 3.300 connessioni ricostruite, il modello considera entrambi i versi di percorrenza: 6.600 vie orientate. Dalla lunghezza dei fasci, espressa in millimetri, si ricavano i ritardi di conduzione. In ogni regione interagiscono due popolazioni, una eccitatoria e una inibitoria. La loro dinamica segue un modello classico a due popolazioni, con parametri tratti dalla letteratura sulla simulazione cerebrale. Il calcolo avanza di un millesimo di secondo per volta. Fra un fotogramma e il successivo compie quaranta passi. A nessuno di questi passi dispone del seguito del film."
+    },
+    {
+     "t": "sotto",
+     "x": "Le vie d’ingresso"
+    },
+    {
+     "t": "p",
+     "x": "Delle immagini si misurano trenta grandezze. I segnali raggiungono, nel modello, la corteccia visiva primaria e, per l’elaborazione della forma, le aree occipitale laterale, fusiforme e temporale inferiore."
+    },
+    {
+     "t": "p",
+     "x": "Del suono si misurano tredici grandezze. I segnali sono diretti al giro temporale trasverso, sede della corteccia uditiva primaria, e alla corteccia temporale superiore. La scansione ritmica interessa anche le aree motorie e il putamen."
+    },
+    {
+     "t": "p",
+     "x": "Le parole entrano quando appaiono sullo schermo. La via della lettura interessa le aree fusiforme e temporale inferiore di sinistra; la rete del linguaggio si estende, nello stesso emisfero, dal giro frontale inferiore ai giri temporali superiore e medio."
+    },
+    {
+     "t": "p",
+     "x": "Questa distribuzione segue le associazioni funzionali descritte in letteratura. È la via assegnata a ciascun ingresso nella simulazione. Di chi guarda il film non si registra l’attività cerebrale."
+    },
+    {
+     "t": "sotto",
+     "x": "La ripartizione"
+    },
+    {
+     "t": "p",
+     "x": "A ogni fotogramma le 82 regioni si dividono una quantità finita di accesso. La Teoria Computazionale del Sé (TCS) indica con W questa distribuzione. La somma delle quote è sempre uno. Il peso di una regione può crescere soltanto a spese di una o più delle altre."
+    },
+    {
+     "t": "p",
+     "x": "La rete R descrive lungo quali vie qualcosa si trasmette, con quale intensità e dove incontra un’inibizione. Un conto è quanto viene richiesto alla rete, un altro quanto essa può ammettere. La TCS chiama compressione, C, ciò che preme sulla forma e capacità tensiva, T, la possibilità di distribuire il carico. Non le riduce a un rapporto universale: nel modello si leggono l’una accanto all’altra, istante per istante. Quando la domanda eccede ciò che la rete può ammettere nelle condizioni presenti, una parte ne rimane non ammessa."
+    },
+    {
+     "t": "p",
+     "x": "Di quella domanda può restare qualcosa che pesa sulle decisioni successive. È la forma che assume qui il residuo, Ω. La Gamma della TCS formula in termini più generali la questione del rapporto fra un Sé e quanto in esso rimane disallineato: il Sé «non deve minimizzare l’intero Δ ma abitare una quota strutturale di disallineamento»."
+    },
+    {
+     "t": "sotto",
+     "x": "Il richiamo"
+    },
+    {
+     "t": "p",
+     "x": "Il modello è costruito in modo che, quando una frase ricompare, richiami la configurazione con cui l’aveva accolta la prima volta. A riceverla, ora, è una rete che nel frattempo ha attraversato altre parole, altri suoni, altre immagini."
+    },
+    {
+     "t": "cit",
+     "x": "«Solo tu.» «Tu che nel parlare di certe cose hai sempre usato il noi.» «Solo tu.»"
+    },
+    {
+     "t": "p",
+     "x": "La prima frase ha lasciato una memoria del modo in cui è stata ricevuta. La frase di mezzo ha lasciato anche una traccia della relazione: il «noi» è segnalato al modello come parola della relazione, e la traccia che ne conserva dura più a lungo delle parole. Si può intervenire sull’una senza cancellare l’altra."
+    },
+    {
+     "t": "p",
+     "x": "La prova consiste nel seguire due esecuzioni del modello. Al fotogramma 417, in una delle due si cancella la sola traccia del «noi». La memoria del primo «Solo tu» rimane intatta in entrambe."
+    },
+    {
+     "t": "p",
+     "x": "Per cinque fotogrammi, un quinto di secondo, la distribuzione dell’accesso e i flussi lungo le vie coincidono. Al fotogramma 422 ricompare «Solo tu». È allora che i due andamenti si separano. I contatori mostrano la differenza, calcolata sull’insieme delle 82 regioni."
+    },
+    {
+     "t": "cit",
+     "x": "Si è tolto qualcosa al «noi». Il luogo in cui se ne avverte la mancanza è il «tu»."
+    },
+    {
+     "t": "p",
+     "x": "La Gamma chiama configurazionale una memoria che «conserva trasformazioni di W/R, coalizioni, gate, costi, portatori e risultati». La prova che ne propone «è controfattuale: modificare una traccia globale cambia il comportamento della configurazione anche a membri localmente invariati». In Tu la prova riguarda il modello. Il film proiettato nelle due esecuzioni è identico, fino all’ultimo fotogramma."
+    }
+   ]
+  },
+  {
+   "id": "5",
+   "parte": "I. L’OPERA",
+   "titolo": "Dalla parola alla sinapsi",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Novantatré volte, nel corso del film, una luce si accende nella coltura. Venti attacchi vengono dalle parole, quaranta dalla musica, trentatré dalle immagini."
+    },
+    {
+     "t": "p",
+     "x": "Si può distinguere l’origine di una luce dal punto in cui nasce. Le parole entrano sempre per lo stesso fascio di rami, la musica per un altro. Le immagini entrano dal corpo della cellula."
+    },
+    {
+     "t": "p",
+     "x": "Da lì in poi la luce può percorrere soltanto i rami che si vedono nelle fotografie. Quanto si spingerà lontano, a che velocità, dove si arresterà, dipende dalla capacità disponibile, dall’inibizione e dal costo del passaggio in quell’istante. La geometria è della coltura, la dinamica è del modello, il tempo è del film."
+    },
+    {
+     "t": "p",
+     "x": "Le immagini portano sui rami il colore che hanno nell’istante dell’attacco. Le parole, quello delle lettere in sovraimpressione. La musica prende in prestito il colore della luce che trova accanto a sé."
+    }
+   ]
+  },
+  {
+   "id": "6",
+   "parte": "I. L’OPERA",
+   "titolo": "Che cosa tiene sospese le aste",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Dieci aste stanno sospese senza mai toccarsi. Se ne seguiamo una da un capo all’altro, a entrambe le estremità troviamo fibre tese. Qualunque sia l’asta da cui siamo partiti, per sapere che cosa la regge dovremo percorrere l’intera rete."
+    },
+    {
+     "t": "p",
+     "x": "È il principio della tensegrità. Le aste possono soltanto spingere, i cavi soltanto tirare. Non sempre spingono: l’asta del mutamento, per gran parte del giro, resta scarica. Quattro aste rispondono alle parole, tre alla musica, tre alle immagini. Al crescere della domanda di un linguaggio, le aste che gli corrispondono si allungano e spingono. A distribuire la spinta provvedono 130 cavi: 68 scendono dai veli della coltura, 24 collegano le aste fra loro, 38 raggiungono la parete."
+    },
+    {
+     "t": "p",
+     "x": "La tensione iniziale si ricava dall’analisi dell’equilibrio delle strutture reticolari, imponendo che i cavi possano soltanto tirare e le aste soltanto spingere. Poi, per 1.750 volte nel corso di un giro, si ricalcola l’equilibrio della rete elastica. Basta che si allunghi una delle aste della musica perché cambino anche le condizioni in cui le aste delle parole sostengono il proprio carico."
+    },
+    {
+     "t": "sotto",
+     "x": "Come leggere le aste"
+    },
+    {
+     "t": "p",
+     "x": "A guardarle da vicino, le aste sono fasci di neuriti, i prolungamenti delle cellule nervose. Anche i cavi conservano il profilo dei neuriti tracciati nelle fotografie. Le aste spingono fra due ordini di veli luminosi: in alto la coltura, in basso lo strato del «tu»."
+    },
+    {
+     "t": "p",
+     "x": "Quattro aste portano le scritte del film. Nelle altre sei, fra i neuriti di ciascun fascio, una fibra disegna un grafico. Alla base dell’asta si legge che cosa misura: per la musica, suono, bassi e acuti; per le immagini, luminanza, mutamento e contrasto."
+    },
+    {
+     "t": "cit",
+     "x": "Segui, per esempio, la fibra dei bassi. Da un capo all’altro dell’asta ci sono tutti e settanta i secondi del film. La posizione lungo l’asta indica l’istante; lo scarto laterale della fibra, l’intensità dei bassi in quell’istante. Un punto più luminoso percorre la curva al passo del film. È l’istante presente. Dietro di lui il tratto già percorso resta acceso. Più avanti, in una luce tenue, puoi vedere il profilo di un suono che devi ancora sentire."
+    },
+    {
+     "t": "p",
+     "x": "A ogni attacco della musica si accendono i punti corrispondenti sulle tre curve del suono. Lo stesso accade sulle altre tre a uno stacco d’immagine, e lungo le quattro aste del testo all’ingresso delle parole."
+    },
+    {
+     "t": "p",
+     "x": "Su una fibra si legge l’intera durata del film. Nella luce delle altre si legge quanto l’asta spinge in questo istante. A ogni fotogramma la rete ritrova il suo equilibrio. Quando la musica la sollecita di più, le sue tre aste si allungano e la spinta si trasmette, lungo i cavi, fino alle aste delle immagini e delle parole. Dove la spinta si attenua, il fascio si fa più tenue. Anche se la scritta rimane la stessa, cambia ciò che la tiene sospesa."
+    },
+    {
+     "t": "p",
+     "x": "Nella Carta 04, dedicata all’interno del Sé, la compressione C riassume ciò che preme sulla forma: vincoli esterni, incompatibilità interne, urti, scadenze. T esprime la capacità di distribuire il carico, mantenere la pluralità interna e trovare per il residuo nuove possibilità d’integrazione. «La tensegrità è una relazione portante», si legge nella Ricomposizione. A parità di carico e di risorse, due strutture possono sostenere sollecitazioni molto diverse per il solo modo in cui se le trasmettono."
+    },
+    {
+     "t": "p",
+     "x": "La Carta distingue due movimenti. La chiusura compressiva può ridurre rapidamente l’errore concentrando l’accesso e irrigidendo la rete. L’integrazione tensiva distribuisce l’accesso, accresce la connettività, trasforma parte del residuo in struttura. Ai lati dello schermo, il numero effettivo delle regioni fra cui si ripartisce l’accesso, N = exp H(W), permette di seguire il restringersi e l’allargarsi della partecipazione."
+    }
+   ]
+  },
+  {
+   "id": "7",
+   "parte": "I. L’OPERA",
+   "titolo": "Quanto dura una parete",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Lo sfondo della sfera è il nero del film. Su quel fondo, anche dopo che un’immagine è passata, si distinguono i tre tempi di una superficie fosforescente."
+    },
+    {
+     "t": "p",
+     "x": "Per un secondo e mezzo la luce segue l’immagine come una scia."
+    },
+    {
+     "t": "p",
+     "x": "Su un tempo di sei secondi si attenuano il chiarore della struttura e la luce dei punti in cui i fasci tirano la parete. Quanto di questa luce si conserva dipende dalla traccia che il «noi» ha lasciato nel modello. Una frase del film modifica così la persistenza della luce anche dove le lettere non si leggono più."
+    },
+    {
+     "t": "p",
+     "x": "Più in fondo, appena visibile, rimane per la durata di un giro il disegno dei passaggi sulla sfera. A scrivere questo strato sono le fotografie della coltura. Soltanto quando si passa da una ripresa alla successiva, cinque minuti più tardi nel tempo del laboratorio, un nuovo segno si deposita sulla parete."
+    },
+    {
+     "t": "p",
+     "x": "La TCS pensa il vivente come un’unità che produce se stessa insieme al proprio confine. «Il confine è un lavoro, non una parete. La delimitazione si mantiene attraverso scambi, selezioni, compensazioni e ritorni.» In Tu proprio alla parete spetta questo lavoro. Nel tempo che impiega a lasciar svanire una luce, un’altra può già averla raggiunta. Il lavoro allostatico, scrive la Ricomposizione, «rende la frontiera un incontro temporale, non soltanto spaziale»."
+    }
+   ]
+  },
+  {
+   "id": "8",
+   "parte": "I. L’OPERA",
+   "titolo": "La lacerazione abitabile",
+   "blocchi": [
+    {
+     "t": "cit",
+     "x": "Da che parte si trova il film?"
+    },
+    {
+     "t": "p",
+     "x": "Quando le bobine coincidono, basta indicare un punto. Quando lo scarto è massimo, il punto alle nostre spalle è una risposta altrettanto esatta di quello che abbiamo davanti."
+    },
+    {
+     "t": "p",
+     "x": "A ciascuno dei due estremi c’è il fotogramma intero. A mancare, da qualunque parte ci si volti, è la vista dell’altro. E per quanto rapidamente ci si volti, nel tempo che occorre a compiere il gesto il film è andato avanti."
+    },
+    {
+     "t": "p",
+     "x": "«Integrare la contraddizione può significare darle una forma abitabile, non conciliarla.» Nella sfera si abita precisamente l’intervallo fra due immagini del medesimo istante."
+    },
+    {
+     "t": "p",
+     "x": "La Gamma fa nascere il movimento «da una contraddizione che costringe la forma a trasformarsi». È una trasformazione che non si compie una volta per tutte: «non c’è Aufhebung finale della non-coincidenza»; «ogni sintesi locale produce nuovo residuo, nuovo costo, nuova frontiera». Anche il coincidere delle due immagini, al «noi» e al «solo», ha una durata. Il film prosegue."
+    }
+   ]
+  },
+  {
+   "id": "9",
+   "parte": "I. L’OPERA",
+   "titolo": "L’elica",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Nella prima metà del film l’immagine scende lungo la sfera, avvolgendola a elica. Nella seconda risale. La via del ritorno è sfasata di 150 gradi rispetto a quella dell’andata."
+    },
+    {
+     "t": "p",
+     "x": "Si può seguire un particolare, per esempio l’inclinazione di una riga di scrittura. Lungo il percorso l’immagine viene trasportata parallelamente alla superficie, senza che le si imprima alcuna rotazione sul proprio piano. Dopo settanta secondi è di nuovo al punto di partenza. La riga è inclinata di sessanta gradi rispetto a prima."
+    },
+    {
+     "t": "p",
+     "x": "Questa rotazione si chiama olonomia. Dipende dalla curvatura della superficie e dal cammino compiuto. Sulla sfera la si può calcolare dall’area orientata racchiusa dal percorso. Con uno sfasamento di 180 gradi, lungo queste eliche, la rotazione al ritorno sarebbe nulla. Ai 150 gradi del percorso di Tu corrispondono i sessanta gradi che si leggono sull’immagine."
+    },
+    {
+     "t": "p",
+     "x": "La Gamma dà lo stesso nome a «un trasporto semantico chiuso nel quale un contenuto attraversa trasformazioni, ritorna sul proprio punto d’ingresso e ne modifica le condizioni di leggibilità senza perdere ogni vincolo d’identità». Nella sfera, al ritorno della prima riga, anche per leggere le stesse parole bisogna orientarsi di nuovo."
+    },
+    {
+     "t": "p",
+     "x": "C’è poi ciò che il percorso ha lasciato sul posto. L’immagine torna inclinata su una superficie che trattiene ancora, debolmente, i passaggi del giro precedente. È un secondo modo in cui il cammino entra nel presente. Il Documento Madre lo chiama isteresi: «Non si “torna come prima”. Si torna a una nuova configurazione che assomiglia alla precedente.»"
+    }
+   ]
+  },
+  {
+   "id": "10",
+   "parte": "I. L’OPERA",
+   "titolo": "Il passo delle immagini piccole",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Quando il film occupa la parete, si può entrare con lo sguardo in un dettaglio fino a non riconoscere più la scena a cui appartiene. Sopra l’immagine grande ne viaggiano due di piccolo formato, in cui il fotogramma si lascia vedere per intero. Anche queste si sdoppiano secondo lo scarto delle bobine, riportato alle loro dimensioni. Sulla sfera si muovono così tre coppie di immagini."
+    },
+    {
+     "t": "cit",
+     "x": "A tutte è dato lo stesso fotogramma. A ciascuna è dato un passo diverso."
+    },
+    {
+     "t": "p",
+     "x": "Le grandi avanzano al tempo del film. Per seguire il moto delle piccole occorre guardare i due tracciati a margine dello schermo. Sono due proiezioni della traiettoria che il modello percorre, istante per istante, nello spazio dei suoi stati. A ciascuna proiezione corrisponde una coppia di immagini piccole. Il tratto che la coppia percorre sull’elica dipende da quanto cammino compie il modello in quella proiezione."
+    },
+    {
+     "t": "p",
+     "x": "Dove lo stato varia appena, l’immagine piccola indugia. Dove le variazioni si fanno ampie, può raggiungere la grande e passarle davanti. Il sorpasso avviene nello spazio: di quel che il film mostrerà fra un secondo, nemmeno l’immagine più veloce sa ancora nulla."
+    },
+    {
+     "t": "p",
+     "x": "Quando le due piccole si incontrano hanno percorso la stessa frazione del giro. Nulla, in quell’incontro, assicura che due stati vicini in proiezione siano equivalenti in tutte le altre dimensioni. Al principio di ogni giro, in ogni caso, le immagini ripartono insieme."
+    },
+    {
+     "t": "cit",
+     "x": "«Sincronia non significa simultaneità uniforme. Una forma tiene insieme processi rapidi e lenti.»"
+    },
+    {
+     "t": "fonte",
+     "x": "Ricomposizione della TCS, 2.21"
+    }
+   ]
+  },
+  {
+   "id": "11",
+   "parte": "I. L’OPERA",
+   "titolo": "Il margine di un’immagine",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "I 38 cavi che nel calcolo raggiungono la parete hanno, nella sfera, l’aspetto di fasci di cinque fibre ciascuno. Stretti all’asta, si aprono a ventaglio verso la superficie. Ogni fibra segue il profilo di un neurite della coltura."
+    },
+    {
+     "t": "p",
+     "x": "Le terminazioni più vicine a un’immagine ne prendono il margine là dove comincia a sfumare. La seguono con un ritardo di un secondo e mezzo, la durata della scia. Quando l’immagine si sdoppia, si dividono fra le due copie. Ciascuna resta legata a una sola immagine finché un’altra non esercita una trazione sensibilmente maggiore."
+    },
+    {
+     "t": "p",
+     "x": "Dove il fascio si innesta sulla parete si vede un punto di luce. Più il fascio tira, più il punto risplende e più la superficie si tende verso di esso, trascinando con sé il fotogramma e le tracce che gli stanno sotto."
+    },
+    {
+     "t": "p",
+     "x": "Il film ha caricato le aste. Attraverso le fibre, le aste hanno deformato l’immagine. Ora è la posizione dell’immagine a orientare le fibre."
+    }
+   ]
+  },
+  {
+   "id": "12",
+   "parte": "I. L’OPERA",
+   "titolo": "La scossa",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Sul primo «Tu» si sente un tuono. L’attacco rilevato nel suono cade a 0,15 secondi dall’inizio; il tuono, nel montaggio, a 0,17."
+    },
+    {
+     "t": "p",
+     "x": "Nel corso del film si distinguono quattordici colpi, fra tamburo e tuono. Per individuarli si separa con filtri mediani la componente percussiva da quella armonica e si cercano, fra 25 e 160 hertz, i bruschi aumenti di energia."
+    },
+    {
+     "t": "p",
+     "x": "A ogni colpo, dal centro della sfera parte una spinta. Le estremità delle aste cedono ciascuna di quanto le consentono i cavi a cui è legata. Per un istante cambiano le tensioni di tutta la rete. Mentre la struttura si riassesta, una scarica corre lungo i neuriti, dalle aste ai veli e alla parete. Raggiunto il terminale, la luce accende il punto d’innesto e la parete si tende."
+    },
+    {
+     "t": "p",
+     "x": "A un colpo corrisponde un solo lampo. Fra il centro e la superficie si può seguirne il tragitto."
+    }
+   ]
+  },
+  {
+   "id": "13",
+   "parte": "I. L’OPERA",
+   "titolo": "A chi si parla",
+   "blocchi": [
+    {
+     "t": "cit",
+     "x": "«Tu, mi hai ridotto a un tu e quindi a un altro io.»"
+    },
+    {
+     "t": "p",
+     "x": "Il primo «tu» è colui a cui si parla. Il secondo, quello preceduto dall’articolo, è chi sta parlando. Basta lo spazio di una frase perché la stessa parola passi dall’uno all’altro. Ogni volta che il film si rivolge a un «tu», il velo inferiore, ricavato da un’altra regione della coltura, passa da un chiarore appena percettibile alla piena intensità. Fra questo velo e quello superiore premono le aste. La parola che accende il velo sollecita anche le quattro aste che portano le scritte del film. Tutta la rete si riassesta. La Ricomposizione descrive così la nominazione: «Nominare modifica rapporti. Un nome può rendere distinguibile qualcosa che veniva confuso con altro, trasformare un problema in richiesta, una presenza in destinatario». Quanto di una relazione a due può accadere in un solo sistema nervoso? Il calcolo di Tu avviene alla scala di un singolo sistema nervoso, ℓ^Σ = 1. È la scala a cui il film approda. Il «noi» è una coppia, ℓ^Σ = 2, e il film la riduce «a un tu e quindi a un altro io». Tu rappresenta questo passaggio, e il sorgere di un nuovo ℓ^Σ = 1, dall’interno di uno dei due: della coppia sopravvive soltanto la traccia che la relazione vi ha lasciato. Gli mancano l’altro, la sua risposta e la possibilità di negoziare insieme il confine fra loro. Il contatore della scala non misura questa differenza: indica il luogo in cui avviene il calcolo."
+    }
+   ]
+  },
+  {
+   "id": "14",
+   "parte": "I. L’OPERA",
+   "titolo": "L’ombra",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Passando fra le aste si può spostarle. La variazione di tensione si trasmette ai cavi e affiora nei punti di luce sulla sfera. Le immagini si tendono. Le più piccole, intanto, si raddrizzano lentamente secondo la verticale di chi le guarda. Fra la parete e le fibre che la illuminano si interpone il nostro corpo. Se ci spostiamo e ci voltiamo a guardare il punto in cui eravamo, vi troviamo ancora un poco della nostra ombra. Occorre che la luce ripassi perché la differenza si attenui. Di noi l’opera conosce la posizione e la direzione dello sguardo. Le bastano per darci un peso, per lasciarci fare ombra e per conservare qualcosa della nostra presenza dopo che ci siamo mossi. Non ne deduce che cosa proviamo. È il corpo che, nelle parole della Gamma, «paga il campo». Per la TCS, il corpo vivo porta nel mondo i propri vincoli. Con gli altri, con la lingua, con le istituzioni e con la storia, concorre a costituire il Sé che di quel mondo fa esperienza."
+    }
+   ]
+  },
+  {
+   "id": "15",
+   "parte": "I. L’OPERA",
+   "titolo": "Ai margini dello sguardo",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "I contatori permettono di seguire il calcolo mentre se ne attraversano gli effetti. Il blu e il rosso provengono da due fotogrammi del film. La tinta dell’immagine corrente modula il passaggio dall’uno all’altro. Come nelle bande matematiche del film, il blu indica ciò che passa, il rosso ciò che oppone resistenza o comporta un costo."
+    },
+    {
+     "t": "sotto",
+     "x": "W · Accesso"
+    },
+    {
+     "t": "p",
+     "x": "Come si ripartisce l’accesso fra le 82 regioni e a quante regioni di uguale peso equivale, di volta in volta, quella ripartizione. È la miscela W(t) della Carta 04."
+    },
+    {
+     "t": "sotto",
+     "x": "R · Trasporto e inibizione"
+    },
+    {
+     "t": "p",
+     "x": "Quanto scorre e quanto viene frenato lungo le vie del grafo pesato R(t). Nella Gamma la rete descrive i rapporti di sostegno, inibizione e dipendenza, il costo e il trasporto."
+    },
+    {
+     "t": "sotto",
+     "x": "C e T · Carico e capacità"
+    },
+    {
+     "t": "p",
+     "x": "La domanda rivolta alla rete e la sua possibilità di sostenerla nelle condizioni presenti, in due profili affiancati; accanto, istante per istante, il loro rapporto e la domanda rifiutata. Il rapporto non ha una soglia universale: la stessa domanda pesa diversamente secondo come la rete distribuisce il carico."
+    },
+    {
+     "t": "sotto",
+     "x": "Ω · Residuo"
+    },
+    {
+     "t": "p",
+     "x": "Quanta domanda rimane operante senza essere stata ammessa. Nella Carta 04, «contenitore operativo per il non chiuso»."
+    },
+    {
+     "t": "sotto",
+     "x": "Ψ · Sintesi di scala"
+    },
+    {
+     "t": "p",
+     "x": "Quanto si perde quando si tenta di descrivere il comportamento dell’intera rete attraverso una sua sintesi. Se due configurazioni hanno lo stesso numero effettivo di regioni fra cui si distribuisce l’accesso e ricevono sollecitazioni analoghe, avranno anche lo stesso seguito? In rosso si vede quanto rimane imprevedibile disponendo della sola sintesi; in blu quanto rimane aggiungendo quattro coordinate dello stato. In questo modello, una parte consistente della differenza sopravvive a entrambe le descrizioni."
+    },
+    {
+     "t": "sotto",
+     "x": "H · Memoria configurazionale"
+    },
+    {
+     "t": "p",
+     "x": "La traccia della relazione e la distanza fra i due andamenti del modello, con la traccia e senza."
+    },
+    {
+     "t": "sotto",
+     "x": "Spazio degli stati"
+    },
+    {
+     "t": "p",
+     "x": "Due viste della medesima traiettoria. Qui si legge il passo delle immagini piccole."
+    },
+    {
+     "t": "sotto",
+     "x": "Tempi"
+    },
+    {
+     "t": "p",
+     "x": "Le ore della coltura, i passi del calcolo, il persistere della relazione, il ritmo dell’adattamento."
+    },
+    {
+     "t": "sotto",
+     "x": "Tensegrità"
+    },
+    {
+     "t": "p",
+     "x": "La distribuzione delle forze fra aste e cavi, ricalcolata a ogni fotogramma e mentre ci si muove."
+    },
+    {
+     "t": "sotto",
+     "x": "Scala"
+    },
+    {
+     "t": "p",
+     "x": "Il sistema in cui avviene il calcolo, ℓ^Σ = 1, la scala a cui il film approda. Della coppia, ℓ^Σ = 2, vi giunge soltanto la traccia."
+    }
+   ]
+  },
+  {
+   "id": "16",
+   "parte": "II. LA TEORIA",
+   "titolo": "La consistenza di una forma",
+   "blocchi": [
+    {
+     "t": "cit",
+     "x": "Come può durare una forma se cambiano proprio i rapporti a cui deve la sua consistenza? E come può, nel durare, arrivare a trasformare le condizioni che le consentono di esistere?"
+    },
+    {
+     "t": "p",
+     "x": "La Teoria Computazionale del Sé raccoglie le due domande in una sola formulazione:"
+    },
+    {
+     "t": "cit",
+     "x": "«La realtà è contraddizione e trasformazione, non una totalità compiuta. Una forma acquista consistenza attraverso rapporti che la sostengono, la contrastano e la modificano, senza esaurirsi in essa. La TCS ricostruisce come questa composizione diventi capace di continuare, agire e trasformarsi, fino a modificare le condizioni e la grammatica della propria costituzione.»"
+    },
+    {
+     "t": "p",
+     "x": "La questione si pone per un sistema nervoso, per una coppia, per un’infrastruttura, per una forma collettiva. A ciascuna scala occorre stabilire che cosa possa avere accesso, che cosa lo sostenga o lo inibisca, quali sollecitazioni possa reggere l’insieme, quanto vi persista di ciò che non riesce a integrare. Cambiano, di scala in scala, i tempi, i modi in cui un rapporto si realizza e le prove che permettono di riconoscerlo."
+    },
+    {
+     "t": "cit",
+     "x": "In Tu la differenza si può cogliere in una sola parola. Il «noi» dura sullo schermo per il tempo di una scritta. La traccia che lascia nel calcolo ha un tempo proprio. La relazione di cui la scritta parla ha una storia che nessuno dei due tempi basta a contenere."
+    }
+   ]
+  },
+  {
+   "id": "17",
+   "parte": "II. LA TEORIA",
+   "titolo": "Sette tesi",
+   "blocchi": [
+    {
+     "t": "sotto",
+     "x": "Il centro"
+    },
+    {
+     "t": "p",
+     "x": "«Il Sé non viene assunto come centro precedente ai rapporti.» La Gamma descrive l’interno di un Sé come un’ecologia di località funzionali. Ciascuna svolge una funzione e «non è un piccolo soggetto». Si distribuiscono fra loro l’attenzione, l’accesso, il potere di veto, la memoria, il peso sull’esito. Chi coordina «non è il vincitore della competizione fra località»: coordinare significa poter trasformare il regime dell’insieme."
+    },
+    {
+     "t": "p",
+     "x": "La sfera ha un centro geometrico. Da quel centro non si governa nulla. Nessuna asta regge le altre; nessun punto della parete ha il privilegio di essere il luogo del film."
+    },
+    {
+     "t": "sotto",
+     "x": "La tenuta"
+    },
+    {
+     "t": "p",
+     "x": "Una struttura che regge oggi un carico può cedere domani sotto lo stesso peso, se nel frattempo è cambiato il modo in cui lo distribuisce. Vale anche l’inverso. La Ricomposizione intitola un suo passaggio «Tenersi è trasformare la distribuzione di carichi, capacità e resti». La tensegrità rende visibile il lavoro che può costare, a una forma, anche solo il restare riconoscibile."
+    },
+    {
+     "t": "sotto",
+     "x": "Il residuo"
+    },
+    {
+     "t": "p",
+     "x": "La parte di una richiesta che non trova accoglienza può modificare le condizioni in cui verrà accolta la prossima. È difficile dire che stia semplicemente “fuori”, se ha già conseguenze all’interno. Il contatore Ω segue questa persistenza nel modello. Sulla parete, la lacerazione fra le bobine dà una figura sensibile a quanto in una forma può rimanere aperto."
+    },
+    {
+     "t": "sotto",
+     "x": "La storia"
+    },
+    {
+     "t": "p",
+     "x": "«Il passato opera dentro il presente.» Due configurazioni uguali per i valori che osserviamo ora possono rispondere diversamente alla medesima sollecitazione se il percorso ha modificato soglie, legami, costi o capacità. La prova sul secondo «Solo tu» isola una di queste differenze. L’ombra che indugia sulla parete e la rotazione dell’immagine al ritorno offrono, per vie fisiche diverse, due figure dell’isteresi."
+    },
+    {
+     "t": "sotto",
+     "x": "Le scale"
+    },
+    {
+     "t": "p",
+     "x": "Del contatto sinaptico la fotografia conserva la prossimità fra segnali. Delle quindici ore conserva 181 istanti. Della coppia il calcolo conserva una traccia in un solo sistema. Per capire che cosa attraversa le scale occorre poter dire, con altrettanta precisione, che cosa non passa."
+    },
+    {
+     "t": "sotto",
+     "x": "Il linguaggio"
+    },
+    {
+     "t": "p",
+     "x": "Per la TCS il linguaggio forma chi lo attraversa e può uscirne a sua volta trasformato. «I registri non sono soltanto modi diversi di rivestire un contenuto», avverte la Ricomposizione. Una parola, un suono e un’immagine impegnano vie diverse, e da questa differenza dipende la ripartizione delle possibilità comuni. In questo senso «la forma può essere parte dell’operazione»."
+    },
+    {
+     "t": "sotto",
+     "x": "La genesi"
+    },
+    {
+     "t": "p",
+     "x": "Una configurazione può accogliere molto di nuovo e continuare a operare secondo la medesima grammatica. La genesi investe quella grammatica. Cambia ciò che la configurazione «riesce a distinguere, comporre e trasformare», senza che per questo debba cancellare la propria storia."
+    },
+    {
+     "t": "p",
+     "x": "Dell’elica la Ricomposizione osserva che «una proiezione può mostrare un cerchio, un’altra un avanzamento». La domanda della trascesa si pone al ritorno. È mutato soltanto ciò che si incontra lungo il percorso, o il cammino compiuto ha cambiato anche le vie per le quali si può proseguire?"
+    }
+   ]
+  },
+  {
+   "id": "18",
+   "parte": "II. LA TEORIA",
+   "titolo": "Dodici tempi",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Quanto dura un istante in Tu? Fra due fotogrammi il calcolo avanza di quaranta passi. Fra due riprese successive della coltura, sullo schermo trascorrono poco meno di quattro decimi di secondo; in laboratorio, cinque minuti. Nel tempo che impiega una scia a spegnersi, la struttura trova decine di equilibri diversi."
+    },
+    {
+     "t": "p",
+     "x": "Le dodici durate si leggono a partire dai processi a cui appartengono."
+    },
+    {
+     "t": "sotto",
+     "x": "Nel modello"
+    },
+    {
+     "t": "voce",
+     "x": "1 millisecondo Un passo del calcolo."
+    },
+    {
+     "t": "voce",
+     "x": "10 millisecondi Il tempo proprio delle popolazioni eccitatorie e inibitorie."
+    },
+    {
+     "t": "voce",
+     "x": "Circa 0,3 secondi La distribuzione dell’accesso."
+    },
+    {
+     "t": "voce",
+     "x": "2,8 secondi La riserva."
+    },
+    {
+     "t": "voce",
+     "x": "4,8 secondi Il residuo."
+    },
+    {
+     "t": "voce",
+     "x": "14 secondi La traccia della relazione."
+    },
+    {
+     "t": "sotto",
+     "x": "Nel film e nella sfera"
+    },
+    {
+     "t": "voce",
+     "x": "40 millisecondi Un fotogramma, un equilibrio della struttura."
+    },
+    {
+     "t": "voce",
+     "x": "1,5 secondi La scia e il ritardo con cui i terminali seguono le immagini."
+    },
+    {
+     "t": "voce",
+     "x": "6 secondi La memoria intermedia della parete."
+    },
+    {
+     "t": "voce",
+     "x": "70 secondi Un giro del film, il palinsesto sulla sfera, il ritorno ruotato."
+    },
+    {
+     "t": "sotto",
+     "x": "Nella coltura"
+    },
+    {
+     "t": "voce",
+     "x": "5 minuti L’intervallo fra due fotografie."
+    },
+    {
+     "t": "voce",
+     "x": "15 ore L’intera osservazione."
+    },
+    {
+     "t": "p",
+     "x": "La Gamma scrive che i tempi delle diverse scale «non sono commensurabili senza perdita». La parete, per esempio, riceve il ritmo della coltura proprio attraverso la compressione che ne altera la durata. Dei cinque minuti fra due fotografie conserva l’intervallo che separa due iscrizioni successive. Di ciò che può essere accaduto ai singoli contatti in quei cinque minuti, le fotografie non dicono nulla."
+    },
+    {
+     "t": "p",
+     "x": "Anche nello spazio si passa fra ordini diversi: dalle proteine segnalate dai marcatori al ramo, dal ramo alla cellula; dai fasci di sostanza bianca alle regioni cerebrali; dalle fibre della struttura al corpo di chi la attraversa. La coppia introduce una variazione di un altro ordine. Per passare da uno a due non basta allargare il campo visivo. Bisogna poter dar conto di una reciprocità."
+    }
+   ]
+  },
+  {
+   "id": "19",
+   "parte": "III. LA SCIENZA",
+   "titolo": "Eccitazione e inibizione",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Nelle fotografie della coltura si possono contare contatti di tipo diverso. In un circuito si può studiare come l’attività di grandi popolazioni di cellule eccitatorie e inibitorie si bilanci per effetto delle loro interazioni. Il rapporto fra i contatti e l’equilibrio dell’attività sono due grandezze distinte. Si può conoscere il primo senza aver misurato la seconda."
+    },
+    {
+     "t": "p",
+     "x": "Tu attinge a entrambi gli ordini di ricerca. Della coltura conserva la distribuzione mutevole dei contatti. Nelle 82 regioni del modello calcola l’interazione fra le due popolazioni. Al centro della sfera, la tensione dei cavi e la compressione delle aste danno forma meccanica a una questione che le accomuna: come forze di segno diverso possano sostenere un equilibrio anche mentre mutano i singoli rapporti."
+    }
+   ]
+  },
+  {
+   "id": "20",
+   "parte": "III. LA SCIENZA",
+   "titolo": "La durata di una mappa",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Nell’ippocampo, la popolazione di cellule che rappresenta un luogo familiare cambia di giorno in giorno. Eppure, per settimane, è possibile ricavare dall’attività di quella popolazione una mappa accurata del luogo."
+    },
+    {
+     "t": "p",
+     "x": "Anche nel cervello adulto, spine dendritiche e bottoni sinaptici compaiono e scompaiono. Accostati alle quindici ore della coltura, questi fenomeni permettono di precisare la questione dell’identità. Se si cerca ciò che permane soltanto nell’elenco degli elementi presenti il primo giorno, può sfuggire la durata della mappa."
+    }
+   ]
+  },
+  {
+   "id": "21",
+   "parte": "III. LA SCIENZA",
+   "titolo": "Memoria e orientamento",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Da un caso clinico degli anni Cinquanta si conosce il ruolo delle strutture dell’ippocampo nella formazione di nuovi ricordi. Nel 1971, sempre nell’ippocampo, si scoprono cellule che si attivano di preferenza quando l’animale occupa una certa posizione nello spazio. Sono le cellule di luogo. In un’area vicina, la corteccia entorinale, le cellule a griglia disegnano con la loro attività una trama regolare di posizioni. Le scoperte relative a questo sistema di orientamento sono valse il Nobel per la medicina nel 2014."
+    },
+    {
+     "t": "p",
+     "x": "Nella sfera, per ritrovare un’immagine, ci si orienta anche grazie alla luce che ne ricorda il passaggio. I rami che si attraversano nel cercarla provengono da neuroni dell’ippocampo."
+    }
+   ]
+  },
+  {
+   "id": "22",
+   "parte": "III. LA SCIENZA",
+   "titolo": "La tensione nei neuriti",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "In una serie di misurazioni dirette compiute negli anni Ottanta, 81 neuriti su 82 risultano in tensione. La rete di actina sostiene la trazione; i microtubuli portano parte del carico di compressione. Nel 2013 la microscopia a super-risoluzione rivela lungo gli assoni una successione di anelli di actina, connessi da molecole di spettrina, a intervalli di circa 190 nanometri."
+    },
+    {
+     "t": "p",
+     "x": "La tensegrità è uno dei modelli proposti per descrivere l’architettura meccanica della cellula. A una scala maggiore, si è ipotizzato che la tensione lungo assoni e dendriti contribuisca alla morfologia del sistema nervoso, fino alla formazione delle pieghe corticali."
+    },
+    {
+     "t": "p",
+     "x": "La fibra che in Tu va dall’asta alla parete conserva la curva di un neurite fotografato. La tensione che la percorre appartiene invece all’equilibrio delle dieci aste. Dalla fotografia si ricava il profilo del ramo; per conoscere la forza che esercita nella sfera occorre calcolare l’intera struttura."
+    }
+   ]
+  },
+  {
+   "id": "23",
+   "parte": "III. LA SCIENZA",
+   "titolo": "Il connettoma",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "La trattografia di diffusione permette di ricostruire in vivo, a partire dalle immagini di risonanza magnetica, il decorso di fasci di fibre nella sostanza bianca. Le connessioni fra regioni delineano la rete strutturale del cervello, il connettoma."
+    },
+    {
+     "t": "p",
+     "x": "I modelli dinamici costruiti su queste reti consentono di prevedere alcuni aspetti della connettività funzionale a riposo. Piattaforme aperte di simulazione ne rendono condivisibili i metodi e i parametri. In Tu l’anatomia di un singolo partecipante dà al calcolo una geografia precisa: stabilisce quali vie siano disponibili e quanto tempo richieda percorrerle. L’attività che si propaga lungo quelle vie è simulata."
+    }
+   ]
+  },
+  {
+   "id": "24",
+   "parte": "III. LA SCIENZA",
+   "titolo": "La traiettoria",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Per descrivere lo stato di una rete a un dato istante servono molte coordinate. Se si considera ogni stato come un punto, il succedersi degli stati traccia un cammino. Lo studio delle varietà neurali cerca le strutture di dimensione minore entro cui si organizza il movimento di popolazioni molto numerose."
+    },
+    {
+     "t": "p",
+     "x": "In Tu due proiezioni rendono visibile il cammino del modello. Una variazione che si sviluppa quasi per intero nelle direzioni visibili nella prima può lasciare la seconda pressoché immobile. Sulla sfera, intanto, un’immagine piccola prende il largo e l’altra rimane indietro."
+    }
+   ]
+  },
+  {
+   "id": "25",
+   "parte": "III. LA SCIENZA",
+   "titolo": "Due proprietà della sfera",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Si immagini un cilindro che avvolge esattamente la sfera. Due piani orizzontali ritagliano sul cilindro e sulla sfera fasce di uguale area. Il risultato, noto dall’antichità, vale tanto all’equatore quanto in prossimità dei poli. Facendo variare uniformemente la quota lungo l’elica, a intervalli di tempo uguali corrispondono fasce di uguale superficie. Il passaggio del film si distribuisce così sull’intera parete. La seconda proprietà riguarda l’orientamento. Sulla sfera, lungo un cammino chiuso, il trasporto parallelo produce una rotazione pari, in radianti, all’area orientata racchiusa dal percorso divisa per il quadrato del raggio, a meno di giri interi. È la geometria che permette di descrivere la rotazione apparente del piano di oscillazione di un pendolo libero nel corso della giornata. In fisica, alla stessa famiglia di fenomeni appartiene la fase geometrica. La prima proprietà regola la distribuzione dell’immagine sulla parete. La seconda permette di leggere, nell’inclinazione di una riga, il cammino che l’ha riportata fin qui."
+    }
+   ]
+  },
+  {
+   "id": "26",
+   "parte": "III. LA SCIENZA",
+   "titolo": "Il peso di una regione",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Se le 82 regioni avessero tutte la stessa quota di accesso, il loro numero effettivo sarebbe 82. Se una sola disponesse dell’intero accesso, sarebbe uno. Fra questi due estremi, N = exp H(W) esprime la diversità della distribuzione W come numero di regioni di pari peso. In ecologia, la stessa misura permette di confrontare comunità nelle quali le specie sono presenti in proporzioni diverse. Il confronto fra domanda e capacità viene dall’ingegneria delle strutture, dove permette di situare una sollecitazione rispetto al limite di ciò che può sostenerla. In Tu domanda e capacità restano due profili distinti, senza una soglia comune. Come si modifica quel limite nel tempo? L’allostasi descrive una regolazione in cui, per mantenersi in vita, l’organismo cambia il proprio assetto. Il carico allostatico è il costo che può imporre al corpo il protrarsi di una difesa. Da qui l’importanza, nella TCS, del tempo in cui una sollecitazione incontra una frontiera. Un’ultima misura viene dall’analisi del suono. La separazione armonico-percussiva a filtri mediani permette di individuare nel brano gli attacchi che mettono in moto la struttura. Il momento della scossa si ricava dalla registrazione. La sua ampiezza dipende anche da ciò che, nel momento in cui il colpo arriva, tiene già in tensione la rete."
+    }
+   ]
+  },
+  {
+   "id": "27",
+   "parte": "IV. LA COMPOSIZIONE",
+   "titolo": "Un solo presente",
+   "blocchi": [
+    {
+     "t": "cit",
+     "x": "Come dare a un fotogramma l’estensione di un luogo e conservargli l’intimità di un’immagine che si possa tenere tutta, per un istante, nello sguardo?"
+    },
+    {
+     "t": "p",
+     "x": "In Tu ciò che occupa la sfera è sempre il fotogramma presente. La sua estensione avvolge chi guarda; il piccolo formato gli restituisce la scena intera. Fra l’una e l’altra scala rimane riconoscibile lo stesso istante, perfino quando le sue copie si trovano ai capi opposti della stanza. La solitudine di quell’unica immagine cresce con il numero dei luoghi in cui la si incontra."
+    },
+    {
+     "t": "p",
+     "x": "Il fotogramma grande sfuma lungo una superellisse. Oltre il margine, la sua stessa luce, molto diffusa, prosegue sulla superficie curva. L’immagine piccola si dissolve appena, all’orlo; dove è buia lascia trasparire la parete. Un contorno netto basterebbe a ritagliare uno schermo nella sfera. Qui, invece, proprio nella zona in cui diventa difficile stabilire dove finisca l’immagine, le fibre fanno presa."
+    },
+    {
+     "t": "p",
+     "x": "Il nero della stanza è il nero del film. Su di esso si distinguono la luce che arriva, quella che la parete trattiene, il chiarore dei veli e i punti in cui i fasci tirano. Il colore di una scritta può correre lungo un ramo, quello di un fotogramma passare ai contatori. Un tuono, che ha il suo posto esatto nel suono, guadagna un’estensione nel tempo che il lampo impiega a raggiungere la parete."
+    },
+    {
+     "t": "p",
+     "x": "Anche il volo ha una sua inerzia. Al gesto impresso con il mouse, con la tastiera, con i comandi sullo schermo o con le dita, lo sguardo e il passo rispondono con un lieve ritardo. In prossimità della parete il moto rallenta e piega lungo la superficie. Si può costeggiare un’immagine."
+    },
+    {
+     "t": "p",
+     "x": "Nel browser il film prosegue secondo il proprio montaggio. Intanto la struttura si assesta, la luce percorre i rami, i tre strati della parete si imprimono e si cancellano. La posizione da cui guardiamo e l’ombra che lasciamo entrano nel calcolo della scena mentre la attraversiamo."
+    },
+    {
+     "t": "p",
+     "x": "La risata torna puntuale. Il luogo in cui ci sorprende, stavolta, dipende anche da noi."
+    }
+   ]
+  },
+  {
+   "id": "28",
+   "parte": "V. VERSO UNA SCRITTURA DEI RAPPORTI",
+   "titolo": "Che cosa ricorda una frase",
+   "blocchi": [
+    {
+     "t": "cit",
+     "x": "Del primo «Solo tu», che cosa ritorna insieme alle parole?"
+    },
+    {
+     "t": "p",
+     "x": "Teniamo ferme le parole e le immagini. Per la sola durata del primo «Solo tu» diamo al modello, in ordine inverso, la sequenza dei valori che descrivono il suono. Nessun valore è aggiunto o soppresso. Dal termine del primo «Solo tu» in avanti, anche i dati acustici arrivano nello stesso ordine nelle due esecuzioni."
+    },
+    {
+     "t": "p",
+     "x": "Al secondo «Solo tu» le regioni si dividono l’accesso in modo diverso."
+    },
+    {
+     "t": "p",
+     "x": "Potrebbe essere la coda della perturbazione sonora. Ripetiamo allora il confronto, cancellando in entrambe le esecuzioni la memoria del primo «Solo tu». Questa volta lasciamo intatta la traccia del «noi»."
+    },
+    {
+     "t": "p",
+     "x": "Appena prima che la frase ricompaia, i due confronti danno lo stesso esito. Quando ricompare, la differenza fra le risposte all’una e all’altra sequenza sonora è molto più marcata se il modello ha conservato memoria del primo episodio. La variazione è piccola, e riguarda la simulazione. Conta il momento in cui torna a farsi sentire: occorre che ritornino le parole perché riacquisti peso l’ordine in cui erano passati i suoni."
+    },
+    {
+     "t": "cit",
+     "x": "Per cambiare il modo in cui il secondo «Solo tu» viene accolto si può lasciare intatta ogni sua sillaba e intervenire nella musica del primo."
+    },
+    {
+     "t": "p",
+     "x": "La prossimità fra una parola e un suono, così fertile nel montaggio, qui si prolunga ben oltre il tratto in cui li percepiamo insieme. Anche a distanza, ciascuno può modificare le condizioni che l’altro troverà al suo arrivo. Hanno vie d’ingresso e aste distinte, eppure si spartiscono un accesso finito, impegnano le medesime riserve, lasciano tracce in una rete comune."
+    },
+    {
+     "t": "p",
+     "x": "Dove finisce, allora, il primo «Solo tu»? Nel montaggio, al fotogramma 234. Per seguire fino in fondo ciò che vi si è composto fra una frase, un suono e un’immagine, bisogna oltrepassare il «noi» e arrivare almeno al fotogramma 422."
+    },
+    {
+     "t": "p",
+     "x": "Un rapporto può così avere inizio in una materia e farsi leggibile in un’altra. Del colpo di tamburo si può seguire l’attacco nel suono, la propagazione nella luce, l’effetto nella trazione di una fibra. Della domanda che eccede la capacità si possono leggere il peso nelle aste, la misura nei contatori, il costo nel rosso di un indicatore. Nessuna di queste letture esaurisce le altre."
+    },
+    {
+     "t": "p",
+     "x": "La Ricomposizione domanda se un termine, «attraversando registri e applicazioni», possa tornare trasformato «pur mantenendo un raccordo riconoscibile con l’ingresso». Sulla sfera la domanda ha la figura di una riga di scrittura che torna inclinata. Fra i due «Solo tu» investe il senso stesso della ripetizione."
+    },
+    {
+     "t": "p",
+     "x": "L’essere umano, scrive la TCS, è parlato e formato prima di disporre delle parole. Eppure «attraverso quelle parole e contro i loro assetti può anche aprire ciò che prima non era articolabile». La Ricomposizione ne trae una conseguenza: «il nuovo può costituire i propri termini, non soltanto collegarli»."
+    },
+    {
+     "t": "cit",
+     "x": "All’orecchio, il suono è finito da tempo. Dove metteremo il punto, se a raccoglierne l’ultima inflessione è una frase che dobbiamo ancora leggere?"
+    }
+   ]
+  },
+  {
+   "id": "29",
+   "parte": "V. VERSO UNA SCRITTURA DEI RAPPORTI",
+   "titolo": "Il dato, il calcolo, la composizione",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Fra le due bobine si misurano al massimo 158,5 pixel. Fra due immagini sulla parete si può trovare il diametro della sfera. La misura del primo intervallo viene dal film. Che per abbracciare il secondo sia necessario voltarsi è una decisione della composizione."
+    },
+    {
+     "t": "p",
+     "x": "Allo stesso modo, le fotografie danno i profili dei neuriti e i segnali dei marcatori. La trattografia dà la rete anatomica di riferimento. Dal film provengono le scritte, le misure del suono e delle immagini, lo scarto fra le bobine istante per istante."
+    },
+    {
+     "t": "p",
+     "x": "Il calcolo individua gli attacchi percussivi, determina la dinamica delle popolazioni e la traiettoria del modello, confronta le risposte in presenza o in assenza di una traccia, risolve l’equilibrio della struttura, segue la relazione fra le bobine nell’ipersfera."
+    },
+    {
+     "t": "p",
+     "x": "Alla composizione appartengono la sfera e l’elica, le dimensioni delle immagini, il modo in cui le proiezioni ne regolano il passo, la portata dei terminali e la cedevolezza della parete. Le appartengono la durata delle memorie, il modo in cui l’attività della rete si traduce in velocità e colore della luce, l’intensità del lampo e del tremito, il peso e l’ombra concessi a chi entra. Fuori, le appartengono la carta che porta l’ipersfera nello spazio della stanza, la luce, il tratto degli anelli e delle celle."
+    },
+    {
+     "t": "p",
+     "x": "La distinzione riguarda anche la lettura teorica. Una fotografia permette di riconoscere un ramo. Un calcolo permette di stabilire quanto tira il fascio a cui presta la sua curva. Per dire in che senso quella tensione riguardi la tenuta di un Sé occorre un argomento."
+    },
+    {
+     "t": "p",
+     "x": "Nota alla prova del §28. Si inverte la sequenza dei soli ingressi acustici ai fotogrammi 157–234. Il confronto misura la distanza in variazione totale fra le due distribuzioni dell’accesso, ossia la metà della somma degli scarti assoluti sulle 82 regioni. Nei fotogrammi 422–504 la distanza media è 0,002724 con la memoria del primo episodio e 0,0000548 se al fotogramma 417 si cancella quel solo episodio. Nella prova del §4, allo stesso fotogramma, si cancella invece la traccia della relazione."
+    }
+   ]
+  },
+  {
+   "id": "30",
+   "parte": "V. VERSO UNA SCRITTURA DEI RAPPORTI",
+   "titolo": "Misure di un giro",
+   "blocchi": [
+    {
+     "t": "sotto",
+     "x": "Film"
+    },
+    {
+     "t": "voce",
+     "x": "70 secondi, 1.750 fotogrammi, 72 parole della Sinossi."
+    },
+    {
+     "t": "voce",
+     "x": "2 bobine, 158,5 pixel di scarto massimo."
+    },
+    {
+     "t": "voce",
+     "x": "93 attacchi: 20 delle parole, 40 della musica, 33 delle immagini."
+    },
+    {
+     "t": "voce",
+     "x": "14 colpi di tamburo e di tuono."
+    },
+    {
+     "t": "sotto",
+     "x": "Coltura"
+    },
+    {
+     "t": "voce",
+     "x": "15 ore, 181 riprese a intervalli di 5 minuti."
+    },
+    {
+     "t": "voce",
+     "x": "4 canali: il neurone e tre marcatori sinaptici."
+    },
+    {
+     "t": "sotto",
+     "x": "Modello"
+    },
+    {
+     "t": "voce",
+     "x": "82 regioni, 3.300 connessioni, 6.600 direzioni di percorrenza."
+    },
+    {
+     "t": "voce",
+     "x": "43 misure audiovisive: 13 del suono, 30 dell’immagine."
+    },
+    {
+     "t": "voce",
+     "x": "40 passi di un millesimo di secondo per fotogramma."
+    },
+    {
+     "t": "sotto",
+     "x": "Sfera"
+    },
+    {
+     "t": "voce",
+     "x": "10 aste, 130 cavi, 1.750 equilibri."
+    },
+    {
+     "t": "voce",
+     "x": "3 coppie di immagini: 2 immagini grandi e 4 piccole."
+    },
+    {
+     "t": "voce",
+     "x": "3 tempi di persistenza della parete: 1,5 secondi, 6 secondi, 70 secondi."
+    },
+    {
+     "t": "voce",
+     "x": "60 gradi di rotazione al ritorno."
+    },
+    {
+     "t": "voce",
+     "x": "12 tempi, dal millesimo di secondo alle quindici ore."
+    },
+    {
+     "t": "sotto",
+     "x": "Ipersfera"
+    },
+    {
+     "t": "voce",
+     "x": "2 metà: la stanza buia e la luce."
+    },
+    {
+     "t": "voce",
+     "x": "6 giri del film nel filo della relazione, 3 soli momenti in cui attraversa la parete."
+    },
+    {
+     "t": "voce",
+     "x": "720 gradi: il giro di un’immagine lungo un anello."
+    },
+    {
+     "t": "cit",
+     "x": "Un corpo con la sua ombra."
+    }
+   ]
+  },
+  {
+   "id": "31",
+   "parte": "V. VERSO UNA SCRITTURA DEI RAPPORTI",
+   "titolo": "Il posto del «tu»",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Si può tornare ai due istanti in cui le bobine combaciano e guardare, questa volta, le immagini piccole."
+    },
+    {
+     "t": "p",
+     "x": "Al «noi» sono tanto vicine che quasi si coprono. Al «solo» dopo la virgola, mentre le immagini grandi tornano a essere una, le piccole sono ormai lontane l’una dall’altra. Lo scarto fra le bobine è identico nei due punti: zero. Nella distanza fra le piccole si legge, invece, il cammino che la rete ha compiuto fra una parola e l’altra."
+    },
+    {
+     "t": "cit",
+     "x": "«Tu, mi hai ridotto a un tu e quindi a un altro io.»"
+    },
+    {
+     "t": "p",
+     "x": "L’ultima parola è «io». Si sente una risata. Il film ricomincia dal punto in cui era cominciato. Noi, forse, siamo altrove."
+    },
+    {
+     "t": "firma",
+     "x": "Tu,"
+    },
+    {
+     "t": "fonte",
+     "x": "KLEIS per TER"
+    }
+   ]
+  },
+  {
+   "id": "32",
+   "parte": "VI. FUORI",
+   "titolo": "L’ipersfera",
+   "blocchi": [
+    {
+     "t": "p",
+     "x": "Dalla stanza si può uscire. Si attraversa la parete dalla parte della propria ombra e ci si trova nella luce. Di lì la stanza appare come una sfera buia sospesa, con la struttura dentro."
+    },
+    {
+     "t": "p",
+     "x": "Fuori si vede di che cosa è fatta la distanza fra le due bobine. A ogni fotogramma la posizione di un’immagine rispetto all’altra sulla parete è una rotazione. Le rotazioni, contate in modo che un giro intero non riporti al punto di partenza, formano una sfera in quattro dimensioni: l’ipersfera. È uno spazio chiuso e senza bordi, come la superficie di una sfera, con una dimensione in più. Il film vi traccia un filo, un punto per ogni istante. Dove il montaggio taglia, il filo si strappa."
+    },
+    {
+     "t": "p",
+     "x": "Per mostrarla nello spazio della stanza la si proietta da un suo punto, come certe carte geografiche proiettano la Terra da un polo. La carta conserva gli angoli e porta le sfere in sfere o in piani. La stanza è una metà dell’ipersfera, quella buia. Il centro, dove sta la struttura, è il punto in cui le bobine coincidono: il «noi». La parete è il luogo in cui distano mezzo giro, quando due immagini dello stesso istante stanno agli antipodi della sfera; dove lo scarto è massimo, la relazione tocca la parete. Oltre comincia la metà di luce. Il suo punto più lontano, che la carta porta all’infinito, è l’altra coincidenza: le immagini tornano una, ma fra loro si è compiuto un giro intero. Dal «noi», al primo giro, il filo vi arriva sul «solo»."
+    },
+    {
+     "t": "p",
+     "x": "Seguito per sei giri del film, il filo attraversa la parete sei volte, sempre negli stessi tre momenti. Al primo giro esce nella luce quando al «tu,» di «gettato davanti, tu,» succede «solo.», e rientra su «mi hai ridotto». Al giro seguente esce su «a un tu». Tre giri più tardi ripete gli stessi passaggi in senso inverso: dove usciva rientra, dove rientrava esce. Perturbando la misura dello scarto, questi istanti si spostano di non più di tre decimi di secondo."
+    },
+    {
+     "t": "p",
+     "x": "Nella luce, ogni frase del film è un anello: le relazioni che si ottengono da quella dell’istante facendo ruotare l’immagine nel proprio piano. Lungo l’anello l’immagine della frase gira due volte su se stessa prima di tornare uguale. Gli anelli sono cerchi di Hopf: ciascuno è concatenato con tutti gli altri, e nessuno si può sfilare."
+    },
+    {
+     "t": "p",
+     "x": "La superficie tessuta è fatta di questi anelli, uno ogni quattro fotogrammi. Lungo il filo corre la pellicola, un fotogramma ogni dieci, stampato in negativo e a tratto: è una scelta della resa. Ogni colpo di tamburo o di tuono manda un’onda dal «noi» verso il «solo»."
+    },
+    {
+     "t": "p",
+     "x": "Le sezioni di questo testo abitano la metà di luce come celle, dalla prima, accanto alla parete, all’ultima, vicino al «solo». La grandezza di ciascuna varia di poco con la sua lunghezza. Toccandone il titolo la si legge."
+    },
+    {
+     "t": "p",
+     "x": "La struttura non esce nella luce. Tre suoi rami, tracciati dalle fotografie con le loro vere diramazioni, proseguono in un corridoio di buio che parte dalla stanza lungo l’anello del «noi», verso le sfere successive del percorso della Sinossi. Il loro posto c’è; le sfere restano aperte."
+    },
+    {
+     "t": "p",
+     "x": "Il primo passo, «Esci dall’ombra», porta dalla stanza alla luce. Il secondo, «Rovescia dentro e fuori», fa ruotare l’ipersfera nella quarta dimensione per un giro intero: a metà la luce è raccolta in una sfera e il buio la circonda. Il terzo, «Cammina dritto», porta in linea retta attraverso la stanza e attraverso la luce, finché la stanza torna davanti; vi si rientra dalla parte opposta a quella da cui si era usciti. Nell’ipersfera chi va sempre dritto torna al punto di partenza."
+    },
+    {
+     "t": "cit",
+     "x": "Si esce dalla stanza per scoprire di non essere mai usciti dall’ipersfera."
+    },
+    {
+     "t": "p",
+     "x": "La stanza è la prima sfera del percorso della Sinossi. Questo testo sta fuori dalla sua elica, nell’altra metà."
+    }
+   ]
+  },
+  {
+   "id": "riferimenti",
+   "parte": "RIFERIMENTI",
+   "titolo": "Riferimenti",
+   "blocchi": [
+    {
+     "t": "sotto",
+     "x": "Fonti della Teoria Computazionale del Sé"
+    },
+    {
+     "t": "p",
+     "x": "Gamma della TCS, candidata finale v2: olonomia; disciplina di realizzazione fra le scale; tempo interno; C.17.0, ecologia tipata delle località; C.18.0, coordinazione come trasformazione del regime; C.19.0, memoria configurazionale; interlocutori (Hegel, Merleau-Ponty, Maturana e Varela, Friston). Carta 04, Interno: 4.2, miscela W(t) e numero effettivo; 4.3, rete R(t); 4.5, residuo Ω; 4.6, compressione C e capacità tensiva T, principio di tensegrità; 4.7, chiusura compressiva e integrazione tensiva. Ricomposizione estesa della TCS, v0.5: il nucleo; 1.3, il confine è un lavoro; 2.1, la tensegrità è una relazione portante; 2.2, il passato opera dentro il presente; 2.21, sincronia non è simultaneità uniforme; 3, i trasporti fra le scale; 4.1, la frontiera come incontro temporale; 6.11, la ripresa riarticola l’origine; 6.2, nominare modifica rapporti; 6.31, i registri; 6.4, la forma come operazione; 6.5, il ritorno del significato; 6.7, la topologia del percorso; 7.9, il nuovo costituisce i propri termini; 7.11, l’elica. Documento Madre della Rifondazione TCS, v2: l’isteresi è strutturale. Sinossi: primo paragrafo, da «Tu,» a «un altro io»."
+    },
+    {
+     "t": "sotto",
+     "x": "Neuroscienze e biologia"
+    },
+    {
+     "t": "p",
+     "x": "Garbett, Allen e colleghi, «Stable excitatory-inhibitory synapse balance despite dynamic turnover», eLife, 2026. Dati in pubblico dominio su Dryad, doi 10.5061/dryad.5qfttdzp5. Royer e colleghi, «An open MRI dataset for multiscale neuroscience», Scientific Data, 2022, doi 10.1038/s41597-022-01682-y. Desikan e colleghi, NeuroImage, 2006. Wilson e Cowan, «Excitatory and inhibitory interactions in localized populations of model neurons», Biophysical Journal, 1972. Sanz Leon e colleghi, «The Virtual Brain», Frontiers in Neuroinformatics, 2013. van Vreeswijk e Sompolinsky, «Chaos in neuronal networks with balanced excitatory and inhibitory activity», Science, 1996. Holtmaat e Svoboda, «Experience-dependent structural synaptic plasticity in the mammalian brain», Nature Reviews Neuroscience, 2009. Ziv e colleghi, «Long-term dynamics of CA1 hippocampal place codes», Nature Neuroscience, 2013. Scoville e Milner, «Loss of recent memory after bilateral hippocampal lesions», Journal of Neurology, Neurosurgery and Psychiatry, 1957. O’Keefe e Dostrovsky, «The hippocampus as a spatial map», Brain Research, 1971. Joshi e colleghi, «Tension and compression in the cytoskeleton of PC 12 neurites», Journal of Cell Biology, 1985. Dennerll e colleghi, «Tension and compression in the cytoskeleton of PC-12 neurites. II: Quantitative measurements», Journal of Cell Biology, 1988. Xu, Zhong e Zhuang, «Actin, spectrin, and associated proteins form a periodic cytoskeletal structure in axons», Science, 2013. Ingber, «Tensegrity: the architectural basis of cellular mechanotransduction», Annual Review of Physiology, 1997. Van Essen, «A tension-based theory of morphogenesis and compact wiring in the central nervous system», Nature, 1997."
+    },
+    {
+     "t": "p",
+     "x": "Sporns, Tononi e Kötter, «The human connectome», PLoS Computational Biology, 2005. Hagmann e colleghi, «Mapping the structural core of human cerebral cortex», PLoS Biology, 2008. Honey e colleghi, «Predicting human resting-state functional connectivity from structural connectivity», PNAS, 2009. Gallego e colleghi, «Neural manifolds for the control of movement», Neuron, 2017. Sterling ed Eyer, «Allostasis: a new paradigm to explain arousal pathology», 1988. McEwen, «Protective and damaging effects of stress mediators», New England Journal of Medicine, 1998. Hafting, Fyhn, Molden, Moser e Moser, «Microstructure of a spatial map in the entorhinal cortex», Nature, 2005."
+    },
+    {
+     "t": "sotto",
+     "x": "Geometria, ingegneria, suono"
+    },
+    {
+     "t": "p",
+     "x": "Archimede, Sulla sfera e il cilindro. Gauss, Disquisitiones generales circa superficies curvas, 1827. Foucault, «Démonstration physique du mouvement de rotation de la Terre au moyen du pendule», Comptes rendus de l’Académie des sciences, 1851. Fuller, Tensile-integrity structures, brevetto statunitense 3.063.521, 1962. Berry, «Quantal phase factors accompanying adiabatic changes», Proceedings of the Royal Society A, 1984. Pellegrino e Calladine, International Journal of Solids and Structures, 1986. Hill, «Diversity and evenness: a unifying notation and its consequences», Ecology, 1973. Fitzgerald, «Harmonic/percussive separation using median filtering», DAFx, 2010. Hamilton, «On quaternions; or on a new system of imaginaries in algebra», Philosophical Magazine, 1844. Hopf, «Über die Abbildungen der dreidimensionalen Sphäre auf die Kugelfläche», Mathematische Annalen, 1931."
+    },
+    {
+     "t": "sotto",
+     "x": "Filosofia"
+    },
+    {
+     "t": "p",
+     "x": "Hegel, Fenomenologia dello spirito, 1807. Merleau-Ponty, Fenomenologia della percezione, 1945. Maturana e Varela, Autopoiesi e cognizione, 1980. Friston, «The free-energy principle: a unified brain theory?», Nature Reviews Neuroscience, 2010."
+    },
+    {
+     "t": "sotto",
+     "x": "Voce e strumenti"
+    },
+    {
+     "t": "p",
+     "x": "Voce: Katy T, registrazioni di digifishmusic su Freesound, licenza CC BY 4.0, modificate. Grafica in tempo reale: three.js, licenza MIT."
+    }
+   ]
+  }
+ ]
+}

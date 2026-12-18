@@ -6,6 +6,49 @@
 <title>Tu</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
+  #luce { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+  #gl { mix-blend-mode: screen; }
+  body.fuori #gl { cursor: grab; }
+  body.t4v #hud, body.t4v #frase { opacity: var(--t4v) !important; }
+  @media (pointer: coarse) { #legenda .ic.mouse, #legenda span.mouse { display: none !important; } }
+  #t4-percorso { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 4; }
+  #t4-passo { display: flex; align-items: center; gap: 13px; min-height: 52px; padding: 7px 28px 8px 17px; border-radius: 28px;
+    border: 1px solid rgba(255,255,255,0.24); background: rgba(9,10,14,0.58); color: rgba(242,240,236,0.95);
+    font: 16px Georgia, 'Times New Roman', serif; cursor: pointer; white-space: nowrap; text-align: left;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.25), 0 6px 26px rgba(0,0,0,0.35); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+    transition: opacity 0.6s, background-color 0.6s, color 0.6s, border-color 0.6s, box-shadow 0.6s, transform 0.25s; }
+  #t4-passo:hover { border-color: rgba(255,255,255,0.6); color: #fff; transform: translateY(-1px); }
+  #t4-passo .t { display: flex; flex-direction: column; line-height: 1.16; }
+  #t4-passo .t b { font-weight: normal; font-size: 16.5px; letter-spacing: 0.035em; }
+  #t4-passo .t i { font-size: 12.5px; letter-spacing: 0.02em; opacity: 0.66; margin-top: 3px; }
+  #t4-passo svg { width: 25px; height: 25px; flex: none; overflow: visible; }
+  #t4-passo .ic { display: none; }
+  #t4-passo[data-tappa=scopri] .ic.scopri, #t4-passo[data-tappa=rovescia] .ic.rovescia, #t4-passo[data-tappa=attraversa] .ic.attraversa { display: inline-flex; }
+  #t4-passo .va { animation: t4va 3.4s ease-in-out infinite; }
+  #t4-passo .gira { transform-box: fill-box; transform-origin: center; animation: t4gira 5.2s ease-in-out infinite; }
+  #t4-passo .passo { animation: t4passo 3.8s linear infinite; }
+  @keyframes t4va { 0%, 100% { transform: translate(0, 0); opacity: 0.75; } 50% { transform: translate(1.6px, -1.6px); opacity: 1; } }
+  @keyframes t4gira { 0% { transform: scaleX(1); } 50% { transform: scaleX(-1); } 100% { transform: scaleX(1); } }
+  @keyframes t4passo { 0% { transform: translateX(-9px); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(9px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #t4-passo .va, #t4-passo .gira, #t4-passo .passo { animation: none; } }
+  #t4-passo.in-corso { opacity: 0.4; cursor: default; pointer-events: none; }
+  #t4-passo.in-corso .va, #t4-passo.in-corso .gira, #t4-passo.in-corso .passo { animation-play-state: paused; }
+  #t4-rientra { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 14px; display: none;
+    padding: 6px 15px 7px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.2); background: rgba(9,10,14,0.5);
+    -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); font: italic 14.5px Georgia, 'Times New Roman', serif;
+    letter-spacing: 0.02em; color: rgba(242,240,236,0.9); cursor: pointer; white-space: nowrap;
+    transition: color 0.4s, border-color 0.4s, background-color 0.4s; }
+  #t4-rientra.visibile { display: block; }
+  #t4-rientra:hover { color: #fff; border-color: rgba(255,255,255,0.55); }
+  body.fuori #t4-passo { background: rgba(250,245,235,0.92); color: rgba(34,26,18,0.95); border-color: rgba(70,52,34,0.34);
+    box-shadow: 0 0 0 1px rgba(255,250,240,0.5), 0 4px 22px rgba(70,48,24,0.18); }
+  body.fuori #t4-passo:hover { border-color: rgba(70,52,34,0.66); color: #140e08; }
+  body.fuori #t4-rientra { color: rgba(52,38,26,0.88); background: rgba(250,245,235,0.74); border-color: rgba(70,52,34,0.26); }
+  body.fuori #t4-rientra:hover { color: #140e08; border-color: rgba(70,52,34,0.55); }
+  @media (max-width: 1180px) { #t4-rientra { left: 50%; top: auto; bottom: 100%; transform: translateX(-50%); margin: 0 0 6px; } }
+  @media (max-width: 760px) { #t4-percorso { bottom: 150px; }
+    #t4-passo { min-height: 44px; padding: 5px 18px 6px 12px; gap: 10px; } #t4-passo .t b { font-size: 14.5px; }
+    #t4-passo .t i { font-size: 11.5px; } #t4-passo svg { width: 21px; height: 21px; } }
   #gl, #hud, #frase { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   #gl { cursor: grab; } #gl:active { cursor: grabbing; }
   #hud { pointer-events: none; mix-blend-mode: screen; }
@@ -125,7 +168,12 @@
 </script>
 </head>
 <body>
+<canvas id="luce"></canvas>
 <canvas id="gl"></canvas>
+<nav id="t4-percorso" aria-label="ipersfera">
+  <button id="t4-passo" data-tappa="scopri" title="Attraversi la parete del film, esci dalla tua ombra e vedi la stanza da fuori. Poi puoi muoverti liberamente."><span class="ic scopri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.2 2.6"/><circle cx="12" cy="12" r="3.2"/><path class="va" d="M14.4 9.6l5.2-5.2M16 4.4h3.6V8"/></svg></span><span class="ic rovescia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="8.5" ry="3.4"/><ellipse class="gira" cx="12" cy="12" rx="5.2" ry="8.5"/></svg></span><span class="ic attraversa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12h19" opacity="0.55"/><path d="M12 3v18" stroke-dasharray="2 2.4"/><circle class="passo" cx="12" cy="12" r="2.6"/></svg></span><span class="t"><b>Esci dall'ombra</b><i>e scopri l'ipersfera</i></span></button>
+  <button id="t4-rientra" title="torna nella stanza">rientra</button>
+</nav>
 <canvas id="hud"></canvas>
 <canvas id="frase"></canvas>
 <div id="tasti">
@@ -250,10 +298,19 @@
 <p>Fra le fibre e la superficie che illuminano si interpone il tuo corpo. Se ti sposti e ti volti, per qualche tempo puoi ritrovare la tua ombra nel luogo che hai lasciato.</p>
 <p>Di te l’opera conosce la posizione e la direzione dello sguardo. Nessuna delle grandezze che leggi sullo schermo è una misurazione della tua attività cerebrale.</p>
 
+<h2>Fuori</h2>
+<p>Si può uscire dalla stanza. Il tasto in basso al centro porta attraverso la parete, dalla parte della propria ombra, nella luce che la circonda.</p>
+<p>Fuori si vede di che cosa è fatta la distanza fra le bobine. A ogni istante, la posizione di un’immagine rispetto all’altra è una rotazione. Le rotazioni possibili, contate in modo che un giro intero non riporti al punto di partenza, formano uno spazio chiuso e senza bordi: una sfera in quattro dimensioni, l’ipersfera. Fotogramma per fotogramma, il film vi traccia un filo.</p>
+<p>La stanza ne è una metà, quella buia. Il suo centro, dove sta la struttura, è il punto in cui le bobine coincidono: il «noi». La parete è il luogo in cui distano mezzo giro, quando due immagini dello stesso istante stanno agli antipodi. Oltre comincia la metà di luce. Il suo punto più lontano è l’altra coincidenza: le immagini tornano una, ma fra loro si è compiuto un giro intero. Al primo giro del film, il filo vi arriva sul «solo».</p>
+<p>Seguito per sei giri, il filo attraversa la parete soltanto in tre momenti: quando al «tu,» succede «solo.», su «mi hai ridotto», su «a un tu». Ora esce, ora rientra.</p>
+<p>Nella luce ogni frase del film è un anello, lungo il quale la sua immagine gira due volte su se stessa prima di tornare uguale. Gli anelli sono tutti concatenati: nessuno si può sfilare dagli altri. Le celle dai contorni blu sono le sezioni del testo lungo che accompagna l’opera, dalla prima, accanto alla parete, all’ultima, vicino al «solo»; toccando un titolo se ne legge la sezione.</p>
+<p>La struttura non esce. Tre suoi rami, tracciati dalle fotografie come gli altri, proseguono in un corridoio di buio verso le sfere successive del percorso della Sinossi, che restano aperte.</p>
+<p>Il secondo passo rovescia dentro e fuori: l’ipersfera ruota nella quarta dimensione per un giro intero, e a metà la luce è raccolta in una sfera circondata dal buio. Il terzo porta dritti davanti a sé, attraverso la stanza e attraverso la luce, finché la stanza torna davanti e vi si rientra dalla parte opposta. Si esce dalla stanza per scoprire di non essere mai usciti dall’ipersfera.</p>
+
 <h2>Il dato, il calcolo, la composizione</h2>
 <p>Dalle fotografie vengono i profili dei neuriti e i segnali dei contatti; dalla trattografia, la rete anatomica; dal film, le scritte, le misure del suono e delle immagini, lo scarto fra le bobine istante per istante.</p>
-<p>Il calcolo individua i colpi nel suono, determina la dinamica delle 82 regioni e la traiettoria del modello, confronta le risposte con e senza una traccia, risolve l’equilibrio della struttura.</p>
-<p>Alla composizione appartengono la sfera e l’elica, le dimensioni delle immagini, la durata delle memorie della parete, il modo in cui il calcolo diventa velocità e colore della luce, il peso e l’ombra concessi a chi entra.</p>
+<p>Il calcolo individua i colpi nel suono, determina la dinamica delle 82 regioni e la traiettoria del modello, confronta le risposte con e senza una traccia, risolve l’equilibrio della struttura, segue la relazione fra le bobine nell’ipersfera.</p>
+<p>Alla composizione appartengono la sfera e l’elica, le dimensioni delle immagini, la durata delle memorie della parete, il modo in cui il calcolo diventa velocità e colore della luce, il peso e l’ombra concessi a chi entra. Fuori, le appartengono la carta che porta l’ipersfera nello spazio della stanza, la luce, il tratto degli anelli e delle celle.</p>
 <p>Fra le due bobine il film misura al più 158,5 pixel. Che sulla sfera, per abbracciarle, occorra voltarsi è una decisione della composizione.</p>
 
 <h2>Verso una scrittura dei rapporti</h2>
@@ -289,6 +346,8 @@
 </div>
 <div id="gira">gira il telefono in orizzontale</div>
 <video id="atl" src="atlante.mp4" playsinline loop preload="auto" style="display:none"></video>
+<script type="module" src="tu4_pre.js?v=53"></script>
 <script type="module" src="app.js?v=1712q"></script>
+<script type="module" src="tu4.js?v=53"></script>
 </body>
 </html>
