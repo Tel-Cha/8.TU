@@ -24,6 +24,7 @@
   #t4-passo svg { width: 25px; height: 25px; flex: none; overflow: visible; }
   #t4-passo .ic { display: none; }
   #t4-passo[data-tappa=scopri] .ic.scopri, #t4-passo[data-tappa=rovescia] .ic.rovescia, #t4-passo[data-tappa=attraversa] .ic.attraversa { display: inline-flex; }
+  #t4-passo[data-tappa=ferma] .ic.ferma, #t4-passo[data-tappa=riprendi] .ic.riprendi, #t4-passo[data-tappa=resta] .ic.resta { display: inline-flex; }
   #t4-passo .va { animation: t4va 3.4s ease-in-out infinite; }
   #t4-passo .gira { transform-box: fill-box; transform-origin: center; animation: t4gira 5.2s ease-in-out infinite; }
   #t4-passo .passo { animation: t4passo 3.8s linear infinite; }
@@ -176,8 +177,8 @@
 <canvas id="luce"></canvas>
 <canvas id="gl"></canvas>
 <nav id="t4-percorso" aria-label="percorso">
-  <button id="t4-indietro" title="rifai all’incontrario l’ultimo passo">un passo indietro</button>
-  <button id="t4-passo" data-tappa="scopri" title="Ogni punto sta su un anello. Ne percorri metà: attraversi la parete e arrivi fuori, nella luce, dove la stessa relazione ha compiuto un giro intero in più."><span class="ic scopri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="13" r="6.6" stroke-dasharray="2.2 2.6"/><path d="M9.7 14.3A7.5 3.4 -45 0 1 20.3 3.7A7.5 3.4 -45 0 1 9.7 14.3" opacity="0.5"/><path class="anello" pathLength="100" d="M9.7 14.3A7.5 3.4 -45 0 1 20.3 3.7A7.5 3.4 -45 0 1 9.7 14.3" stroke-width="2.4" stroke-dasharray="9 91"/></svg></span><span class="ic rovescia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="8.5" ry="3.4"/><ellipse class="gira" cx="12" cy="12" rx="5.2" ry="8.5"/></svg></span><span class="ic attraversa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12h19" opacity="0.55"/><path d="M12 3v18" stroke-dasharray="2 2.4"/><circle class="passo" cx="12" cy="12" r="2.6"/></svg></span><span class="t"><b>Esci lungo il tuo anello</b><i></i></span></button>
+  <button id="t4-indietro" title="rifai all’incontrario l’ultimo passo">Un passo indietro</button>
+  <button id="t4-passo" data-tappa="scopri" title="Ogni punto sta su un anello. Ne percorri metà: attraversi la parete e arrivi fuori, nella luce, dove la stessa relazione ha compiuto un giro intero in più."><span class="ic scopri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="13" r="6.6" stroke-dasharray="2.2 2.6"/><path d="M9.7 14.3A7.5 3.4 -45 0 1 20.3 3.7A7.5 3.4 -45 0 1 9.7 14.3" opacity="0.5"/><path class="anello" pathLength="100" d="M9.7 14.3A7.5 3.4 -45 0 1 20.3 3.7A7.5 3.4 -45 0 1 9.7 14.3" stroke-width="2.4" stroke-dasharray="9 91"/></svg></span><span class="ic rovescia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="8.5" ry="3.4"/><ellipse class="gira" cx="12" cy="12" rx="5.2" ry="8.5"/></svg></span><span class="ic attraversa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12h19" opacity="0.55"/><path d="M12 3v18" stroke-dasharray="2 2.4"/><circle class="passo" cx="12" cy="12" r="2.6"/></svg></span><span class="ic ferma"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.2 2.6" opacity="0.7"/><circle cx="12" cy="12" r="2.7" fill="currentColor"/></svg></span><span class="ic riprendi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5A8.5 8.5 0 1 1 4.2 8.6" opacity="0.7"/><path d="M4.2 8.6l-.3-3.4M4.2 8.6l3.3-.7"/><circle class="va" cx="12" cy="12" r="2.4" fill="currentColor"/></svg></span><span class="ic resta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" fill="currentColor" fill-opacity="0.14"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg></span><span class="t"><b>Esci lungo il tuo anello</b><i></i></span></button>
   <button id="t4-rientra" title="percorri l’altra metà del tuo anello: rientri dal punto opposto della parete, dove eri, con lo stesso sguardo">Chiudi l’anello</button>
 </nav>
 <canvas id="hud"></canvas>
@@ -353,8 +354,8 @@
 </div>
 <div id="gira">gira il telefono in orizzontale</div>
 <video id="atl" src="atlante.mp4" playsinline loop preload="auto" style="display:none"></video>
-<script type="module" src="tu4_pre.js?v=64m"></script>
+<script type="module" src="tu4_pre.js?v=65"></script>
 <script type="module" src="app.js?v=1712q"></script>
-<script type="module" src="tu4.js?v=64m"></script>
+<script type="module" src="tu4.js?v=65"></script>
 </body>
 </html>

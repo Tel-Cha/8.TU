@@ -70,6 +70,10 @@ const _Mt = new THREE.Matrix4(), _e4 = new THREE.Vector4();
 function quotaOcchio() {                                                // w originale di chi guarda (< 0: nella stanza)
   suS3(camera.position, _e4); _Mt.copy(IM).transpose(); _e4.applyMatrix4(_Mt); return _e4.w;
 }
+// fermi nella luce chi guarda sta al centro della carta (C0): la sua quota vera e' -IM[3][3], senza passare dalla camera
+// (che fra un quadro e l'altro e' quella del sito)
+const quotaFermo = () => -IM.elements[15];
+const dentroFermo = () => quotaFermo() < -0.05;                          // fermi dentro la stanza (non sulla parete)
 
 // ------------------------------------------------------------------ lo strato di luce
 const cvL = document.getElementById('luce');
@@ -298,38 +302,62 @@ void main(){
   // monumentale: occupa il cielo attorno alla stanza senza aggiungere un oggetto. d(f) e' la stessa serie: zero prima di
   // f422, nulla dopo f549. Il campo e' liscio: basta calcolarlo sui vertici di una griglia (128 x 80), costa poco.
   // ?campo=0 lo toglie (confronto). Provato e scartato: un rilievo calcolato sullo schermo (al bordo della stanza faceva raggi)
+  // 18/12 mattina, l'autore: «le forme del possibile non dovevano stare anche sullo sfondo avorio?». Il campo era un velo
+  // liscio, senza forme. Ora la carta ha i suoi strati: tre fogli traslucidi avvolgono la piega a distanze fisse in S3
+  // (6, 13 e 22 gradi: i gusci della distanza dalla piega, la stessa che fa il campo). Un foglio traslucido visto di
+  // fronte vela appena; visto di taglio, dove lo sguardo lo rasenta, si addensa in un bordo netto: sono le nervature
+  // (§11 del brief: «nervature secondarie che seguano realmente la superficie calcolata»; §2: «strati traslucidi»,
+  // «curvature che proseguono oltre l'inquadratura»). Per ogni direzione basta un numero, la distanza piu' corta fra lo
+  // sguardo e la piega (b): un foglio di raggio r vela dentro b < r, con lo spessore attraversato r / sqrt(r^2 - b^2), e
+  // fa il bordo a b = r. b e' liscio: lo si calcola sui vertici della griglia; il profilo del foglio, al pixel. I fogli
+  // stanno dove sta la piega (pesati con d(f) e col buio come il campo): si spostano con chi guarda, ognuno alla sua
+  // distanza (la parallasse vera del §14). Nessun foglio nuovo: sono i gusci della stessa piega. ?forme=0 li toglie.
+  // Il campo liscio scende da 0,12 a 0,09: le masse larghe restano entro il 15% anche dove i fogli si sommano.
   let campo = null;
   if (new URLSearchParams(location.search).get('campo') !== '0') {
     const dat = new Uint8Array(133 * 4); for (let i = 0; i < 133; i++) { dat[4 * i] = Math.round(255 * dAv(417 + i)); dat[4 * i + 3] = 255; }
     const tex = new THREE.DataTexture(dat, 133, 1, THREE.RGBAFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
-    const sig = 20 * Math.PI / 180;
+    const sig = 20 * Math.PI / 180, forme = new URLSearchParams(location.search).get('forme') !== '0';
     const UC = { uIM: U.uIM, uN: U.uN, uC: U.uC, uR: U.uR, uKappa: U.uKappa, uCam: U.uCam, uInvPV: U.uInvPV, uG: U.uG, uLuce: U.uLuce,
       uQg: { value: QG }, uTh0: { value: TH }, uDt: { value: tex }, uSig: { value: sig }, uAmaxV: { value: UA.uAmax.value },
-      uKt: { value: 0.12 }, uCosCut: { value: Math.max(0, Math.cos(3 * sig + UA.uAmax.value)) }, uCaldo: { value: new THREE.Vector3(0.66, 0.62, 0.55) } };
+      uKt: { value: forme ? 0.09 : 0.12 }, uCosCut: { value: Math.max(0, Math.cos(3 * sig + UA.uAmax.value)) }, uCaldo: { value: new THREE.Vector3(0.66, 0.62, 0.55) },
+      uRf: { value: new THREE.Vector3(0.105, 0.225, 0.385) }, uAf: { value: forme ? new THREE.Vector3(0.028, 0.019, 0.013) : new THREE.Vector3() }, uCapF: { value: 8 },
+      // le pieghe dei sei giri stanno in due gruppi di tre, a 4 gradi l'una dall'altra (50 fra i gruppi): ogni giro ha i
+      // suoi fogli, e i giri vicini se ne dividono l'inchiostro
+      uPg: { value: QG.map((a) => 1 / QG.filter((b2) => Math.acos(Math.min(1, Math.abs(a.dot(b2)))) < 10 * Math.PI / 180).length) } };
     const VS_C = /* glsl */`#define NPASSI 20
 uniform mat4 uIM, uInvPV; uniform vec3 uCam, uC, uLuce, uCaldo; uniform vec4 uN; uniform float uR, uKappa, uG;
 uniform vec4 uQg[6]; uniform float uTh0[6]; uniform sampler2D uDt; uniform float uSig, uAmaxV, uKt, uCosCut;
-varying float vT; varying vec3 vS;
+uniform float uPg[6];
+varying float vT; varying vec3 vS, vB0, vB1, vW0, vW1;
 vec4 qm(vec4 a, vec4 b){ return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
 vec4 aY(vec4 X){ return vec4(X.x, X.z, X.y, X.w); }
 ${BUIO_GLSL}
 float dOf(float f){ float u = (f - 417.0 + 0.5) / 133.0; if (u < 0.0 || u > 1.0) return 0.0; return texture2D(uDt, vec2(u, 0.5)).r; }
-// densita' in Y: per ogni giro, il punto piu' vicino del suo anello (fase phi -> fotogramma f), poi la distanza dalla piega,
-// che da quel punto va verso P i per alpha = alpha_max d(f)
-float rho(vec4 Y){
-  float r = 0.0;
-  for (int g = 0; g < 6; g++) {
-    vec4 Q = uQg[g], Qk = qm(Q, vec4(0.0, 0.0, 1.0, 0.0));
-    float c1 = dot(Y, Q), c2 = dot(Y, Qk), n = sqrt(c1 * c1 + c2 * c2);
-    if (n < uCosCut) continue;
-    float dth = mod(atan(c2, c1) - uTh0[g] + 3.14159265, 6.2831853) - 3.14159265;
-    float dv = dOf(417.0 + 66.0 * (dth / 1.0471976 + 1.0)); if (dv < 0.002) continue;
-    vec4 P = (c1 * Q + c2 * Qk) / max(n, 1e-6), E = qm(P, vec4(1.0, 0.0, 0.0, 0.0));
-    float yE = dot(Y, E), dpl = acos(clamp(sqrt(n * n + yE * yE), 0.0, 1.0)), psi = atan(yE, n);
-    float din = max(psi - uAmaxV * dv, 0.0) + max(-psi, 0.0);
-    r += dv * exp(-0.5 * (dpl * dpl + din * din) / (uSig * uSig));
-  }
-  return r;
+// la piega del giro g, vista da Y: il punto piu' vicino del suo anello (fase phi -> fotogramma f), poi la distanza dalla
+// piega, che da quel punto va verso P i per alpha = alpha_max d(f). Oltre i capi della piega (f421,5 e f549) conta il capo:
+// la distanza resta continua (prima la piega si troncava di netto a f422, dove d salta da 0 a 0,36). Rende il quadrato
+// della distanza (100: lontana) e d(f)
+float q2g(vec4 Y, int g, out float dv){
+  dv = 0.0;
+  vec4 Q = uQg[g], Qk = qm(Q, vec4(0.0, 0.0, 1.0, 0.0));
+  float c1 = dot(Y, Q), c2 = dot(Y, Qk), n = sqrt(c1 * c1 + c2 * c2);
+  if (n < uCosCut) return 100.0;
+  float dth = mod(atan(c2, c1) - uTh0[g] + 3.14159265, 6.2831853) - 3.14159265, dthc = clamp(dth, -0.9758, 1.0471976);
+  dv = dOf(417.0 + 66.0 * (dthc / 1.0471976 + 1.0)); if (dv < 0.002) return 100.0;
+  float ph = uTh0[g] + dthc;
+  vec4 P = cos(ph) * Q + sin(ph) * Qk, E = qm(P, vec4(1.0, 0.0, 0.0, 0.0));
+  float yP = dot(Y, P), yE = dot(Y, E), dpl = acos(clamp(sqrt(yP * yP + yE * yE), 0.0, 1.0)), psi = atan(yE, yP);
+  float din = max(psi - uAmaxV * dv, 0.0) + max(-psi, 0.0);
+  return dpl * dpl + din * din;
+}
+// il raggio dello sguardo, in passi uguali nella metrica di S3 (u), per la ricerca fine della distanza minima
+vec3 rA, rD; float rS, rB, rG0, bA, bB, bC;
+vec4 sulRaggio(float u, out float t){ t = rS * tan(0.5 * rS * u + rG0) - rB; vec3 p = rA + t * rD; float r2 = dot(p, p); return vec4(2.0 * p, r2 - 1.0) / (r2 + 1.0); }
+float q2gIn(float u, int g, out float wq){         // al punto u: distanza^2 dalla piega del giro g (nel buio: lontanissima)
+  float t, dv; vec4 X4 = sulRaggio(u, t); float q2 = q2g(aY(X4 * uIM), g, dv);
+  wq = dv * exp(-uKappa * buio(bA, bB, bC, rB, rS, t));
+  return dot(uN, X4) > 0.05 ? q2 : 100.0;
 }
 void main(){
   gl_Position = vec4(position.xy, 0.0, 1.0);
@@ -338,23 +366,61 @@ void main(){
   float b = dot(a, d), s = sqrt(max(1.0 + dot(a, a) - b * b, 1e-6));
   float A = uN.w, B = 2.0 * (uN.w * b + dot(uN.xyz, d)), C = uN.w * (dot(a, a) - 1.0) + 2.0 * dot(uN.xyz, a);
   float g0 = atan(b / s), Ut = (2.0 / s) * (1.5707963 - g0), Ltot = buio(A, B, C, b, s, 1e6);
-  float tau = 0.0, sc = 0.0;
+  rA = a; rD = d; rS = s; rB = b; rG0 = g0; bA = A; bB = B; bC = C;
+  float tau = 0.0, sc = 0.0; float qg[6]; float ug[6]; float bg[6]; float wg[6];
+  for (int g = 0; g < 6; g++) { qg[g] = 100.0; ug[g] = -1.0; bg[g] = 10.0; wg[g] = 0.0; }
   for (int k = 0; k < NPASSI; k++) {               // passi uguali nella metrica di S3, dall'occhio all'infinito della carta
-    float u = (float(k) + 0.5) / float(NPASSI) * Ut, t = s * tan(0.5 * s * u + g0) - b;
-    vec3 p = a + t * d; float r2 = dot(p, p);
-    vec4 X4 = vec4(2.0 * p, r2 - 1.0) / (r2 + 1.0);
+    float u = (float(k) + 0.5) / float(NPASSI) * Ut, t; vec4 X4 = sulRaggio(u, t);
     float lum = smoothstep(-0.05, 0.15, dot(uN, X4)); if (lum <= 0.0) continue;
-    float rh = rho(aY(X4 * uIM)) * lum; if (rh <= 0.0) continue;
+    vec4 Y = aY(X4 * uIM); float rh = 0.0; bool chiaro = dot(uN, X4) > 0.05;
+    for (int g = 0; g < 6; g++) {
+      float dv; float q2 = q2g(Y, g, dv);
+      rh += dv * exp(-0.5 * q2 / (uSig * uSig));
+      if (chiaro && q2 < qg[g]) { qg[g] = q2; ug[g] = u; }   // per ogni giro, il campione piu' vicino alla sua piega
+    }
     float Lt = buio(A, B, C, b, s, t), at = exp(-uKappa * Lt);
-    tau += rh * at; sc += rh * at * exp(-uKappa * max(Ltot - Lt, 0.0));
+    tau += rh * lum * at; sc += rh * lum * at * exp(-uKappa * max(Ltot - Lt, 0.0));
   }
+  // poi, per ogni giro, la sezione aurea attorno a quel campione: la distanza minima vera (col solo campione, o con la
+  // parabola, i bordi dei fogli facevano scalini dove il campione minimo passava al vicino)
   float du = Ut / float(NPASSI);
+  for (int g = 0; g < 6; g++) {
+    if (ug[g] < 0.0) continue;
+    float uL = max(ug[g] - du, 0.0), uH = min(ug[g] + du, Ut), x1 = uH - 0.618034 * (uH - uL), x2 = uL + 0.618034 * (uH - uL), w1, w2, w0;
+    float f1 = q2gIn(x1, g, w1), f2 = q2gIn(x2, g, w2);
+    for (int i = 0; i < 7; i++) {
+      if (f1 < f2) { uH = x2; x2 = x1; f2 = f1; w2 = w1; x1 = uH - 0.618034 * (uH - uL); f1 = q2gIn(x1, g, w1); }
+      else { uL = x1; x1 = x2; f1 = f2; w1 = w2; x2 = uL + 0.618034 * (uH - uL); f2 = q2gIn(x2, g, w2); }
+    }
+    float qb = q2gIn(ug[g], g, w0), wb = w0;
+    if (f1 < qb) { qb = f1; wb = w1; } if (f2 < qb) { qb = f2; wb = w2; }
+    bg[g] = sqrt(max(qb, 0.0)); wg[g] = wb * uPg[g] * uG;
+  }
+  vB0 = vec3(bg[0], bg[1], bg[2]); vB1 = vec3(bg[3], bg[4], bg[5]); vW0 = vec3(wg[0], wg[1], wg[2]); vW1 = vec3(wg[3], wg[4], wg[5]);
   vT = mix(1.0, exp(-uKt * tau * du), uG);
   vS = (1.0 - exp(-uKt * sc * du)) * uLuce * uCaldo * uG;
 }`;
+    // il foglio di raggio r, attraversato dallo sguardo che passa a distanza b dalla piega: dentro, r / sqrt(r^2 - b^2) (1 di
+    // fronte, cresce verso il bordo); il bordo non e' piu' denso di uCapF volte il velo, ne' piu' sottile di un pixel. Ogni
+    // giro ha i suoi fogli: i tre giri di ciascun gruppo (pieghe a 4 gradi l'una dall'altra) si dividono l'inchiostro (uPg)
+    const FS_C = /* glsl */`uniform vec3 uRf, uAf; uniform float uCapF;
+varying float vT; varying vec3 vS, vB0, vB1, vW0, vW1;
+float foglio(float b, float r, float fw){
+  float cap = min(uCapF, sqrt(r / (2.0 * fw)));
+  if (b < r) return min(r / sqrt(max(r * r - b * b, 1e-12)), cap);
+  float x = (b - r) / max(0.8 * fw, 1e-5); return cap * exp(-0.5 * x * x);
+}
+float fogli(float b, float w){
+  float fw = max(fwidth(b), 1e-5);
+  return w * (uAf.x * foglio(b, uRf.x, fw) + uAf.y * foglio(b, uRf.y, fw) + uAf.z * foglio(b, uRf.z, fw));
+}
+void main(){
+  float tau = fogli(vB0.x, vW0.x) + fogli(vB0.y, vW0.y) + fogli(vB0.z, vW0.z) + fogli(vB1.x, vW1.x) + fogli(vB1.y, vW1.y) + fogli(vB1.z, vW1.z);
+  gl_FragColor = vec4(vS, vT * exp(-tau));
+}`;
     // dst * vT + vS: la carta trattiene un poco di luce e ne rende una parte, piu' calda; l'alfa della tela resta
     campo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 128, 80), mio(new THREE.ShaderMaterial({ uniforms: UC, vertexShader: VS_C,
-      fragmentShader: 'varying float vT; varying vec3 vS; void main(){ gl_FragColor = vec4(vS, vT); }',
+      fragmentShader: FS_C,
       depthWrite: false, depthTest: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
       blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })));
     campo.frustumCulled = false; campo.renderOrder = -9; SL.add(campo);
@@ -1247,38 +1313,83 @@ const bPasso = document.getElementById('t4-passo'), bRientra = document.getEleme
 // dritta che riporta al punto di partenza. Al passaggio del puntatore, la frase intera.
 // 18/12 all'alba (l'autore: «"esci attraverso il film" e "scambia dentro e fuori" non hanno molto senso teorico»): i nomi
 // approvati con l'anello («Procedi»)
+// 18/12 mattina, l'autore: «la navigazione e i nomi dei tasti dell'iper vanno ancora perfezionati». I nomi ora sono tutti
+// comandi, e dicono esattamente che cosa accade:
+// - «La luce al posto della stanza» diceva solo la meta' del giro: il giro e' una rotazione nella quarta dimensione, che a
+//   meta' porta la luce dove era la stanza e alla fine la riporta. Ora «Ruota nella quarta dimensione»;
+// - «Vai dritto fino a tornare» era inesatto: andando dritti non si torna al punto di partenza, si rientra nella stanza
+//   dalla parte opposta (il brief dell'autore: «Non riporta necessariamente alla posizione iniziale»). Ora «fino a rientrare».
+// E poi (l'autore: «è ovvio che ognuno dei percorsi fatti fare dai tasti dell'iper deve potermi fermare dove voglio»):
+// mentre un percorso e' in corso (l'uscita, il rientro, il giro, il cammino, ognuno dei cinque viaggi) il tasto grande dice
+// «Fermati qui»; fermi, dice che cosa si puo' riprendere. Fermi dentro la luce si vola liberi (vedi voloLibero).
 const TAPPE = {
   scopri: ['Esci lungo il tuo anello', '', "Ogni punto sta su un anello. Ne percorri metà: attraversi la parete e arrivi fuori, nella luce, dove la stessa relazione ha compiuto un giro intero in più."],
-  rovescia: ['La luce al posto della stanza', '', 'Un giro intero nella quarta dimensione: a metà la luce prende il posto della stanza, e il buio la circonda.'],
-  attraversa: ['Vai dritto fino a tornare', '', 'Vai dritto davanti a te: attraversi la stanza e la luce che sta oltre, e rientri dalla parte opposta.'],
+  rovescia: ['Ruota nella quarta dimensione', '', 'Un giro intero nella quarta dimensione: a metà giro la luce prende il posto della stanza e il buio la circonda; alla fine tutto torna com’era.'],
+  attraversa: ['Vai dritto fino a rientrare', '', 'Vai dritto davanti a te: attraversi la stanza e la luce che sta oltre, finché rientri nella stanza dalla parte opposta.'],
+  ferma: ['Fermati qui', '', 'Ti fermi dove sei, e da lì vai dove vuoi.'],
+  riprendi: ['Riprendi', '', ''],
+  resta: ['Resta nella stanza', '', 'Sei dentro la stanza: ti fermi qui, col film attorno.'],
+};
+const FERMATE = {                                                        // che cosa si puo' fare, fermi, secondo il percorso
+  anello: 'Ti fermi qui, sul tuo anello: trascinando ti guardi attorno.',
+  giro: 'La rotazione si ferma dove è: da lì la riprendi, o torni indietro.',
+  volo: 'Ti fermi dove sei: da lì voli dove vuoi, con la ghiera.',
+};
+const RIPRESE = {
+  uscita: ['Riprendi l’uscita', 'Continua lungo il tuo anello, fino alla luce.'],
+  rientro: ['Riprendi il rientro', 'Continua a chiudere l’anello, fino a dove eri.'],
+  giro: ['Riprendi il giro', 'Continua la rotazione nella quarta dimensione, fino a compierla.'],
+  viaggio: ['Riprendi il viaggio', ''],
+  dritto: ['Vai dritto fino a rientrare', 'Da qui, dritto davanti a te, finché rientri nella stanza.'],
 };
 st4.tappa = 'scopri';
 const SEGUE = ['avvio', 'aggancio', 'cavalca'];
+const MUOVE_SEGUI = ['avvio', 'aggancio', 'cavalca', 'sgancio'];        // i viaggi in moto: il tasto grande li ferma
 function puoIndietro() {
   const m = st4.modo, q = st4.quarta, o = st4.occhi, h = st4.hopf;
-  if (m === 'passa') return st4.dir > 0;
-  if (m === 'torna') return st4.tdir > 0;
+  if (m === 'passa') return st4.dir >= 0;
+  if (m === 'torna') return st4.tdir >= 0;
   if (m === 'plana' || m === 'ingresso') return false;
-  if (m === 'occhi') return !!o && (o.tipo === 'segui' ? SEGUE.includes(o.fase) : o.dir >= 0);
+  if (m === 'occhi') return !!o && (o.tipo === 'segui' ? SEGUE.includes(o.fase) || o.fase === 'fermo' : o.dir >= 0);
   if (m === 'fuori') { if (st4.ritorno) return false; if (q) return !q.fine && q.dir >= 0; if (h) return h.ferma == null; }
   return st4.pila.length > 0;
+}
+// che cosa offre il tasto grande adesso: un passo del percorso, «Fermati qui», o la ripresa di cio' che si e' fermato
+function statoPasso() {
+  const m = st4.modo, q = st4.quarta, o = st4.occhi;
+  if (m === 'dentro') return { t: 'scopri' };
+  // fermi, il tasto grande riprende sempre in avanti: a ritroso va «Un passo indietro» (mai due tasti per la stessa cosa)
+  if (m === 'passa') return st4.dir !== 0 ? { t: 'ferma', f: 'anello' } : { t: 'riprendi', r: 'uscita' };
+  if (m === 'torna') return st4.tdir !== 0 ? { t: 'ferma', f: 'anello' } : { t: 'riprendi', r: 'rientro' };
+  if (m === 'plana' || m === 'ingresso') return { t: 'scopri', corso: true };
+  if (m === 'occhi' && o && o.tipo === 'segui') {
+    if (o.fase === 'fermo') return dentroFermo() ? { t: 'resta' } : { t: 'riprendi', r: o.dritto ? 'dritto' : 'viaggio' };
+    if (o.fermaPoi) return { t: 'ferma', corso: true };                    // si ferma appena portato al centro
+    if (MUOVE_SEGUI.includes(o.fase)) return { t: 'ferma' };
+    return { t: 'ferma', corso: true };                                    // l'ultimo tratto del ritorno alla veduta
+  }
+  if (m === 'occhi' && o) {                                                // il cammino
+    if (o.fase === 'arriva') return { t: o.resta ? 'resta' : 'attraversa', corso: true };
+    if (o.fermaPoi) return { t: 'ferma', corso: true };
+    return Math.abs(o.dir) > 0 || Math.abs(o.tv) > 0.03 ? { t: 'ferma' } : { t: 'riprendi', r: 'dritto' };
+  }
+  if (q) { if (q.fine) return { t: 'rovescia', corso: true }; return q.dir !== 0 ? { t: 'ferma', f: 'giro' } : { t: 'riprendi', r: 'giro' }; }
+  if (st4.hopf || st4.ritorno) return { t: st4.tappa, corso: true };
+  return { t: st4.tappa };
 }
 function tasti() {
   const m = st4.modo, q = st4.quarta, o = st4.occhi;
   document.body.classList.toggle('fuori', m !== 'dentro');
-  let t = st4.tappa, corso = false;
-  if (m === 'dentro') t = 'scopri';
-  else if (m === 'passa') { t = 'scopri'; corso = st4.dir > 0; }
-  else if (m === 'torna' || m === 'plana' || m === 'ingresso') { t = 'scopri'; corso = true; }
-  else if (m === 'occhi') { if (o && o.tipo === 'segui') corso = true; else { t = 'attraversa'; corso = !!o && o.dir > 0; } }
-  else if (q) { t = 'rovescia'; corso = q.fine; }
-  else if (st4.hopf || st4.ritorno) corso = true;
-  const gira = m === 'fuori' && !!q && !q.fine && q.dir > 0;           // il giro in corso: il tasto lo ferma dov'e'
+  const S = statoPasso(), t = S.t, corso = !!S.corso;
   if (bPasso.dataset.tappa !== t) bPasso.dataset.tappa = t;
-  bPasso.classList.toggle('in-corso', corso); bPasso.classList.toggle('gira-ora', gira);
-  const [riga0, , frase0] = TAPPE[t], tb = bPasso.querySelector('.t b'), ti = bPasso.querySelector('.t i');
-  const riga = gira ? 'Ferma il giro qui' : riga0;
-  const frase = gira ? 'Il giro è in corso: tocca per fermarlo dove si trova, e di nuovo per riprenderlo.' : frase0;
+  bPasso.classList.toggle('in-corso', corso); bPasso.classList.toggle('gira-ora', t === 'ferma');
+  const tb = bPasso.querySelector('.t b'), ti = bPasso.querySelector('.t i');
+  let [riga, , frase] = TAPPE[t];
+  if (t === 'ferma') frase = FERMATE[S.f] || FERMATE.volo;
+  if (t === 'riprendi') {
+    [riga, frase] = RIPRESE[S.r] || RIPRESE.viaggio;
+    if (S.r === 'viaggio' && o) { const d = Object.values(MODI_FUORI).find((x) => x.via === (o.via || null)); frase = d ? `Riprendi: ${d.nome[0].toLowerCase()}${d.nome.slice(1)}.` : ''; }
+  }
   if (tb.textContent !== riga) tb.textContent = riga; if (ti && ti.textContent) ti.textContent = '';
   if (bPasso.title !== frase) bPasso.title = frase;
   // l'autore, 18/12 notte: «che differenza c'e' tra indietro e rientra? … sono proprio questi gli errori che devi
@@ -1286,15 +1397,17 @@ function tasti() {
   // dentro solo «Chiudi l'anello», che rientra dal punto opposto della parete esattamente dove si era; appena rientrati
   // si riesce solo col tasto grande, che ripercorre lo stesso anello. Altrove «un passo indietro» disfa l'ultimo passo
   // (il giro nella quarta dimensione, il cammino dritto, un viaggio). Nel cammino non c'e' anello da chiudere
+  // Fermi a meta' dell'uscita, «un passo indietro» riporta dentro per la stessa strada: «Chiudi l'anello» si nasconde
   const cima = st4.pila.length ? st4.pila[st4.pila.length - 1].tipo : null;
-  const doppio = m === 'passa' || (m === 'dentro' && cima === 'torna') || (m === 'fuori' && !q && !st4.hopf && !st4.ritorno && cima === 'esci');
+  const doppio = (m === 'passa' && st4.dir !== 0) || (m === 'dentro' && cima === 'torna') || (m === 'fuori' && !q && !st4.hopf && !st4.ritorno && cima === 'esci');
   bIndietro.classList.toggle('visibile', puoIndietro() && !doppio);
-  // i viaggi partono solo dalla veduta: durante uscita, rientro, giro e cammino i loro tasti si acquietano
+  // i viaggi partono solo dalla veduta, o da fermi nella luce: durante uscita, rientro, giro e cammino si acquietano
   const transito = m === 'passa' || m === 'torna' || m === 'plana' || m === 'ingresso' || (m === 'occhi' && !(o && o.tipo === 'segui'))
     || (m === 'fuori' && (!!q || !!st4.hopf || !!st4.ritorno));
   document.body.classList.toggle('t4-transito', transito);
   bRientra.classList.toggle('visibile', !!st4.anello && ((m === 'fuori' && !st4.ritorno) || (m === 'passa' && st4.dir > 0 && !st4.dopoPassa) || (m === 'torna' && st4.tdir < 0)
-    || (m === 'occhi' && !!o && o.tipo === 'segui' && SEGUE.includes(o.fase))));
+    || (m === 'occhi' && !!o && o.tipo === 'segui' && (SEGUE.includes(o.fase) || (o.fase === 'fermo' && t !== 'resta')))));   // gia' nella stanza: ci si resta
+  didascaliaViaggio();
 }
 const qIn = new THREE.Quaternion(), qOut = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 // ------------------------------------------------------------------ l'anello di chi guarda: si esce e si rientra
@@ -1570,18 +1683,26 @@ function profilo(x, a) {
 const W_ARRIVO = -0.6;                                                   // quota dell'arrivo: a meta' raggio della stanza (r = 0,5)
 const V_CAMMINO = 0.3;                                                   // radianti di S3 al secondo (prima 0,27 per un giro solo)
 function attraversa() {
-  if (st4.modo !== 'fuori' || st4.quarta || st4.hopf || st4.ritorno) return;
+  // dalla veduta, o (18/12 mattina) da fermi nella luce: dritti da li', lungo lo sguardo, fino a rientrare
+  const ol = st4.modo === 'occhi' && st4.occhi && st4.occhi.tipo === 'segui' && st4.occhi.fase === 'fermo' ? st4.occhi : null;
+  if (!ol && (st4.modo !== 'fuori' || st4.quarta || st4.hopf || st4.ritorno)) return;
   chiudiScheda();
-  suS3(camP, _E); const al = centratore(_E, _B);
+  if (ol) { camP.copy(SCw); camQ.copy(ol.qBase); }
+  suS3(camP, _E); let al = centratore(_E, _B);
+  if (ol) { _E.copy(C0); _B.set(0, 0, 1, 0); al = 0; }
   const f = versoDi(camQ, _a), f4 = new THREE.Vector4(f.x, f.y, f.z, 0);  // dritti dove si guarda, come prima
   // lungo il cammino la quota dell'occhio e' w(phi) = E.w cos phi + F.w sin phi = A cos(phi - alfa), con F la direzione
   // del passo nel mondo. Si arriva dove w scende a W_ARRIVO: al primo passaggio nella stanza (entrando o uscendo dalla
-  // meta' interna), e davvero al primo rientro dopo il punto piu' vicino al «solo» (w massima)
+  // meta' interna), e davvero al primo rientro dopo il punto piu' vicino al «solo» (w massima). Le quote sono quelle vere,
+  // della carta di partenza: dalla veduta coincidono con quelle della carta, da fermi nella luce no (IM non e' l'identita')
   piano(_E, _B, al, _G); const F = f4.clone().applyMatrix4(_Mt.copy(_G).transpose());
-  const A = Math.hypot(_E.w, F.w), alfa = Math.atan2(F.w, _E.w), x = Math.acos(THREE.MathUtils.clamp(W_ARRIVO / A, -1, 1));
+  _Mt.copy(IM).transpose(); const Ew = _f4.copy(_E).applyMatrix4(_Mt).w, Fw = _f4.copy(F).applyMatrix4(_Mt).w;
+  const A = Math.hypot(Ew, Fw); if (A < 0.15) return;                    // uno sguardo che rasenta la parete per sempre
+  const alfa = Math.atan2(Fw, Ew), x = Math.acos(THREE.MathUtils.clamp(W_ARRIVO / A, -1, 1));
   const pA = alfa + x, pB = alfa + 2 * Math.PI - x, fine = alfa > 0 ? pA : pA + 2 * Math.PI;
-  st4.occhi = { tipo: 'cammino', E: _E.clone(), B: _B.clone(), al, IM0: IM.clone(), f4, fase: 'avvio', t: 0, phi: 0, vel: 0, tv: 0, fine, k: 1, svelto: false,
-    tappe: alfa > 0 ? [fine] : [pA, pB, fine], s: 0, dir: 1, P0: camP.clone(), Q0: camQ.clone(), anello: st4.anello };
+  const centro = al < 1e-4;
+  st4.occhi = { tipo: 'cammino', E: _E.clone(), B: _B.clone(), al, IM0: IM.clone(), f4, fase: centro ? 'cammina' : 'avvio', t: centro ? 2.2 : 0, phi: 0, vel: 0, tv: 0, fine, k: 1, svelto: false,
+    tappe: alfa > 0 ? [fine] : [pA, pB, fine], s: centro ? 1 : 0, dir: 1, P0: camP.clone(), Q0: camQ.clone(), anello: st4.anello, libero: ol };
   st4.modo = 'occhi'; tasti(); attivaModi();
 }
 function affretta() {                                                    // «rientra» nel cammino: al primo arrivo davanti, svelti
@@ -1606,13 +1727,17 @@ function passoAttraversa(dt) {
   const vT = man !== 0 ? man : o.dir * o.k;
   o.tv += (vT - o.tv) * (1 - Math.exp(-dt / 0.35));                     // il verso cambia senza strappi
   if (o.fase === 'avvio') {                                              // ci si porta al centro (lo sguardo resta libero)
+    if (o.al < 1e-4) {                                                   // gia' al centro (partiti da fermi nella luce)
+      if (o.tv < -0.02 || o.dir < 0) finisciCammino(false); else if (o.tv > 0.02) { o.fase = 'cammina'; o.t = 2.2; o.s = 1; o.vel = 0; }
+      return;
+    }
     o.t = THREE.MathUtils.clamp(o.t + o.tv * dt, 0, 2.2);
     const s = liscio(o.t / 2.2); o.s = s;
     piano(o.E, o.B, s * o.al, _G); IM.multiplyMatrices(_G, o.IM0);
     _y.copy(o.E).applyMatrix4(_G); const den = Math.max(1 - _y.w, 1e-4); camP.set(_y.x / den, _y.y / den, _y.z / den).multiplyScalar(SR).add(SCw);
     if (o.tv < -0.02) { if (!o.qR) { o.qR = camQ.clone(); o.sR = Math.max(s, 1e-3); } camQ.copy(o.qR).slerp(o.Q0, THREE.MathUtils.clamp(1 - s / o.sR, 0, 1)); }
     else if (o.tv > 0.02) o.qR = null;
-    if (o.t >= 2.2 && o.tv > 0) { o.fase = 'cammina'; o.vel = 0; }
+    if (o.t >= 2.2 && o.tv > 0) { o.fase = 'cammina'; o.vel = 0; if (o.fermaPoi) { o.fermaPoi = false; daCammino(o); tasti(); attivaModi(); } }
     else if (o.t <= 0 && o.tv < 0) finisciCammino(false);
     return;
   }
@@ -1661,8 +1786,10 @@ function finisciCammino(avanti) {
   const o = st4.occhi; st4.occhi = null;
   if (avanti) {                                                          // dentro, dalla parte opposta; il cammino resta in pila
     IM.identity(); camP.copy(o.Pfin); camQ.copy(o.qFin);
-    O.guarda(o.Pfin, CENTRO); st4.modo = 'dentro'; st4.tappa = 'scopri'; daConsegnare();
+    O.guarda(o.Pfin, o.resta ? _c.copy(o.Pfin).add(versoDi(o.qFin, _b)) : CENTRO); st4.modo = 'dentro'; st4.tappa = 'scopri'; daConsegnare();
     o.svelto = false; o.k = 1; o.qR = null; st4.pila.push({ tipo: 'cammino', o });
+  } else if (o.libero) {                                                 // partiti da fermi nella luce: di nuovo li', fermi
+    const l = o.libero; IM.copy(o.IM0); camP.copy(SCw); camQ.copy(o.Q0); st4.occhi = l; entraFermo(l); st4.modo = 'occhi';
   } else {                                                               // a ritroso, fino alla veduta da cui si era partiti
     IM.copy(o.IM0); camP.copy(o.P0); camQ.copy(o.Q0); st4.modo = 'fuori'; st4.inattivo = 0; st4.tappa = 'attraversa';
     if (o.anello) { st4.anello = o.anello; mostraAnello(o.anello); U_ANELLO.uArco.value = 0.5; }
@@ -1727,7 +1854,7 @@ function sgancia(poi) {
   const o = st4.occhi; if (!o || o.tipo !== 'segui') return;
   if (poi) o.dopo = poi;
   if (o.fase === 'avvio') { o.fase = 'ritiro'; o.qR = camQ.clone(); o.sR = Math.max(o.s, 1e-3); }
-  else if (o.fase === 'aggancio' || o.fase === 'cavalca') { o.fase = 'sgancio'; o.vang = Math.max(o.vang, 0.25); }
+  else if (o.fase === 'aggancio' || o.fase === 'cavalca' || o.fase === 'fermo') { o.fase = 'sgancio'; o.vang = Math.max(o.vang || 0, 0.25); o.dritto = false; }
   tasti(); attivaModi();
 }
 function riaggancia() {
@@ -1745,7 +1872,7 @@ function passoSegui(dt) {
     _y.copy(o.E).applyMatrix4(_G); const den = Math.max(1 - _y.w, 1e-4); camP.set(_y.x / den, _y.y / den, _y.z / den).multiplyScalar(SR).add(SCw);
     if (verso > 0) {
       if (!libero) { (o.via ? o.via.mira(o, _Pt) : dietroIlPresente(_Pt)).applyMatrix4(IM); const dd = Math.max(1 - _Pt.w, 1e-4); _a.set(_Pt.x / dd, _Pt.y / dd, _Pt.z / dd).multiplyScalar(SR).add(SCw).sub(camP); volgiA(_a.x, _a.y, _a.z, dt, 0.9); }
-      if (o.t >= 1.6) { o.fase = 'aggancio'; o.vang = 0; }
+      if (o.t >= 1.6) { if (o.fermaPoi) entraFermo(o); else { o.fase = 'aggancio'; o.vang = 0; } }
     } else {
       camQ.copy(o.qR).slerp(o.Q0, THREE.MathUtils.clamp(1 - s / o.sR, 0, 1));
       if (o.t <= 0) {
@@ -1756,6 +1883,7 @@ function passoSegui(dt) {
     return;
   }
   o.s = 1; camP.copy(SCw);
+  if (o.fase === 'fermo') { voloLibero(o, dt); return; }                 // fermi dove si e' voluto: si vola liberi
   if (o.fase === 'cavalca') {                                            // il presente si muove col film: lo si tiene a distanza
     const T = o.via ? o.via.bersaglio(o, _Pt, dt) : dietroIlPresente(_Pt), d = Math.acos(_cl(o.Eo.dot(T)));
     muoviOsservatore(o.Eo, T, Math.min(d * (1 - Math.exp(-dt / 0.28)) + 0.02 * dt, 2.6 * dt));
@@ -1882,13 +2010,151 @@ const VIA_SIGMA = {
 function viaggio(via) {                                                  // i tasti di sinistra, fuori
   const o = st4.occhi;
   if (o && o.tipo === 'segui') {
-    if (o.via === via) { if (SEGUE.includes(o.fase)) sgancia(); else riaggancia(); return; }
-    o.via = via; if (via) via.inizia(o);
+    // lo stesso tasto, ritoccato in viaggio, ferma dove si e' (prima riportava alla veduta: ora lo fa «un passo indietro»);
+    // da fermi lo riprende
+    if ((o.via || null) === via && !o.dritto) {
+      if (o.fase === 'fermo') riprendi();
+      else if (MUOVE_SEGUI.includes(o.fase) && o.fase !== 'sgancio') fermaQui();
+      else riaggancia();
+      return;
+    }
+    o.via = via; o.dritto = false; if (via) via.inizia(o);
     if (o.fase === 'cavalca') { o.fase = 'aggancio'; o.vang = Math.min(o.vang, 0.3); }
+    else if (o.fase === 'fermo') { o.fase = 'aggancio'; o.vang = 0; }
     else if (o.fase === 'sgancio' || o.fase === 'ritiro') riaggancia();
     tasti(); attivaModi(); return;
   }
   seguiFilm(via);
+}
+
+// ------------------------------------------------------------------ fermarsi dove si vuole, e volare liberi
+// 18/12 mattina, l'autore: «è ovvio che ognuno dei percorsi fatti fare dai tasti dell'iper deve potermi fermare dove
+// voglio». Ogni percorso si ferma col tasto grande («Fermati qui»), i viaggi anche ritoccando il loro tasto:
+// - l'uscita e il rientro lungo l'anello restano sospesi dove sono, e trascinando ci si guarda attorno; il tasto grande li
+//   riprende in avanti, «un passo indietro» li ripercorre a ritroso;
+// - il giro nella quarta dimensione resta dove lo si ferma (com'era gia');
+// - il cammino e i viaggi lasciano chi guarda nel punto in cui e', con l'ottica vera: di li' si vola liberi.
+// Il volo libero (voloLibero): la ghiera avanza e indietreggia lungo lo sguardo, cioe' lungo un cerchio massimo (la linea
+// dritta dell'ipersfera, che si chiude); di lato vira, inclinandosi verso l'interno della curva; spinta in diagonale,
+// curva avanzando. La barra alza e abbassa lo sguardo, trascinando ci si guarda attorno, la rotella avanza. Il sopra sta
+// dalla parte della luce (il «solo»), il sotto dalla parte del buio (la stanza): lasciati i comandi, l'orizzonte vi si
+// riporta piano. Da fermi il tasto grande riprende il viaggio (dal cammino: va dritto da qui fino a rientrare; dentro la
+// stanza: ci si resta); un altro viaggio parte da li'; «un passo indietro» riporta alla veduta da cui si era partiti;
+// «Chiudi l'anello» rientra nella stanza.
+const _vf = new THREE.Vector3(), _vu = new THREE.Vector3(), _vr = new THREE.Vector3(), _vd = new THREE.Vector3(), _vx = new THREE.Vector3();
+const _f4 = new THREE.Vector4(), _qV = new THREE.Quaternion();
+function suLuce(out) {                                                   // il sopra, all'occhio: verso la luce (nella carta)
+  const e = IM.elements; out.set(e[12], e[13], e[14]); const l = out.length();
+  return l > 0.12 ? out.multiplyScalar(1 / l) : null;
+}
+function entraFermo(o) {
+  // fermi: nessun «poi» in sospeso (un «Chiudi l'anello» interrotto non scatta piu' tardi)
+  o.fase = 'fermo'; o.fermaPoi = false; o.dopo = null; o.qBase = camQ.clone(); o.v = 0; o.vy = 0; o.vp = 0; o.rollo = 0; o.liberoFino = 0; o.quadri = o.quadri || 0;
+  if (!o.Eo) o.Eo = new THREE.Vector4();
+  o.Eo.copy(C0).applyMatrix4(_Mt.copy(IM).transpose()).normalize();
+}
+function fermaQui() {
+  const m = st4.modo, o = st4.occhi, q = st4.quarta;
+  if (m === 'passa' && st4.dir !== 0) { st4.dir = 0; st4.sguardo = st4.sguardo || new THREE.Quaternion(); }
+  else if (m === 'torna' && st4.tdir !== 0) { st4.tdir = 0; st4.sguardo = st4.sguardo || new THREE.Quaternion(); }
+  else if (m === 'fuori' && q && !q.fine) { q.dir = 0; q.v = 0; q.mano = 0; }
+  else if (m === 'occhi' && o && o.tipo === 'segui') { if (o.fase === 'avvio') o.fermaPoi = true; else if (MUOVE_SEGUI.includes(o.fase)) entraFermo(o); }
+  else if (m === 'occhi' && o) daCammino(o);
+  tasti(); attivaModi();
+}
+// il cammino fermato diventa un punto di volo libero; la veduta a cui riporta «un passo indietro» resta quella di prima
+function daCammino(c) {
+  if (c.fase === 'arriva') return;
+  if (c.fase === 'avvio' && c.al > 1e-4 && c.t < 2.2) { c.fermaPoi = true; return; }
+  const o = c.libero || { tipo: 'segui', t: 1.6, s: 1, E: c.E.clone(), B: c.B.clone(), al: c.al, IM0: c.IM0.clone(), P0: c.P0.clone(), Q0: c.Q0.clone(),
+    Eo0: c.E.clone().applyMatrix4(_Mt.copy(c.IM0).transpose()).normalize(), vang: 0, quadri: 0 };
+  o.via = null; o.dritto = true; st4.occhi = o; entraFermo(o);
+}
+function riprendi() {
+  const m = st4.modo, o = st4.occhi, q = st4.quarta;
+  if (m === 'passa' && st4.dir === 0) st4.dir = 1;                      // sempre in avanti (a ritroso: «Un passo indietro»)
+  else if (m === 'torna' && st4.tdir === 0) st4.tdir = 1;
+  else if (m === 'fuori' && q) { q.dir = 1; q.segno = q.phi < 0 ? -1 : 1; q.mano = 0; }
+  else if (m === 'occhi' && o && o.tipo === 'segui' && o.fase === 'fermo') { if (o.dritto) attraversa(); else { o.fase = 'aggancio'; o.vang = 0; } }
+  else if (m === 'occhi' && o && o.tipo === 'cammino') o.dir = 1;
+  tasti(); attivaModi();
+}
+function restaQui() {                                                    // fermi dentro la stanza: ci si resta, col film
+  const o = st4.occhi; if (!o || o.tipo !== 'segui' || o.fase !== 'fermo') return;
+  const c = { tipo: 'cammino', E: C0.clone(), B: new THREE.Vector4(0, 0, 1, 0), al: 0, IM0: IM.clone(), f4: new THREE.Vector4(0, 0, -1, 0), fase: 'cammina', t: 2.2,
+    phi: 0, vel: 0, tv: 1, fine: 0, k: 1, svelto: false, tappe: [0], s: 1, dir: 1, P0: SCw.clone(), Q0: camQ.clone(), anello: st4.anello, libero: o };
+  st4.occhi = c; arriva(c);
+  // si resta guardando dove si guardava (solo l'orizzonte si raddrizza): il piano che riporta alla carta della stanza
+  // passa per l'occhio e conserva le direzioni
+  c.resta = true; const fw = versoDi(c.qA, _vf); if (Math.abs(fw.y) < 0.97) guardaVerso(c.Pfin, _vd.copy(c.Pfin).add(fw), c.qFin);
+  tasti(); attivaModi();
+}
+function voloLibero(o, dt) {
+  if (dt <= 0) return;
+  const t = nav.tasti, k = (tau) => 1 - Math.exp(-dt / tau);
+  const av = (t.has('KeyW') || t.has('ArrowUp') ? 1 : 0) - (t.has('KeyS') || t.has('ArrowDown') ? 1 : 0) + nav.leva.y + st4.rotella;
+  st4.rotella *= Math.exp(-dt / 0.3); if (Math.abs(st4.rotella) < 0.01) st4.rotella = 0;
+  const gx = (t.has('KeyD') || t.has('ArrowRight') ? 1 : 0) - (t.has('KeyA') || t.has('ArrowLeft') ? 1 : 0) + nav.leva.x;
+  const gy = (t.has('KeyR') || t.has('PageUp') ? 1 : 0) - (t.has('KeyF') || t.has('PageDown') ? 1 : 0) + nav.quota;
+  o.v += (THREE.MathUtils.clamp(av, -1.6, 1.6) * 0.3 - o.v) * k(0.6);
+  o.vy += (-THREE.MathUtils.clamp(gx, -1.5, 1.5) * 0.85 - o.vy) * k(0.3);
+  o.vp += (THREE.MathUtils.clamp(gy, -1.5, 1.5) * 0.6 - o.vp) * k(0.3);
+  if (Math.abs(av) + Math.abs(gx) + Math.abs(gy) > 0.02) st4.inattivo = 0;
+  const su = suLuce(_vu);
+  // virare: attorno al sopra (la luce), o attorno al proprio sopra dove la luce non da' un verso
+  if (Math.abs(o.vy) > 1e-5) { _qV.setFromAxisAngle(su || _vx.set(0, 1, 0).applyQuaternion(o.qBase), o.vy * dt); o.qBase.premultiply(_qV); }
+  if (Math.abs(o.vp) > 1e-5) { _qV.setFromAxisAngle(_vx.set(1, 0, 0).applyQuaternion(o.qBase), o.vp * dt); o.qBase.premultiply(_qV); }
+  // volando, l'orizzonte torna piano verso la luce: fermi non si muove nulla; non mentre si alza o abbassa lo sguardo,
+  // ne' guardando quasi a piombo
+  const f = _vf.set(0, 0, -1).applyQuaternion(o.qBase), moto = Math.min(1, Math.abs(o.v) / 0.1 + Math.abs(o.vy) / 0.3);
+  if (su && moto > 0.01 && Math.abs(f.dot(su)) < 0.92 && Math.abs(o.vp) < 0.05) {
+    const u = _vr.set(0, 1, 0).applyQuaternion(o.qBase), ud = _vd.copy(su).addScaledVector(f, -su.dot(f)).normalize();
+    const a = Math.atan2(_vx.crossVectors(u, ud).dot(f), u.dot(ud));
+    _qV.setFromAxisAngle(f, a * moto * k(1.4)); o.qBase.premultiply(_qV);
+  }
+  o.qBase.normalize();
+  // virando ci si piega verso l'interno della curva (come dentro, viraDentro)
+  o.rollo += (0.2 * THREE.MathUtils.clamp(o.vy / 0.85, -1, 1) - o.rollo) * k(0.35);
+  camQ.copy(o.qBase); if (Math.abs(o.rollo) > 1e-4) camQ.multiply(_qV.setFromAxisAngle(_vx.set(0, 0, 1), o.rollo));
+  // avanzare: il mondo ruota nel piano dello sguardo e della quarta coordinata; chi guarda resta al centro della carta
+  const dphi = o.v * dt;
+  if (Math.abs(dphi) > 1e-7) {
+    _vf.set(0, 0, -1).applyQuaternion(o.qBase);
+    piano(_f4.set(_vf.x, _vf.y, _vf.z, 0), EW4, -dphi, _W); IM.premultiply(_W);
+    if (++o.quadri % 90 === 0) ortonormalizza(IM);
+    o.Eo.copy(C0).applyMatrix4(_Mt.copy(IM).transpose()).normalize();
+  }
+}
+// il nome del viaggio, sopra la fila dei tasti: passandoci sopra, e mentre lo si percorre (anche sul telefono)
+function didascaliaViaggio() {
+  let D = st4.dida;
+  if (!D) {
+    D = st4.dida = document.createElement('div'); D.id = 't4-viaggio'; D.setAttribute('aria-hidden', 'true'); document.body.appendChild(D);
+    const M = document.getElementById('modi');
+    if (M) {
+      M.addEventListener('pointerover', (e) => { const b = e.target.closest && e.target.closest('button'); const d = b && MODI_FUORI[b.id]; st4.didaSopra = d ? d.nome : null; didascaliaViaggio(); });
+      M.addEventListener('pointerout', () => { st4.didaSopra = null; didascaliaViaggio(); });
+    }
+  }
+  const m = st4.modo, o = st4.occhi, fuori = m !== 'dentro' && !document.body.classList.contains('t4-transito');
+  let s = '';
+  if (fuori && st4.didaSopra) s = st4.didaSopra;
+  else if (fuori && o && o.tipo === 'segui' && !o.dritto && o.fase !== 'ritiro') {
+    const d = Object.values(MODI_FUORI).find((x) => x.via === (o.via || null));
+    if (d) s = o.fase === 'fermo' ? `${d.nome} · fermo` : o.fase === 'sgancio' ? `${d.nome} · ritorno alla veduta` : d.nome;
+  }
+  if (D.textContent !== s) D.textContent = s;
+  D.classList.toggle('visibile', !!s);
+  // sopra la fila; dove sopra c'e' il tasto grande (telefono in verticale, misurato a 390x844), sotto
+  const r = s && document.getElementById('modi')?.getBoundingClientRect();
+  if (r && r.width) {
+    const h = D.offsetHeight || 24, w = D.offsetWidth || 180;
+    const ost = ['t4-passo', 't4-indietro', 't4-rientra', 'leva', 'quota', 'musica'].map((id) => document.getElementById(id)).filter(Boolean)
+      .filter((e) => +getComputedStyle(e).opacity > 0.05).map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
+    const urta = (t) => ost.reduce((a, b) => a + Math.max(0, Math.min(r.left + w, b.right) - Math.max(r.left, b.left)) * Math.max(0, Math.min(t + h, b.bottom) - Math.max(t, b.top)), 0);
+    const sopra = r.top - 6 - h, sotto = r.bottom + 6, top = urta(sopra) <= urta(sotto) ? sopra : sotto;
+    D.style.left = `${Math.round(r.left)}px`; D.style.top = `${Math.round(top)}px`;
+  }
 }
 const _suV = new THREE.Vector3(), _su4 = new THREE.Vector4();
 function suCarta4(v4, out) { _su4.copy(v4).applyMatrix4(IM); return out.set(_su4.x, _su4.y, _su4.z).normalize(); }   // tangente all'occhio -> direzione
@@ -2008,8 +2274,8 @@ function disfa() {
 }
 function indietro() {
   const m = st4.modo, q = st4.quarta, o = st4.occhi, h = st4.hopf;
-  if (m === 'passa') { if (st4.dir > 0) st4.dir = -1; }
-  else if (m === 'torna') { if (st4.tdir > 0) st4.tdir = -1; }
+  if (m === 'passa') { if (st4.dir >= 0) st4.dir = -1; }                 // anche da fermi a meta' strada
+  else if (m === 'torna') { if (st4.tdir >= 0) st4.tdir = -1; }
   else if (m === 'occhi' && o) { if (o.tipo === 'segui') sgancia(); else { o.dir = -1; o.svelto = false; } }
   else if (m === 'fuori' && q) { if (!q.fine) { q.dir = -1; q.v = Math.min(q.v, 0.05); } }
   else if (m === 'fuori' && h) fermaElica(-1);
@@ -2035,13 +2301,16 @@ const ICONA_ANELLO_P = `${SVG0}<ellipse cx="12" cy="13.5" rx="9.3" ry="5.2"/><re
 const ICONA_NUMERI = `${SVG0}<path d="M5 18.5C8 17.6 9 12.6 12 12s4.6-5.2 7-6" stroke-dasharray="1.4 2.6"/><circle cx="5" cy="18.5" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="19" cy="6" r="2.3"/></svg>`;
 const ICONA_PARETE = `${SVG0}<circle cx="12" cy="15.5" r="6"/><path d="M3.4 12.6A9 9 0 0 1 20.6 12.6"/><path d="M20.6 12.6l.3-3.2M20.6 12.6l-3-.9"/></svg>`;
 const ICONA_SIGMA = `${SVG0}<circle cx="8" cy="16" r="5"/><circle cx="18" cy="6" r="2.8"/><path d="M11.7 12.3L15.9 8.1" stroke-dasharray="1.3 1.7"/></svg>`;   // la stanza, e la sfera seguente
+// 18/12 mattina («i nomi dei tasti dell'iper vanno ancora perfezionati»): ogni viaggio ha un nome che e' un comando,
+// come i passi del tasto grande, e il nome si legge sopra la fila (passandoci sopra, e mentre lo si percorre)
 const MODI_FUORI = {
-  segui: { titolo: 'segui il film: ti porta dove si trova la relazione fra le bobine, fotogramma per fotogramma', icona: ICONA_FILO, via: null, fa: () => viaggio(null) },
-  presente: { titolo: "lungo l'anello del presente: accanto all'anello del fotogramma di adesso, per un giro intero", icona: ICONA_ANELLO_P, via: VIA_ANELLO, fa: () => viaggio(VIA_ANELLO) },
-  dentro: { titolo: "di numero in numero: le sezioni del testo lungo, dalla 1 alla 32, una dopo l'altra", icona: ICONA_NUMERI, via: VIA_NUMERI, fa: () => viaggio(VIA_NUMERI) },
-  giro: { titolo: 'rasente la parete: appena fuori dalla stanza, lungo tutta la sua parete', icona: ICONA_PARETE, via: VIA_PARETE, fa: () => viaggio(VIA_PARETE) },
-  voltati: { titolo: 'verso la Σ seguente: lungo il corridoio, ai posti delle sfere successive, e ritorno per la stessa fibra', icona: ICONA_SIGMA, via: VIA_SIGMA, fa: () => viaggio(VIA_SIGMA) },
+  segui: { nome: 'Segui il film', titolo: 'Segui il film: vai con la relazione fra le due bobine, fotogramma per fotogramma, un poco dietro il presente', icona: ICONA_FILO, via: null, fa: () => viaggio(null) },
+  presente: { nome: 'Percorri l’anello del presente', titolo: 'Percorri l’anello del presente: accanto all’anello del fotogramma di adesso, per un giro intero', icona: ICONA_ANELLO_P, via: VIA_ANELLO, fa: () => viaggio(VIA_ANELLO) },
+  dentro: { nome: 'Vai di numero in numero', titolo: 'Vai di numero in numero: le sezioni del testo lungo, dalla 1 alla 32, una dopo l’altra', icona: ICONA_NUMERI, via: VIA_NUMERI, fa: () => viaggio(VIA_NUMERI) },
+  giro: { nome: 'Rasenta la parete', titolo: 'Rasenta la parete: appena fuori dalla stanza, lungo tutta la sua parete', icona: ICONA_PARETE, via: VIA_PARETE, fa: () => viaggio(VIA_PARETE) },
+  voltati: { nome: 'Risali verso la Σ seguente', titolo: 'Risali verso la Σ seguente: lungo la fibra del «noi», accanto al corridoio, fino ai posti delle sfere successive, e ritorno', icona: ICONA_SIGMA, via: VIA_SIGMA, fa: () => viaggio(VIA_SIGMA) },
 };
+for (const d of Object.values(MODI_FUORI)) d.titolo += '. Ritoccalo per fermarti dove sei.';
 // revisione 18/12 (l'autore: «i tasti a sinistra, tolte le due leve, non hanno senso nell'ipersfera»): fuori restava
 // solo «segui il film». All'alba l'autore ha chiesto altri quattro percorsi che vanno da soli: i tasti del sito
 // «presente», «dentro», «giro» e «voltati» li portano, fuori, con le loro icone; il mouse resta nascosto. Dentro nulla cambia.
@@ -2070,21 +2339,29 @@ function attivaModi() {
     const t = fuori ? d.titolo : d.t0; if (d.b.title !== t) { d.b.title = t; d.b.setAttribute('aria-label', fuori ? d.titolo : d.a0); }
     const h = fuori && d.icona ? d.icona : d.html; if (d.b.innerHTML !== h) d.b.innerHTML = h;
   }
-  for (const d of Object.values(MODI_FUORI)) d.b && d.b.classList.toggle('t4-attivo', fuori && !!o && o.tipo === 'segui' && (o.via || null) === d.via && SEGUE.includes(o.fase));
-  const nel = m === 'occhi';
-  if (G_LEVA) { const t = !fuori ? T_LEVA : nel ? 'trascina: avanti e indietro, e la testa che gira' : 'trascina in ogni direzione per girare attorno alla stanza; la rotella, o due dita, avvicina e allontana'; if (G_LEVA.title !== t) G_LEVA.title = t; }
-  if (G_QUOTA) { const t = !fuori ? T_QUOTA : 'trascina in su o in giù: la luce e la stanza ruotano nella quarta dimensione'; if (G_QUOTA.title !== t) G_QUOTA.title = t; }
+  for (const d of Object.values(MODI_FUORI)) {
+    const mio = fuori && !!o && o.tipo === 'segui' && !o.dritto && (o.via || null) === d.via;
+    d.b && d.b.classList.toggle('t4-attivo', mio && (SEGUE.includes(o.fase) || o.fase === 'fermo'));
+    d.b && d.b.classList.toggle('t4-fermo', mio && o.fase === 'fermo');
+  }
+  const nel = m === 'occhi', libero = nel && !!o && o.fase === 'fermo', cammino = nel && !!o && o.tipo === 'cammino';
+  if (G_LEVA) {
+    const t = !fuori ? T_LEVA : libero ? 'avanti e indietro lungo lo sguardo; di lato viri, inclinandoti; in diagonale curvi' : cammino ? 'avanti e indietro lungo il cammino; di lato giri la testa'
+      : nel ? 'il viaggio va da solo: trascinando ti guardi attorno, col tasto grande ti fermi' : 'trascina in ogni direzione per girare attorno alla stanza; la rotella, o due dita, avvicina e allontana';
+    if (G_LEVA.title !== t) G_LEVA.title = t;
+  }
+  if (G_QUOTA) { const t = !fuori ? T_QUOTA : libero ? 'trascina in su o in giù: alzi e abbassi lo sguardo' : 'trascina in su o in giù: la luce e la stanza ruotano nella quarta dimensione'; if (G_QUOTA.title !== t) G_QUOTA.title = t; }
   document.body.classList.toggle('t4-nella', nel);
+  document.body.classList.toggle('t4-libero', libero);
 }
+addEventListener('resize', () => didascaliaViaggio());
 bPasso.addEventListener('click', () => {
   bPasso.blur(); if (bPasso.classList.contains('in-corso')) return;
-  const m = st4.modo, t = bPasso.dataset.tappa, q = st4.quarta, o = st4.occhi;
-  if (m === 'passa' && st4.dir < 0) st4.dir = 1;                         // a ritroso: si riprende il verso dell'uscita
-  else if (m === 'occhi' && o && o.tipo === 'cammino') { o.dir = 1; }
-  // revisione 18/12 (il giro dura circa 27 s e il tasto, spento, assorbiva i clic): mentre gira, il tasto lo ferma
-  // dov'e' (come la barra: «dove la si lascia, resta»); toccato di nuovo, lo riprende e lo compie
-  else if (m === 'fuori' && q && q.dir > 0) { q.dir = 0; q.v = 0; q.mano = 0; }
-  else if (m === 'fuori' && q) { q.dir = 1; q.segno = q.phi < 0 ? -1 : 1; q.mano = 0; }   // riprende, o compie, il giro
+  // 18/12 mattina: ogni percorso in corso si ferma qui (vedi statoPasso); fermi, il tasto riprende cio' che si e' fermato
+  const m = st4.modo, t = bPasso.dataset.tappa;
+  if (t === 'ferma') fermaQui();
+  else if (t === 'riprendi') riprendi();
+  else if (t === 'resta') restaQui();
   else if (t === 'scopri' && m === 'dentro') esci();
   else if (t === 'rovescia' && m === 'fuori') quarta();
   else if (t === 'attraversa' && m === 'fuori') attraversa();
@@ -2132,13 +2409,22 @@ cv.addEventListener('pointermove', (e) => {
   if (trascina.p.size === 2) {
     const [a, b] = [...trascina.p.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
     if (trascina.d0 > 0 && st4.modo === 'fuori') st4.orb.dist = THREE.MathUtils.clamp(st4.orb.dist * trascina.d0 / d, 1.65 * SR, 9 * SR);
+    else if (trascina.d0 > 0 && st4.modo === 'occhi') st4.rotella = THREE.MathUtils.clamp(st4.rotella + (d / trascina.d0 - 1) * 6, -1.6, 1.6);   // due dita: avanti
     trascina.d0 = d; return;
   }
   if (Math.hypot(dx, dy) > 2) trascina.mosso = true;
   if (st4.modo === 'fuori') { st4.verso = null; st4.orb.az -= dx * 0.0055; st4.orb.el = THREE.MathUtils.clamp(st4.orb.el + dy * 0.0045, -1.35, 1.35); }
-  else if (st4.modo === 'occhi') {
+  else if (st4.modo === 'occhi' && st4.occhi && st4.occhi.fase === 'fermo' && st4.occhi.qBase) {
+    // fermi: ci si guarda attorno, e lo sguardo resta dove lo si lascia (girando attorno al sopra, verso la luce)
+    const o = st4.occhi, su = suLuce(_vu) || _vx.set(0, 1, 0).applyQuaternion(o.qBase);
+    o.qBase.premultiply(_q1.setFromAxisAngle(su, -dx * 0.004)); o.qBase.premultiply(_q1.setFromAxisAngle(_a.set(1, 0, 0).applyQuaternion(o.qBase), -dy * 0.004));
+  } else if (st4.modo === 'occhi') {
     _q1.setFromAxisAngle(SU, -dx * 0.004); camQ.premultiply(_q1); _a.set(1, 0, 0).applyQuaternion(camQ); _q1.setFromAxisAngle(_a, -dy * 0.004); camQ.premultiply(_q1);
     if (st4.occhi) st4.occhi.liberoFino = performance.now() + 3500;       // seguendo il film: per un poco si guarda dove si vuole
+  } else if ((st4.modo === 'passa' && st4.dir === 0) || (st4.modo === 'torna' && st4.tdir === 0)) {
+    // fermi sull'anello: ci si guarda attorno (lo sguardo torna sulla strada quando si riprende)
+    const S = st4.sguardo || (st4.sguardo = new THREE.Quaternion());
+    S.premultiply(_q1.setFromAxisAngle(_a.set(0, 1, 0), -dx * 0.004)); S.multiply(_q1.setFromAxisAngle(_a.set(1, 0, 0), -dy * 0.004));
   }
 }, true);
 const lascia = (e) => { if (!trascina.p.has(e.pointerId)) return; e.stopImmediatePropagation(); trascina.p.delete(e.pointerId); if (!trascina.p.size) { trascina.attivo = false; trascina.mosso = false; } };
@@ -2312,6 +2598,8 @@ body.fuori #guida .pomo { background: radial-gradient(circle at 38% 34%, rgba(52
    il tasto del percorso (misurato il 18/12; posaMusica) */
 body.t4-indice #musica { position: fixed; right: var(--t4-mus-r, 14px); bottom: var(--t4-mus-b, 14px); left: auto; }
 @media (max-width: 560px) and (orientation: portrait) {
+  /* nei viaggi e nel volo i numeri non ci sono: la musica va al loro posto (a 390x844 urtava la ghiera e la barra) */
+  body.fuori.t4-nella #musica { position: fixed; right: 14px; bottom: 14px; left: auto; top: auto; }
   body.t4-indice #t4-indice { right: 12px; bottom: 14px; }
   body.t4-indice #t4-indice ol { grid-template-columns: repeat(5, 24px); gap: 4px; }
   body.t4-indice #musica { position: fixed; left: 16px; bottom: 140px; right: auto; }
@@ -2323,6 +2611,12 @@ body.fuori #modi button#mouse, body.fuori #modi button#centro { display: none; }
 body.fuori #modi { position: fixed; left: 16px; bottom: 143px; grid-template-columns: repeat(5, 34px); }
 body.fuori.t4-transito #modi button { opacity: 0.35; pointer-events: none; }
 #legenda .col.t4-leg { max-width: 29em; }
+/* 18/12 mattina: il nome del viaggio sopra la fila; fermi, il tasto del viaggio resta segnato ma aperto */
+#t4-viaggio { position: fixed; left: 16px; top: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 0.35s;
+  font: italic 14px Georgia, 'Times New Roman', serif; letter-spacing: 0.02em; white-space: nowrap;
+  color: rgba(40, 30, 20, 0.92); background: rgba(250, 245, 235, 0.8); border: 1px solid rgba(70, 52, 34, 0.2); border-radius: 14px; padding: 3px 11px 4px; }
+#t4-viaggio.visibile { opacity: 1; }
+body.fuori #modi button.t4-attivo.t4-fermo { background: rgba(250, 245, 236, 0.92); color: rgba(30, 24, 18, 0.95); box-shadow: inset 0 0 0 1.5px rgba(40, 32, 24, 0.8); }
 body.fuori #segui { order: 1; } body.fuori #presente { order: 2; } body.fuori #dentro { order: 3; } body.fuori #giro { order: 4; } body.fuori #voltati { order: 5; }
 @media (max-height: 480px) { body.fuori #modi { left: 12px; bottom: 117px; grid-template-columns: repeat(5, 30px); } }
 @media (max-width: 560px) and (orientation: portrait) { body.fuori #modi { bottom: 184px; } }   /* sopra la musica */
@@ -2723,6 +3017,7 @@ const VOCE = { el: null, z: null, op: 0, r: null, w: 0, h: 0 };
 // e cambia posto solo quando quel punto si nasconde. La grandezza e' quella della cella in quel punto della carta, vista
 // a quella profondita'. Toccandola si apre la pagina
 const CIFRE = [], TCIFRE = { t: 0, prev: 0 };
+const FRASI_CONFINE = false;                                             // 18/12 mattina: via dalla luce (vedi membrane)
 const CONFINI = [
   { a: '13', b: '31', frase: '«Tu, mi hai ridotto a un tu e quindi a un altro io.»', acc: { '13': 'Tu', '31': 'un tu' } },
   { a: '1', b: '32', frase: '«Si esce dalla stanza per scoprire di non essere mai usciti dall’ipersfera.»', acc: { '1': 'Si esce dalla stanza', '32': 'mai usciti dall’ipersfera' } },
@@ -2891,7 +3186,9 @@ function membrane(sm, inMoto, chiaro, nascosto, ingombra, tanM, xMin, xMax) {
     if (c.z && c.op > 0.004) { c.el.style.fontSize = `${c.px.toFixed(1)}px`; c.el.style.transform = `translate3d(${c.x.toFixed(1)}px, ${c.y.toFixed(1)}px, 0) translate(-50%, -62%)`; }
   }
   // le frasi sulle facce in comune: dove la faccia si vede (fuori dalla stanza e dalla gola), dal lato del seme piu' vicino,
-  // senza coprire la cifra, la voce o l'altra frase
+  // senza coprire la cifra, la voce o l'altra frase.
+  // 18/12 mattina, l'autore: «che ci fa ancora la scritta "si esce dalla stanza.." e quell'altra frase nell'iper?». Nella
+  // luce non compaiono piu' (FRASI_CONFINE): restano i numeri. La frase condivisa fra la 13 e la 31 resta nella pagina
   const messi = [], tocca = (q) => messi.some((m) => q[0] < m[2] + 6 && q[2] > m[0] - 6 && q[1] < m[3] + 4 && q[3] > m[1] - 4);
   for (const q of occupati) messi.push(q);
   for (const c of CONFINI) {
@@ -2899,7 +3196,7 @@ function membrane(sm, inMoto, chiaro, nascosto, ingombra, tanM, xMin, xMax) {
     let t = 0;
     const A = SEZ[c.ia], B = SEZ[c.ib];
     const vicine = (A.vis && A.vis.ampio > 50) || (B.vis && B.vis.ampio > 50) || [corrente, ULTIMA].some((k) => k === c.ia || k === c.ib);
-    if (vicine && quieto) {
+    if (FRASI_CONFINE && vicine && quieto) {
       if (ora - (c.tVis || 0) > 100) { c.tVis = ora; c.vis = doveSiVede(c, W, H, nascosto, ingombra, xMin, xMax); }
       if (c.vis && c.vis.frac > 0.12) {
         const pa = suCarta(A.Y, _w4) > 0.02 ? _w4.distanceTo(camera.position) : Infinity, pb = suCarta(B.Y, _w4) > 0.02 ? _w4.distanceTo(camera.position) : Infinity;
@@ -2951,18 +3248,18 @@ function mescola(g) {
   const L = document.getElementById('legenda');
   if (L) {
     const c = document.createElement('div'); c.className = 'col t4-leg'; c.innerHTML = '<h3>ipersfera</h3>'; L.appendChild(c);
-    for (const [k, t] of [['scopri', 'esci lungo il tuo anello: metà anello, attraverso la parete, fino alla luce'], ['rovescia', 'la luce al posto della stanza: un giro intero nella quarta dimensione'], ['attraversa', 'vai dritto fino a tornare: attraverso la stanza e la luce, si rientra dalla parte opposta']]) {
+    for (const [k, t] of [['scopri', 'esci lungo il tuo anello: metà anello, attraverso la parete, fino alla luce'], ['rovescia', 'ruota nella quarta dimensione: a metà giro la luce prende il posto della stanza'], ['attraversa', 'vai dritto fino a rientrare: attraverso la stanza e la luce, rientri dalla parte opposta']]) {
       const i = document.createElement('span'); i.className = 'ic'; i.innerHTML = document.querySelector(`#t4-passo .ic.${k} svg`).outerHTML;
       const s = document.createElement('span'); s.textContent = t; c.append(i, s);
     }
-    const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = 'un tasto in basso, un passo alla volta; accanto, «Chiudi l’anello» riporta dentro per l’altra metà, e «un passo indietro» disfa l’ultimo passo; in basso a destra, i numeri del testo lungo'; c.appendChild(s);
+    const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = 'un tasto in basso, un passo alla volta; mentre un percorso è in corso, lo stesso tasto ti ferma dove sei; accanto, «Chiudi l’anello» riporta dentro per l’altra metà, e «Un passo indietro» disfa l’ultimo passo; in basso a destra, i numeri del testo lungo'; c.appendChild(s);
     // i cinque viaggi, fuori: le icone sono quelle dei tasti
     const v = document.createElement('div'); v.className = 'col t4-leg'; v.innerHTML = '<h3>viaggi, nella luce</h3>'; L.appendChild(v);
-    for (const [k, t] of [['segui', 'segui il film, fotogramma per fotogramma'], ['presente', 'lungo l’anello del fotogramma di adesso'], ['dentro', 'di numero in numero, dalla 1 alla 32'], ['giro', 'rasente la parete della stanza'], ['voltati', 'verso la Σ seguente, lungo il corridoio']]) {
+    for (const [k, t] of [['segui', 'segui il film, fotogramma per fotogramma'], ['presente', 'percorri l’anello del fotogramma di adesso'], ['dentro', 'vai di numero in numero, dalla 1 alla 32'], ['giro', 'rasenta la parete della stanza'], ['voltati', 'risali verso la Σ seguente, lungo il corridoio']]) {
       const i = document.createElement('span'); i.className = 'ic'; i.innerHTML = MODI_FUORI[k].icona;
       const s2 = document.createElement('span'); s2.textContent = t; v.append(i, s2);
     }
-    const s3 = document.createElement('span'); s3.className = 'chiosa'; s3.textContent = 'in basso a sinistra, fuori; lo stesso tasto riporta alla veduta'; v.appendChild(s3);
+    const s3 = document.createElement('span'); s3.className = 'chiosa'; s3.textContent = 'in basso a sinistra, fuori. Ritoccato, il tasto ti ferma dove sei: da lì voli con la ghiera (avanti, indietro, virate), la barra alza e abbassa lo sguardo, trascinando ti guardi attorno. «Un passo indietro» riporta alla veduta'; v.appendChild(s3);
   }
   const p = [...document.querySelectorAll('#testo h2')].find((h) => h.textContent.trim() === 'Come si guarda');
   if (p) {
@@ -2975,6 +3272,7 @@ function mescola(g) {
 
 // ------------------------------------------------------------------ a ogni quadro: prima del sito e dopo
 let ultimo = performance.now(), gLuce = 0;
+const _qId = new THREE.Quaternion();
 const _invPV = new THREE.Matrix4();
 // 18/12: nel cammino, andando da dentro verso la parete opposta, la variante buia la lasciava nera per quasi due
 // secondi (in quella direzione non cade nessuna copia del film): lo schermo restava vuoto fino al lampo della luce.
@@ -3032,9 +3330,18 @@ function prima() {
   else if (st4.modo === 'plana') passoPlana(dt);
   else if (st4.modo === 'ingresso') passoIngresso(dt);
   else if (st4.modo === 'dentro') { viraDentro(dt); consegna(dt); }
+  // fermi sull'anello (uscita o rientro) ci si guarda attorno; ripartendo, lo sguardo torna piano sulla strada
+  if (st4.sguardo) {
+    if (st4.modo === 'passa' || st4.modo === 'torna') {
+      const fermo = st4.modo === 'passa' ? st4.dir === 0 : st4.tdir === 0;
+      if (!fermo) { st4.sguardo.slerp(_qId, 1 - Math.exp(-dt / 0.45)); if (Math.abs(st4.sguardo.w) > 0.99999) st4.sguardo = null; }
+      if (st4.sguardo) camQ.multiply(st4.sguardo);
+    } else st4.sguardo = null;
+  }
   { const q = st4.quarta, o = st4.occhi, h = st4.hopf;                   // i tasti seguono lo stato, anche quando cambia da se'
     const k = [st4.modo, st4.tappa, st4.dir, st4.tdir, !!st4.ritorno, st4.pila.length, q ? `${q.dir}${q.fine}${Math.sign(q.phi)}` : '-',
-      o ? `${o.tipo}${o.fase}${o.dir}${o.svelto}` : '-', h ? h.ferma : '-'].join('|');
+      o ? `${o.tipo}${o.fase}${o.dir}${o.svelto}${!!o.dritto}${!!o.fermaPoi}${o.fase === 'fermo' ? dentroFermo() : ''}${o.tipo === 'cammino' ? Math.abs(o.tv) > 0.03 : ''}` : '-',
+      h ? h.ferma : '-'].join('|');
     if (k !== st4.kTasti) { st4.kTasti = k; tasti(); attivaModi(); } }
   if (st4.pila.length > 40) st4.pila.splice(0, st4.pila.length - 40);   // a ritroso si torna di quaranta passi al piu'
   const farV = st4.modo === 'dentro' ? farOrig : 3000;
