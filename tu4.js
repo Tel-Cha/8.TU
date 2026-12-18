@@ -998,24 +998,49 @@ function occupato(vD, j, Q) {                                             // 0..
   }
   return m ? Math.min(1, s / m) : 1;
 }
+// 274: due parole non si stampano l'una sull'altra. Le due copie di una frase (una per bobina) nascono nello stesso punto
+// delle due immagini: quando le bobine sono vicine senza coincidere si accavallavano, e non si leggeva ne' l'una ne'
+// l'altra («hai sempre usato il noi», per chi entra con «deiscere»: in vista 2,4 s, coperta per tutti e 2,4). La regola era
+// gia' «dove le bobine coincidono, una parola sola»: vale anche dove le due copie si coprirebbero. E una parola nuova non
+// nasce sopra una che si legge ancora
+const _prD = new THREE.Vector3(), _prP = new THREE.Vector3(), _prT = { c: new THREE.Vector3(), u: new THREE.Vector3(), j: 0 };
+const siLegge = (t) => t.r * (t.ui === undefined ? 1 : t.ui) > 0.12;
+const nellaParola = (p, t) => { const z = p.dot(t.c); if (z < 0.2) return false; _prD.copy(t.c).cross(t.u);
+  return Math.abs(p.dot(_prD)) / z < ECO.hw[t.j] * 1.04 && Math.abs(p.dot(t.u)) / z < ECO.hh[t.j] * 1.15; };
+function siCoprono(a, b) {
+  if (a.c.dot(b.c) < Math.cos(Math.min(3, 1.1 * (Math.hypot(ECO.hw[a.j], ECO.hh[a.j]) + Math.hypot(ECO.hw[b.j], ECO.hh[b.j]))))) return false;   // lontane
+  for (const [x, y] of [[a, b], [b, a]]) for (let i = -8; i <= 8; i++) for (const k of [-1, 0, 1]) {
+    _prP.copy(x.c).cross(x.u).multiplyScalar((i / 8) * ECO.hw[x.j]).add(x.c).addScaledVector(x.u, k * ECO.hh[x.j]).normalize();
+    if (nellaParola(_prP, y)) return true;
+  }
+  return false;
+}
+function sopraUnAltra(c, up, j, vive) {                                   // la frase j, stampata in c, coprirebbe una di quelle?
+  _prT.j = j; _prT.c.copy(c); _prT.u.copy(up).addScaledVector(c, -up.dot(c)).normalize(); suDi(_prT, 0);
+  return vive.some((t) => siCoprono(_prT, t));
+}
 // Nel film la frase non sta in un punto dell'immagine: e' sovrimpressa allo schermo. Qui si stampa una volta, quando la
 // voce finisce, dentro la sua immagine: nel punto piu' chiaro del fermo (dove l'immagine lascera' piu' inchiostro),
 // preferendo i punti che chi guarda vede (fuori dalla sagoma della stanza e nello schermo). Poi resta li': l'immagine
 // passa oltre, e la frase resta leggibile finche' dura la sua impressione. Lo stesso punto dell'immagine per le due
-// copie: dove le bobine coincidono, coincidono anche le due parole
+// copie: dove le bobine coincidono, coincidono anche le due parole. 274: rende anche quale delle due copie si vede meglio
 function scegli(bob, n, j) {
-  let sx = 0, sy = 0;
-  const L = lumFermi();
+  let sx = 0, sy = 0, meglio = 0;
+  const L = lumFermi(), vive = ECO.timbri.filter(siLegge);
   if (L) {
     const fuori = st4.modo !== 'dentro', cel = Math.floor(n / 5), col = cel % 25, row = Math.floor(cel / 25);
     const Q = fuori ? mappaQuiete() : null, mo = fuori ? motoParete() : null; if (fuori) rettangoliUI();
     let best = -1;
     for (let gy = 0; gy < LGY; gy++) for (let gx = 0; gx < LGX; gx++) {
       const x = ((gx + 0.5) / LGX) * 2 - 1, y = 1 - ((gy + 0.5) / LGY) * 2, e = Math.hypot(x, y); if (e > 0.9) continue;
-      let vis = 0, occ = 1;
-      if (fuori) for (const [c, up] of bob) {
-        let v = inVista(dirImg(c, up, x, y, _cand), j); if (v > 0 && mo) v *= 0.2 + 0.8 * resta(_cand, j, mo);
-        if (v > 0) { const o = occupato(_cand, j, Q); if (v * (1 - o) > vis * (1 - occ)) { vis = v; occ = o; } }
+      let vis = 0, occ = 1, qui = -1;
+      for (let bo = 0; bo < 2; bo++) {
+        const [c, up] = bob[bo]; dirImg(c, up, x, y, _cand);
+        if (vive.length && sopraUnAltra(_cand, up, j, vive)) continue;
+        if (qui < 0) qui = bo;
+        if (!fuori) continue;
+        let v = inVista(_cand, j); if (v > 0 && mo) v *= 0.2 + 0.8 * resta(_cand, j, mo);
+        if (v > 0) { const o = occupato(_cand, j, Q); if (v * (1 - o) > vis * (1 - occ)) { vis = v; occ = o; qui = bo; } }
       }
       // inchiostro che il fermo lascera' li' (la sua luce per l'ellisse sfumata dell'eco, come copiaE), in vista, in quiete
       let sm = 0, nm = 0;                                                  // 263: l'intorno (3 x 3 celle, come il lod 5,5 di copiaE)
@@ -1024,11 +1049,11 @@ function scegli(bob, n, j) {
         sm += L[(row * LGY + yy) * 25 * LGX + col * LGX + xx]; nm++;
       }
       const tono = Math.pow(Math.min(1, Math.max(0, (L[(row * LGY + gy) * 25 * LGX + col * LGX + gx] - sm / nm - 0.01) / 0.2)), 0.75);   // come in copiaE
-      const s = tono * (1 - liscio((e - 0.62) / 0.38)) * (0.03 + 0.97 * vis * vis * (1 - Math.min(0.9, 3 * occ)));
-      if (s > best) { best = s; sx = x; sy = y; ECO.scelta = { x, y, vis, occ, s }; }
+      const s = tono * (1 - liscio((e - 0.62) / 0.38)) * (0.03 + 0.97 * vis * vis * (1 - Math.min(0.9, 3 * occ))) * (qui < 0 ? 0.1 : 1);
+      if (s > best) { best = s; sx = x; sy = y; meglio = Math.max(qui, 0); ECO.scelta = { x, y, vis, occ, s, bo: qui }; }
     }
   }
-  return [sx, sy];
+  return [sx, sy, meglio];
 }
 const btFilm = document.getElementById('film'), btFrase = document.getElementById('tasto-frase');
 // 255.3/255.6: dove stanno sullo schermo le parole degli echi che si leggono. Le cifre (DOM, sopra la scena) ne lasciano
@@ -1117,16 +1142,18 @@ function eco(dt) {
     const rp = RL.getRenderTarget(); RL.setRenderTarget(y); RL.render(ECO.S, ECO.C); RL.setRenderTarget(rp);
     ECO.cur = 1 - ECO.cur; U.uEco.value = y.texture;
     // le frasi: quando la voce finisce, l'eco della frase si stampa nella sua immagine, una copia per bobina (dove le
-    // bobine coincidono, una parola sola). Emerge con il consolidamento del modello (tau 1,5 s); dopo 8 s l'inchiostro
+    // bobine coincidono, o le due copie si coprirebbero, una parola sola: 274). Emerge con il consolidamento del modello (tau 1,5 s); dopo 8 s l'inchiostro
     // delle immagini che le passano sopra la riempie e si spegne (269.2: prima la riempiva subito, e non si leggeva)
     for (let j = 0; j < FRASI.length; j++) {
       const [s0, s1] = FRASI[j], ora = n >= s0 && n <= s1;
       if (ECO.voce[j] && !ora && n > s1 && n <= s1 + 12) {                 // solo una voce finita (non un salto nel film)
-        const U4 = ECO.ult, bob = [[U4[0], U4[1]], [U4[2], U4[3]]], [sx, sy] = scegli(bob, s1, j);   // dove erano all'ultimo fotogramma della voce
-        bob.forEach(([c, up], bo) => {
-          const t = { j, bo, eta: 0, r: 0, nato: ++ECO.nati, c: dirImg(c, up, sx, sy, new THREE.Vector3()), u: new THREE.Vector3() };
-          t.u.copy(up).addScaledVector(t.c, -up.dot(t.c)).normalize(); t.cr = versoMemoria(t.c); ECO.timbri.push(t);
-        });
+        const U4 = ECO.ult, bob = [[U4[0], U4[1]], [U4[2], U4[3]]], [sx, sy, meglio] = scegli(bob, s1, j);   // dove erano all'ultimo fotogramma della voce
+        const vive = ECO.timbri.filter(siLegge), nate = bob.map(([c, up], bo) => {
+          const t = { j, bo, eta: 0, r: 0, c: dirImg(c, up, sx, sy, new THREE.Vector3()), u: new THREE.Vector3() };
+          t.u.copy(up).addScaledVector(t.c, -up.dot(t.c)).normalize(); suDi(t, 0); t.cr = versoMemoria(t.c); return t;
+        }), prima = nate[meglio], altra = nate[1 - meglio];
+        prima.nato = ++ECO.nati; ECO.timbri.push(prima);
+        if (!siCoprono(altra, prima) && !vive.some((o) => siCoprono(altra, o))) { altra.nato = ++ECO.nati; ECO.timbri.push(altra); }
       }
       ECO.voce[j] = ora;
     }
