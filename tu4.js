@@ -724,12 +724,21 @@ const FILO = (() => {
         float k1, k2; vec3 A = carta(uIM * aA4, k1), B = carta(uIM * aB4, k2);
         bool fine = aE > 0.5; vP = fine ? B : A; vS = aS; vCol = aCol; vW = fine ? aB4.w : aA4.w;
         vec4 cA = projectionMatrix * viewMatrix * vec4(A, 1.0), cB = projectionMatrix * viewMatrix * vec4(B, 1.0), c = fine ? cB : cA;
-        vOk = (vA <= 0.0 || k1 < 0.004 || k2 < 0.004 || cA.w < 0.03 || cB.w < 0.03) ? 0.0 : 1.0;
+        // un tratto che scavalca il polo della carta (nel cammino: l'antipodo dell'occhio) ha i capi lontanissimi da parti
+        // opposte, e la corda dritta che li unisce passerebbe davanti all'occhio: due righe a «V» sullo schermo (18/12).
+        // Lo dice il suo punto medio in S3, che cade sul polo
+        float km = 1.0 - normalize(uIM * aA4 + uIM * aB4).w;
+        vOk = (vA <= 0.0 || k1 < 0.004 || k2 < 0.004 || km < 0.02 || cA.w < 0.03 || cB.w < 0.03) ? 0.0 : 1.0;
         float asp = projectionMatrix[1][1] / projectionMatrix[0][0];
         vec2 d = (cB.xy / cB.w - cA.xy / cA.w) * vec2(asp, 1.0); float l = length(d); d = l > 1e-9 ? d / l : vec2(1.0, 0.0);
         // 18/12 («una linea lilla attraversa il testo»): nel cammino il filo passa a un soffio dall'occhio e un suo tratto
         // diventava una riga lunga quanto lo schermo. Come i tratti del sito, a un passo dall'occhio si dissolve
         vVic = smoothstep(0.06 * uR, 0.5 * uR, min(cA.w, cB.w)) * (1.0 - smoothstep(0.2, 0.5, l));
+        // e dove corre quasi lungo lo sguardo (il cammino passa vicino al centro della stanza, il «noi», per cui passa anche
+        // il filo) i suoi tratti, visti di punta, si allineano in una riga dritta verso il centro dello schermo: di punta
+        // il filo si dissolve
+        vec3 dd = B - A, vv = 0.5 * (A + B) - cameraPosition; float ld = length(dd) * length(vv);
+        vVic *= 1.0 - smoothstep(0.95, 0.99, ld > 1e-9 ? abs(dot(dd, vv)) / ld : 0.0);
         // nella luce il percorso del film ha un corpo nella scena: largo al presente, sottile nel passato, fine se lontano
         vec3 acr = normalize(cross(B - A + vec3(1e-6), cameraPosition - vP));
         vec4 e = projectionMatrix * viewMatrix * vec4(vP + acr * (uR * 0.013 * (0.18 + 0.82 * vA)), 1.0);
@@ -1472,6 +1481,7 @@ function memoriaSoglia(w) {
   for (const c of ['kL', 'kF', 'kM', 'kA']) u[c].value = base[c] + (chiaro[c] - base[c]) * k;
   TU4.soglia = k;
 }
+let filoK = 1;
 function prima() {
   const ora = performance.now(), dt = Math.min(0.1, Math.max(0, (ora - ultimo) / 1000)); ultimo = ora;
   aggiornaTempo(); U.uOra.value = ora / 1000;
@@ -1530,6 +1540,14 @@ function prima() {
   GRIGLIA.S.uniforms.uK.value = 0.05 * sDentro; TRAMA.S.uniforms.uK.value = 0.09 * sDentro;
   if (RAMI) { RAMI.mat.uniforms.uK.value = sDentro; RAMI.mS.visible = RAMI.mC.visible = sDentro > 0; if (sDentro > 0) RAMI.segui(O.nodiData); }
   GRIGLIA.mS.visible = TRAMA.mS.visible = SIGMA_D.mS.visible = puntoS.visible = FILO.S.visible = PELL.S.visible = sDentro > 0;
+  // 18/12 («una linea lilla attraversa il testo»): il filo arriva al «noi» scendendo dall'alto e il cammino punta sempre
+  // al centro della stanza, nel piano verticale dello sguardo: quel tratto diventava una riga dritta al centro dello
+  // schermo. Nel cammino il filo luminoso del buio si spegne (dentro la stanza non c'e' mai); resta l'inchiostro nella luce.
+  // E il filo luminoso e la frase non stanno mai insieme: uscendo si accende quando la frase si spegne, rientrando si
+  // spegne quando la frase torna (prima scendeva ancora sotto la frase e dietro il tasto). Torna per gradi, non di colpo
+  const o4 = st4.occhi, filoMeta = st4.modo === 'occhi' ? (o4 && o4.fase === 'avvio' ? 1 - liscio(o4.t / 0.5) : 0) : 1 - vis;
+  filoK = filoMeta < filoK ? filoMeta : filoK + (filoMeta - filoK) * (1 - Math.exp(-dt / 0.6));
+  FILO.S.material.uniforms.uK.value = filoK; if (filoK <= 0.001) FILO.S.visible = false;
   const [fr, amp] = onda(); U.uOnda.value.set(fr, amp); U.uScossa.value = amp;
   U.uLuce.value.copy(LUCE).multiplyScalar(1 + 0.045 * amp);
   etichette(dt);
