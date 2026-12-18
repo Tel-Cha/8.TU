@@ -103,7 +103,8 @@ const U = {
   uEco: { value: null }, uFr: { value: null }, uEcoR: { value: new THREE.Matrix3() },
   // 257: l'inchiostro ora s'imprime davvero (vedi ECO): al massimo toglie due terzi della luce, non tutta, perche' le
   // forme del possibile e le linee restino leggibili anche sotto l'eco piu' scura (a 0,85 vi perdevano meta' contrasto)
-  uEcoK: { value: (() => { const g = new URLSearchParams(location.search).get('eco'); return g === null || Number.isNaN(Number(g)) ? 0.65 : Number(g); })() },
+  // 259 («sviluppa gli echi»): senza piu' velature delle forme e senza code d'inchiostro, l'eco puo' tornare piena (0,8)
+  uEcoK: { value: (() => { const g = new URLSearchParams(location.search).get('eco'); return g === null || Number.isNaN(Number(g)) ? 0.8 : Number(g); })() },
   uSc: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 1, 0)) }, uSu: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1, 0, 0)) },
   uSp: { value: Array.from({ length: 8 }, () => new THREE.Vector2(0, 0)) },
   // 256, la materia della luce: uNy e' l'asse y dei dati nella carta (con uN, l'asse w: il piano della fibra del «noi»);
@@ -128,7 +129,7 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
   uniforms: U, depthWrite: false, depthTest: false,
   vertexShader: `varying vec2 vN; void main(){ vN = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
   fragmentShader: /* glsl */`varying vec2 vN; uniform vec3 uCam, uC, uLuce, uMat, uTor; uniform vec4 uN, uNy; uniform float uKappa, uR, uVera, uAlfa, uG, uGrigi; uniform mat4 uInvPV, uIM;
-    uniform sampler2D uEco, uFr; uniform float uEcoK; uniform mat3 uEcoR; uniform vec3 uSc[8], uSu[8]; uniform vec2 uSp[8];
+    uniform sampler2D uEco, uFr; uniform float uEcoK; uniform mat3 uEcoR; uniform vec3 uSc[8], uSu[8]; uniform vec2 uSp[8], uOnda;
     // 255.6, gli echi. L'infinito della carta ha le direzioni della parete: ogni direzione vista dal centro della stanza
     // e' un meridiano di S3 che va dal «noi» alla parete e da li' al «solo». Li' la luce porta la memoria del film (ECO):
     // per direzione (riportata ai dati con la rotazione della quarta), in negativo, assorbita dal buio come la luce
@@ -150,16 +151,17 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
         float col = mod(uSp[k].x, 2.0), row = floor(uSp[k].x / 2.0 + 0.01);
         vec2 uf = vec2((col + 0.5 + 0.5 * s.x) / 2.0, 1.0 - (row + 0.5 - 0.5 * s.y) / 10.0);
         ris = max(ris, texture2D(uFr, uf).r * uSp[k].y);
-        alo = max(alo, texture2D(uFr, uf, 4.0).r * uSp[k].y);
+        alo = max(alo, texture2D(uFr, uf, 2.5).r * uSp[k].y);
       }
       // 255.6 e 256: come attorno a una riserva vera, l'inchiostro che l'immagine ha lasciato si addensa sul bordo delle
       // lettere (la stessa traccia, piu' densa: dove l'immagine non ha lasciato nulla non nasce nulla). Sui grigi
       // intermedi il solo assorbimento non bastava a staccare la parola. Quando l'impressione si dissolve, la parola torna
       // nella luce come prima
-      I *= 1.0 + 3.4 * alo;
-      // l'inchiostro si compone come su carta (assorbimento): il poco si vede, il molto non brucia. 257.3 («troppo piccoli
-      // e insignificanti»): piu' carico (5,5 invece di 4)
-      return vec3(1.0) - uEcoK * smoothstep(0.05, 0.4, wT) * (1.0 - exp(-5.5 * I)) * (1.0 - ris);
+      // 258 («troppo fumoso, offuscato»): l'addensarsi attorno alle lettere piu' stretto e piu' lieve (era una nube attorno
+      // alla parola, un cartello); e il poco inchiostro (le code che svaniscono, il buio del film) non vela piu' la parete:
+      // resta carta. Il molto resta pieno. Prima la composizione (1 - e^-5,5I) dava un quarto di velo gia' a I = 0,05
+      I *= 1.0 + 1.6 * alo;
+      return vec3(1.0) - uEcoK * smoothstep(0.05, 0.4, wT) * smoothstep(0.035, 0.3, I) * (1.0 - ris);
     }
     // 255.5: la stessa luce, secondo quanta ne arriva (dunque secondo il buio attraversato e la distanza dal «solo»), e'
     // una scala di grigi. 257, l'autore: «non voglio più per essa l'avorio. via quella tinta. usa la scala di grigi»: anche
@@ -258,7 +260,11 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
       // 255.5 e 256: la materia che il raggio attraversa fino al punto da cui gli viene la luce (la penombra di prima,
       // che stava solo attorno alla stanza, ora e' la stessa materia, del luogo: vedi materia())
       float pen3 = exp(-materiaRaggio(a, d, b, s, p0, ps >= PI - 1e-4 ? PI - 1e-3 : ps));
-      gl_FragColor = vec4(scotopica(scala(uLuce * min(vec3(1.0), glow * ex * pen3 * exp(-uKappa * L * tinta))), smoothstep(1.5, 8.0, ex)) * eco(d) * uG, 1.0);
+      // 260, i lampi della sfera nell'ipersfera: l'onda di un colpo vero (tamburo, tuono: onda(), la stessa che corre sulle
+      // linee dal «noi» al «solo») quando passa la parete accende tutta la luce lontana, e si spegne con lei (tau 1,1 s).
+      // L'inchiostro degli echi resta: nel lampo le immagini si staccano
+      float lampo = uOnda.y * smoothstep(1.3, 1.7, uOnda.x);
+      gl_FragColor = vec4(scotopica(scala(uLuce * min(vec3(1.0), glow * ex * pen3 * exp(-uKappa * L * tinta))), smoothstep(1.5, 8.0, ex)) * (1.0 + 0.9 * lampo) * eco(d) * uG, 1.0);
       // 250 («stesso universo»): vista dalla luce, la stanza non e' un vuoto nero ma l'inchiostro piu' denso della stessa
       // carta: il suo cuore e' bistro, non zero. Da dentro non cambia nulla
       // 257: nella scala di grigi anche quel cuore e' grigio (prima bistro)
@@ -711,7 +717,11 @@ void main(){
   // scala di grigi»: la carta che si addensa non si scalda piu' (uKc neutro), l'inchiostro e' grafite (uKi quasi neutro,
   // appena il lucido freddo della mina), la biacca e' bianca. Tutto moltiplica il grigio del luogo: la grafite ne prende
   // il tono (sul perla e' scura, sul grigio medio piu' leggera), la biacca lo schiarisce
-  vec3 F = exp((log(max(vT, 1e-4)) - tau) * uKc - min(ink, 2.0) * uKi) + vS;
+  // 258-259, l'autore: «l'insieme nell'iper è ancora troppo fumoso, offuscato»; «togli le forme del possibile o trova un
+  // modo non fumoso di metterle». Il fumo erano le velature: la luce trasmessa dai gusci (vT, vS) e lo spessore dei fogli
+  // (tau), grandi campiture morbide sulla parete. Restano solo i segni, come in un disegno a punta: contorni, sezioni,
+  // margini della piega in grafite, lumi in biacca. La costruzione e' la stessa (tau, vT restano calcolati, per il controllo)
+  vec3 F = exp(-min(ink, 2.0) * uKi);
   F *= 1.0 + min(bia, 0.6) * vec3(0.85);
   float a = min(1.0, min(F.r, min(F.g, F.b)));
   gl_FragColor = vec4(F - a, a);
@@ -797,9 +807,10 @@ const ECO = { K: 2.2, W: innerWidth < 900 ? 256 : 512, cur: 0, n: -1, timbri: []
       A = vec3(0.0); float z = dot(d, c); if (z <= 0.05) return 0.0;
       // 257.3 («troppo piccoli e insignificanti»): l'immagine piena fino a meta' raggio (prima sfumava gia' da 0,3) e meno
       // sfocata (lod 1 invece di 2,5): restano riverberi, ma si riconoscono
-      vec2 s = vec2(dot(d, cross(c, up)), dot(d, up)) / z / KE; float w = 1.0 - smoothstep(0.5, 1.0, length(s)); if (w <= 0.0) return 0.0;
+      // 259: piena fino a 0,62 del raggio (prima 0,5): piu' immagine, meno alone
+      vec2 s = vec2(dot(d, cross(c, up)), dot(d, up)) / z / KE; float w = 1.0 - smoothstep(0.62, 1.0, length(s)); if (w <= 0.0) return 0.0;
       vec2 t = clamp(0.5 + 0.5 * s, 0.03, 0.97); float col = mod(cel, 25.0), row = floor(cel / 25.0 + 0.001);
-      vec3 img = textureLod(uAtl, vec2((col + t.x) / 25.0, 1.0 - (row + 1.0 - t.y) / 14.0), 1.0).rgb;
+      vec3 img = textureLod(uAtl, vec2((col + t.x) / 25.0, 1.0 - (row + 1.0 - t.y) / 14.0), 0.4).rgb;   // 258: piu' netto
       // il negativo, a grafite. 257 («usa la scala di grigi»): sulla parete esternissima anche l'eco del rosso e del blu del
       // film e' grafite (prima ne prendeva il colore e velava la parete di blu); il colore del film resta nei tondi e nelle
       // linee. Il film e' quasi tutto buio (meta' dei pixel sotto 0,03, tre quarti sotto 0,15, misurato sull'atlante):
@@ -807,7 +818,12 @@ const ECO = { K: 2.2, W: innerWidth < 900 ? 256 : 512, cur: 0, n: -1, timbri: []
       // Ora il buio del film resta carta e l'inchiostro sale con le figure chiare fino a 0,44: l'immagine si riconosce.
       // Nessuna normalizzazione per fotogramma (un'immagine piu' chiara lascia piu' inchiostro)
       float L = dot(img, vec3(0.3, 0.55, 0.15)), tono = pow(clamp((L - 0.02) / 0.42, 0.0, 1.0), 0.75);
-      A = vec3(0.77 * tono); return w;
+      // 260, l'autore: «sfrutta meglio le forme, i lampi, i colori della sfera nell'ipersfera». Dove il film e' colore (il
+      // rosso e il blu della stanza) l'eco ne porta il colore, vivo; dove e' acromatico resta grafite
+      float mx = max(img.r, max(img.g, img.b)); vec3 cn = img / max(mx, 0.03);
+      float cr = smoothstep(0.05, 0.28, 1.0 - min(cn.r, min(cn.g, cn.b))) * step(0.06, mx);
+      float lc = dot(cn, vec3(0.3333)); vec3 viva = clamp(vec3(lc) + (cn - vec3(lc)) * 3.2, 0.0, 1.0);
+      A = tono * (1.0 - mix(vec3(0.23), viva * 0.72, cr)); return w;
     }
     void main(){
       // il texel sta nel riferimento della memoria, che scorre (rot, vedi scorriEco()): nella parete e' girato di rot
@@ -848,7 +864,7 @@ function copertura(c) {                                                 // quant
   for (const [cc, uu] of [[a, ua], [b, ub]]) {
     const z = c.dot(cc); if (z <= 0.05) continue;
     const sx = _eu.copy(cc).cross(uu).dot(c) / z / K, sy = uu.dot(c) / z / Ky;
-    w = Math.max(w, 1 - liscio((Math.hypot(sx, sy) - 0.5) / 0.5));       // come copiaE
+    w = Math.max(w, 1 - liscio((Math.hypot(sx, sy) - 0.62) / 0.38));     // come copiaE
   }
   return w;
 }
@@ -947,7 +963,7 @@ function scegli(bob, n, j) {
       }
       // inchiostro che il fermo lascera' li' (la sua luce per l'ellisse sfumata dell'eco, come copiaE), in vista, in quiete
       const tono = Math.pow(Math.min(1, Math.max(0, (L[(row * LGY + gy) * 25 * LGX + col * LGX + gx] - 0.02) / 0.42)), 0.75);   // come in copiaE
-      const s = tono * (1 - liscio((e - 0.5) / 0.5)) * (0.15 + 0.85 * vis * (1 - Math.min(0.9, 3 * occ)));
+      const s = tono * (1 - liscio((e - 0.62) / 0.38)) * (0.15 + 0.85 * vis * (1 - Math.min(0.9, 3 * occ)));
       if (s > best) { best = s; sx = x; sy = y; ECO.scelta = { x, y, vis, occ, s }; }
     }
   }
@@ -992,9 +1008,9 @@ function scorriEco(a0, ua0, b0, ub0) {
   _ecoQf.setFromRotationMatrix(_ecoF.makeBasis(_ecoX, _ecoU, _ecoM));      // il riferimento medio delle immagini, ora
   if (ECO.qP) {
     _ecoQ.copy(ECO.qP).invert().premultiply(_ecoQf);                       // il passo: dal riferimento di prima a questo
-    // la meta' del passo: con tutto il passo le parole correvano a dieci gradi al secondo e uscivano dalla vista prima di
-    // essere affiorate; cosi' l'eco di un'immagine resta sotto di lei abbastanza da leggersi (una scia breve, morbida)
-    if (2 * Math.acos(Math.min(1, Math.abs(_ecoQ.w))) < 0.35) ECO.Rq.premultiply(_ecoQ2.identity().slerp(_ecoQ, 0.5)).normalize();
+    // 258: tutto il passo (in v69 la meta': le parole restavano piu' a lungo in vista, ma sembravano ferme e l'eco
+    // lasciava una scia, cioe' fumo). Cosi' l'eco di un'immagine resta sotto di lei, netta, e le parole corrono con lei
+    if (2 * Math.acos(Math.min(1, Math.abs(_ecoQ.w))) < 0.35) ECO.Rq.premultiply(_ecoQ).normalize();
   } else ECO.qP = new THREE.Quaternion();
   ECO.qP.copy(_ecoQf);
   ECO.Rm.setFromMatrix4(_ecoM4.makeRotationFromQuaternion(ECO.Rq));       // dalla memoria alla parete
@@ -1041,7 +1057,11 @@ function eco(dt) {
   for (let k = 0; k < 8; k++) {
     const t = ECO.timbri[k];
     if (!t) { U.uSp.value[k].set(0, 0); continue; }
-    suDi(t, dt); U.uSc.value[k].copy(t.c); U.uSu.value[k].copy(t.u); U.uSp.value[k].set(t.j, muta ? 0 : t.r);
+    // 258 («sembrano appiccicate, non scorre sull'esterno»): la parola nasce diritta per chi guarda, poi e' solidale con
+    // la sua parete: gira e scorre con lei (prima si raddrizzava di continuo verso l'alto di chi guarda: un cartello)
+    if (!t.ur) { suDi(t, 0); t.ur = versoMemoria(t.u); }
+    t.u.copy(t.ur).applyMatrix3(ECO.Rm); if (t.cr) t.c.copy(t.cr).applyMatrix3(ECO.Rm);
+    U.uSc.value[k].copy(t.c); U.uSu.value[k].copy(t.u); U.uSp.value[k].set(t.j, muta ? 0 : t.r);
   }
 }
 
