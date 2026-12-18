@@ -185,8 +185,8 @@ sfondo.frustumCulled = false; sfondo.renderOrder = -10; SL.add(sfondo);
 // alone morbido largo una volta e mezza la piega (scelta di resa, dichiarata); sul nero della stanza appena un velo.
 // Una sola nervatura, sottile e calda, segna il margine del possibile (s = 1); dove il foglio si volta s'addensa appena;
 // il presente del film la percorre. Il velo si stende prima dell'inchiostro: griglia, anelli e celle restano leggibili.
-// Limite dichiarato: la fibra del brief sta vicino alla stanza (w 0,04-0,56), non all'infinito della carta; le vele si
-// vedono attorno alla stanza e avvolgono chi viaggia nella luce, ma non fanno ancora dell'avorio un cielo.
+// La piega sta vicino alla stanza (w 0,04-0,56): le vele da sole restavano discrete (il 6% della prima veduta). Il campo
+// che la piega genera (qui sotto) porta l'avorio nel cielo attorno alla stanza: quasi meta' della veduta, a toni bassi.
 const AVORIO = (new URLSearchParams(location.search).get('avorio') || 'F').toUpperCase();
 const BUIO_GLSL = /* glsl */`
     float G(float t, float b, float s){ return 2.0 / s * atan((t + b) / s); }
@@ -218,8 +218,10 @@ if (AVORIO !== '0') {
   gAv.setIndex(idx); gAv.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NFa * NSa * 3), 3));
   gAv.setAttribute('aFS', new THREE.BufferAttribute(fs, 2)); gAv.setAttribute('aD', new THREE.BufferAttribute(dd, 1));
   const LAM = [-1, 0, 1], nI = 6 * LAM.length, iQ = new Float32Array(nI * 4), iT = new Float32Array(nI), iG = new Float32Array(nI), iL = new Float32Array(nI), q = [0, 0, 0, 0];
+  const QG = [], TH = [];
   for (let gi = 0; gi < 6; gi++) {
     qRel(1750 * gi + 464 - INIZIO, q); const kq = perK(q), th0 = Math.atan2(kq[3], q[3]);
+    QG.push(new THREE.Vector4(q[0], q[1], q[2], q[3])); TH.push(th0);
     LAM.forEach((l, li) => { const k = gi * LAM.length + li; iQ.set(q, k * 4); iT[k] = th0; iG[k] = gi; iL[k] = l; });
   }
   gAv.setAttribute('aQg', new THREE.InstancedBufferAttribute(iQ, 4)); gAv.setAttribute('aTh0', new THREE.InstancedBufferAttribute(iT, 1));
@@ -289,7 +291,75 @@ void main(){
   const matAv = (p, bl) => mio(new THREE.ShaderMaterial({ uniforms: { ...U, ...UA, uPasso: { value: p } }, vertexShader: VS_AV, fragmentShader: FS_AV, side: THREE.DoubleSide, ...bl }));
   const avA = new THREE.Mesh(gAv, matAv(0, SCHERMO)), avB = new THREE.Mesh(gAv, matAv(1, MOLT));
   avA.frustumCulled = false; avB.frustumCulled = false; avA.renderOrder = -5; avB.renderOrder = 7.5; SL.add(avA, avB);
-  TU4.avorio = { studio: AVORIO, UA, avA, avB };
+  // Il campo (la forma facoltativa del brief, §11): la piega genera attorno a se' una densita' rho = d(f) exp(-delta^2 / 2
+  // sigma^2), con delta la distanza in S3 dalla piega e sigma 20 gradi; lo sguardo ne accumula tau = int rho ds lungo il suo
+  // raggio (un cerchio di S3, con la sua metrica), solo nella meta' di luce e smorzato dal buio come lo sfondo. Dove la carta
+  // e' piu' spessa la luce cala (al piu' del 15% circa: le «grandi masse» del brief) e si fa appena piu' calda. E' la parte
+  // monumentale: occupa il cielo attorno alla stanza senza aggiungere un oggetto. d(f) e' la stessa serie: zero prima di
+  // f422, nulla dopo f549. Il campo e' liscio: basta calcolarlo sui vertici di una griglia (128 x 80), costa poco.
+  // ?campo=0 lo toglie (confronto). Provato e scartato: un rilievo calcolato sullo schermo (al bordo della stanza faceva raggi)
+  let campo = null;
+  if (new URLSearchParams(location.search).get('campo') !== '0') {
+    const dat = new Uint8Array(133 * 4); for (let i = 0; i < 133; i++) { dat[4 * i] = Math.round(255 * dAv(417 + i)); dat[4 * i + 3] = 255; }
+    const tex = new THREE.DataTexture(dat, 133, 1, THREE.RGBAFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+    const sig = 20 * Math.PI / 180;
+    const UC = { uIM: U.uIM, uN: U.uN, uC: U.uC, uR: U.uR, uKappa: U.uKappa, uCam: U.uCam, uInvPV: U.uInvPV, uG: U.uG, uLuce: U.uLuce,
+      uQg: { value: QG }, uTh0: { value: TH }, uDt: { value: tex }, uSig: { value: sig }, uAmaxV: { value: UA.uAmax.value },
+      uKt: { value: 0.12 }, uCosCut: { value: Math.max(0, Math.cos(3 * sig + UA.uAmax.value)) }, uCaldo: { value: new THREE.Vector3(0.66, 0.62, 0.55) } };
+    const VS_C = /* glsl */`#define NPASSI 20
+uniform mat4 uIM, uInvPV; uniform vec3 uCam, uC, uLuce, uCaldo; uniform vec4 uN; uniform float uR, uKappa, uG;
+uniform vec4 uQg[6]; uniform float uTh0[6]; uniform sampler2D uDt; uniform float uSig, uAmaxV, uKt, uCosCut;
+varying float vT; varying vec3 vS;
+vec4 qm(vec4 a, vec4 b){ return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
+vec4 aY(vec4 X){ return vec4(X.x, X.z, X.y, X.w); }
+${BUIO_GLSL}
+float dOf(float f){ float u = (f - 417.0 + 0.5) / 133.0; if (u < 0.0 || u > 1.0) return 0.0; return texture2D(uDt, vec2(u, 0.5)).r; }
+// densita' in Y: per ogni giro, il punto piu' vicino del suo anello (fase phi -> fotogramma f), poi la distanza dalla piega,
+// che da quel punto va verso P i per alpha = alpha_max d(f)
+float rho(vec4 Y){
+  float r = 0.0;
+  for (int g = 0; g < 6; g++) {
+    vec4 Q = uQg[g], Qk = qm(Q, vec4(0.0, 0.0, 1.0, 0.0));
+    float c1 = dot(Y, Q), c2 = dot(Y, Qk), n = sqrt(c1 * c1 + c2 * c2);
+    if (n < uCosCut) continue;
+    float dth = mod(atan(c2, c1) - uTh0[g] + 3.14159265, 6.2831853) - 3.14159265;
+    float dv = dOf(417.0 + 66.0 * (dth / 1.0471976 + 1.0)); if (dv < 0.002) continue;
+    vec4 P = (c1 * Q + c2 * Qk) / max(n, 1e-6), E = qm(P, vec4(1.0, 0.0, 0.0, 0.0));
+    float yE = dot(Y, E), dpl = acos(clamp(sqrt(n * n + yE * yE), 0.0, 1.0)), psi = atan(yE, n);
+    float din = max(psi - uAmaxV * dv, 0.0) + max(-psi, 0.0);
+    r += dv * exp(-0.5 * (dpl * dpl + din * din) / (uSig * uSig));
+  }
+  return r;
+}
+void main(){
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+  vec4 w = uInvPV * vec4(position.xy, 1.0, 1.0); vec3 d = normalize(w.xyz / w.w - uCam);
+  vec3 a = (uCam - uC) / uR;
+  float b = dot(a, d), s = sqrt(max(1.0 + dot(a, a) - b * b, 1e-6));
+  float A = uN.w, B = 2.0 * (uN.w * b + dot(uN.xyz, d)), C = uN.w * (dot(a, a) - 1.0) + 2.0 * dot(uN.xyz, a);
+  float g0 = atan(b / s), Ut = (2.0 / s) * (1.5707963 - g0), Ltot = buio(A, B, C, b, s, 1e6);
+  float tau = 0.0, sc = 0.0;
+  for (int k = 0; k < NPASSI; k++) {               // passi uguali nella metrica di S3, dall'occhio all'infinito della carta
+    float u = (float(k) + 0.5) / float(NPASSI) * Ut, t = s * tan(0.5 * s * u + g0) - b;
+    vec3 p = a + t * d; float r2 = dot(p, p);
+    vec4 X4 = vec4(2.0 * p, r2 - 1.0) / (r2 + 1.0);
+    float lum = smoothstep(-0.05, 0.15, dot(uN, X4)); if (lum <= 0.0) continue;
+    float rh = rho(aY(X4 * uIM)) * lum; if (rh <= 0.0) continue;
+    float Lt = buio(A, B, C, b, s, t), at = exp(-uKappa * Lt);
+    tau += rh * at; sc += rh * at * exp(-uKappa * max(Ltot - Lt, 0.0));
+  }
+  float du = Ut / float(NPASSI);
+  vT = mix(1.0, exp(-uKt * tau * du), uG);
+  vS = (1.0 - exp(-uKt * sc * du)) * uLuce * uCaldo * uG;
+}`;
+    // dst * vT + vS: la carta trattiene un poco di luce e ne rende una parte, piu' calda; l'alfa della tela resta
+    campo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 128, 80), mio(new THREE.ShaderMaterial({ uniforms: UC, vertexShader: VS_C,
+      fragmentShader: 'varying float vT; varying vec3 vS; void main(){ gl_FragColor = vec4(vS, vT); }',
+      depthWrite: false, depthTest: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })));
+    campo.frustumCulled = false; campo.renderOrder = -9; SL.add(campo);
+  }
+  TU4.avorio = { studio: AVORIO, UA, avA, avB, campo };
 }
 
 // ------------------------------------------------------------------ atlante dei fermi (un fermo ogni 5 fotogrammi)
