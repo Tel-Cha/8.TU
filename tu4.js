@@ -3930,8 +3930,12 @@ body.t4-indice #musica { position: fixed; right: var(--t4-mus-r, 14px); bottom: 
 }
 /* fuori, a sinistra: il film e i quattro viaggi, in una riga sopra la ghiera; il volo col mouse e la casa si nascondono.
    Accanto alla barra la riga urtava il tasto del percorso (misurato il 18/12 a 1024x768 e 844x390) e, in verticale, i numeri */
-body.fuori #modi button#mouse, body.fuori #modi button#centro { display: none; }
-body.fuori #modi { position: fixed; left: 16px; bottom: 143px; grid-template-columns: repeat(5, 34px); }
+/* 285: la fila cade sull'ultima riga dei contatori («SCALA»), che all'uscita restano accesi per quasi tutto il passaggio: ci va
+   solo quando loro si sono spenti (t4-riga e --t4m, in prima()). Fino ad allora i tasti restano dove stanno dentro */
+body.fuori.t4-riga #modi button#mouse, body.fuori.t4-riga #modi button#centro { display: none; }
+body.fuori.t4-riga #modi { position: fixed; left: 16px; bottom: 143px; grid-template-columns: repeat(5, 34px); }
+body.fuori.t4-transito #modi { opacity: var(--t4m, 1); }
+#modi button { transition: opacity 0.6s; }
 body.fuori.t4-transito #modi button { opacity: 0.35; pointer-events: none; }
 #legenda .col.t4-leg { max-width: 29em; }
 /* 18/12 mattina: il nome del viaggio sopra la fila; fermi, il tasto del viaggio resta segnato ma aperto */
@@ -3957,8 +3961,9 @@ body.fuori.notte #guida .segno, body.fuori.notte #guida .anello { stroke: rgba(2
 body.fuori.notte #leva, body.fuori.notte #quota { background: rgba(6, 7, 9, 0.8); }
 body.fuori.notte #guida.quieto, body.fuori.notte #tasti.quieto { opacity: 0.86; }
 body.fuori #segui { order: 1; } body.fuori #presente { order: 2; } body.fuori #dentro { order: 3; } body.fuori #giro { order: 4; } body.fuori #voltati { order: 5; }
-@media (max-height: 480px) { body.fuori #modi { left: 12px; bottom: 117px; grid-template-columns: repeat(5, 30px); } }
-@media (max-width: 560px) and (orientation: portrait) { body.fuori #modi { bottom: 184px; } }   /* sopra la musica */
+body.fuori:not(.t4-riga) #modi button { order: 0; }
+@media (max-height: 480px) { body.fuori.t4-riga #modi { left: 12px; bottom: 117px; grid-template-columns: repeat(5, 30px); } }
+@media (max-width: 560px) and (orientation: portrait) { body.fuori.t4-riga #modi { bottom: 184px; } }   /* sopra la musica */
 /* l'ingresso: solo transito, nessun comando */
 body.t4-ingresso #guida, body.t4-ingresso #tasti, body.t4-ingresso #t4-percorso, body.t4-ingresso #t4-indice { opacity: 0 !important; pointer-events: none !important; }
 `;
@@ -4832,7 +4837,12 @@ function prima() {
   PIEGA_U.tu4On.value = st4.modo === 'occhi' || st4.modo === 'ingresso' || st4.quarta || st4.hopf ? 1 : 0;
   const w = st4.modo === 'dentro' ? -1 : quotaOcchio();
   memoriaSoglia(w, dt);
-  const g = st4.modo === 'dentro' ? 0 : st4.modo === 'fuori' ? 1 : liscio((w + 0.22) / 0.22);
+  // 285: chi guarda, dentro, sta gia' vicino alla parete (w attorno a -0,13), e il suo anello prima lo porta verso il centro, poi
+  // alla parete opposta: presa la sola distanza, la luce si accendeva e si rispegneva appena usciti, e i contatori
+  // lampeggiavano. La luce aspetta la parete che si attraversa; rientrando finisce dove chi guarda torna a stare
+  const an = st4.anello, giu = an && (st4.modo === 'torna' || (st4.modo === 'passa' && 2 * Math.PI * U_ANELLO.uArco.value < an.thW - Math.PI / 2));
+  const wL = giu ? Math.min(-0.02, Math.max(-0.22, an.Y.w)) : -0.22;
+  const g = st4.modo === 'dentro' ? 0 : st4.modo === 'fuori' ? 1 : liscio((w - wL) / -wL);
   gLuce += (g - gLuce) * (dt > 0 ? 1 - Math.exp(-dt / 0.15) : 1); if (st4.modo === 'dentro') gLuce = 0;
   U.uG.value = gLuce; U.uVera.value = st4.modo === 'occhi' && st4.occhi && st4.occhi.s > 0.999 ? 1 : 0;
   pelle(dt); filtroSito(gLuce * (PELLE ? PELLE.k : 1));     // non durante la rotazione e il cammino: brucerebbe il film
@@ -4846,6 +4856,9 @@ function prima() {
   if (st4.modo === 'ingresso') st4.visIng = 0; else if (st4.visIng != null) { st4.visIng += (1 - st4.visIng) * (1 - Math.exp(-dt / 0.7)); if (st4.visIng > 0.995) st4.visIng = null; }
   const vis = st4.visIng != null ? Math.min(vis0, st4.visIng) : vis0, v = vis.toFixed(3);   // via prima che la luce li ingrigisca
   B.classList.toggle('t4v', gLuce > 0.001); if (B.style.getPropertyValue('--t4v') !== v) B.style.setProperty('--t4v', v);
+  // la fila dei tasti sopra la ghiera prende il posto dei contatori: si spegne con loro dov'e' dentro e si riaccende di sopra
+  const riga = st4.modo === 'fuori' || (st4.modo !== 'dentro' && vis < 0.35), tm = (riga ? 1 - Math.min(1, vis / 0.35) : Math.max(0, vis - 0.35) / 0.65).toFixed(2);
+  B.classList.toggle('t4-riga', riga); if (B.style.getPropertyValue('--t4m') !== tm) B.style.setProperty('--t4m', tm);
   U_FR.tu4V.value = vis;
   for (const sp of NOMI_ASTE) sp.visible = vis > 0.04;
   mescola(gLuce);
