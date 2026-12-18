@@ -3766,6 +3766,8 @@ body.t4-indice #tasti.quieto ~ #t4-indice { opacity: 0.62; }   /* fermi, i numer
   transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.32, 0.72, 0.2, 1), visibility 0s linear 0.6s; }
 #t4-lettura.aperta { visibility: visible; opacity: 1; transform: none; transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.32, 0.72, 0.2, 1), visibility 0s; }
 @media (prefers-reduced-motion: reduce) { #t4-lettura, #t4-lettura.aperta { transform: none; transition: opacity 0.2s, visibility 0s; } }
+/* 285: accanto alle due pagine, sul nero, la barra di scorrimento del browser restava bianca */
+#t4-lettura, #testo { color-scheme: dark; scrollbar-width: thin; scrollbar-color: rgba(200, 205, 215, 0.34) transparent; }
 #t4-lettura .pagina { position: relative; max-width: 36em; margin: 0 auto; padding: 9vh 28px 14vh; color: #c9ced6; font: 17px/1.62 Georgia, 'Times New Roman', serif; }
 #t4-lettura .pagina > *, #t4-lettura .corpo > * { transition: opacity 0.45s; }
 #t4-lettura .pagina.svanisce > :not(.corpo), #t4-lettura .pagina.svanisce .corpo > :not(.cerniera) { opacity: 0; }
@@ -3780,7 +3782,9 @@ body.t4-indice #tasti.quieto ~ #t4-indice { opacity: 0.62; }   /* fermi, i numer
 #t4-lettura p { margin: 0 0 0.9em; }
 #t4-lettura .cit { margin: 0.2em 0 1em 1.4em; color: #dde1e7; }
 #t4-lettura .fonte { margin: -0.6em 0 1.2em 1.4em; font-size: 14px; color: #8a929e; }
-#t4-lettura .voce { margin: 0 0 0.45em 1em; }
+#t4-lettura .voce { margin: 0 0 0.45em 1em; } #t4-lettura .voce + p:not(.voce) { margin-top: 1.3em; }
+#t4-lettura .voce.tempo { display: grid; grid-template-columns: 8.4em 1fr; column-gap: 1.1em; } #t4-lettura .voce .durata { color: #e2e5ea; }
+@media (max-width: 560px) { #t4-lettura .voce.tempo { grid-template-columns: 7.4em 1fr; margin-left: 0; } }
 #t4-lettura .firma { text-align: right; letter-spacing: 0.18em; margin: 2.2em 0 0; color: #c8ccd4; }
 #t4-lettura .firma + .fonte { text-align: right; letter-spacing: 0.18em; margin: 0.15em 0 1.2em; font-size: 17px; color: #c8ccd4; }
 #t4-lettura sup { font-size: 0.7em; }
@@ -3913,12 +3917,21 @@ const F_NOI = 410, F_SOLO = 740, F_MAX = 857;
 const RE6 = [];
 for (let g = 0; g < 6; g++) { const a = new Float32Array(NF); for (let k = 0; k < NF; k++) a[k] = qRel(g * NF + k - INIZIO, _q)[3]; RE6.push(a); }
 const ROMANI = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+// 285: la pagina e' nera e i grafici vi stavano come pannelli bianchi. Si disegnano con l'inchiostro della pagina in cui
+// stanno: chiaro sul nero, scuro sulla carta (la lettura chiara, che resta nella pagina di lavoro)
+function tintaGrafico() {
+  const m = (getComputedStyle(scheda.querySelector('.pagina')).color.match(/[\d.]+/g) || []).map(Number), nero = m[0] + m[1] + m[2] > 384;
+  return nero
+    ? { fondo: 'rgba(0, 0, 0, 0.5)', vuoto: '#08080a', inc: 'rgba(214, 220, 230,', scritte: '#a2aab6', segno: '#f4f6fa', filo: (k) => `rgb(${inchiostro(k).map((v) => Math.round(110 + 145 * v)).join(',')})` }
+    : { fondo: '#e9e7e5', vuoto: '#e9e7e5', inc: 'rgba(36, 36, 35,', scritte: '#494948', segno: '#11141a', filo: (k) => `rgb(${inchiostro(k).map((v) => Math.round(v * 215)).join(',')})` };
+}
 function disegnaGiri(c, W, H, mini) {
+  const K = tintaGrafico();
   const dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1)), x = c.getContext('2d');
   c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
-  if (!mini) { x.fillStyle = '#e9e7e5'; x.fillRect(0, 0, W, H); }
+  if (!mini) { x.fillStyle = K.fondo; x.fillRect(0, 0, W, H); }
   const L = mini ? 20 : 46, R = mini ? 4 : 18, T = mini ? 4 : 34, B = mini ? 4 : 30, gap = mini ? 3 : 9;
-  const hs = (H - T - B - 5 * gap) / 6, X = (k) => L + k / (NF - 1) * (W - L - R), inc = mini ? 'rgba(42,42,41,' : 'rgba(36,36,35,';
+  const hs = (H - T - B - 5 * gap) / 6, X = (k) => L + k / (NF - 1) * (W - L - R), inc = K.inc;
   for (let g = 0; g < 6; g++) {
     const y0 = T + g * (hs + gap), mid = y0 + hs / 2, A = hs / 2 * 0.9, re = RE6[g], Y = (v) => mid - v * A;
     // la meta' buia, a tratteggio (come nelle incisioni); la luce e' la carta
@@ -3933,8 +3946,7 @@ function disegnaGiri(c, W, H, mini) {
     x.lineWidth = mini ? 1.05 : 1.5; x.lineCap = 'round';
     for (let k = 1; k < NF; k++) {
       if (Math.abs(re[k] - re[k - 1]) > 0.3) continue;
-      const ci = inchiostro(k); x.strokeStyle = `rgb(${ci.map((v) => Math.round(v * 215)).join(',')})`;
-      x.beginPath(); x.moveTo(X(k - 1), Y(re[k - 1])); x.lineTo(X(k), Y(re[k])); x.stroke();
+      x.strokeStyle = K.filo(k); x.beginPath(); x.moveTo(X(k - 1), Y(re[k - 1])); x.lineTo(X(k), Y(re[k])); x.stroke();
     }
     // le traversate: un segno breve dove il filo passa la parete
     x.strokeStyle = inc + '0.85)'; x.lineWidth = mini ? 0.8 : 1;
@@ -3944,7 +3956,7 @@ function disegnaGiri(c, W, H, mini) {
     // il «noi» e il «solo»: pieno al centro della stanza, vuoto all'infinito
     for (const f of [F_NOI, F_SOLO]) {
       const v = re[f], xx = X(f), yy = Y(v), r = mini ? 2 : 3.6; x.beginPath(); x.arc(xx, yy, r, 0, 2 * Math.PI);
-      if (v < 0) { x.fillStyle = inc + '0.95)'; x.fill(); } else { x.fillStyle = mini ? 'rgba(244,242,240,1)' : '#e9e7e5'; x.fill(); x.lineWidth = mini ? 0.9 : 1.2; x.strokeStyle = inc + '0.95)'; x.stroke(); }
+      if (v < 0) { x.fillStyle = inc + '0.95)'; x.fill(); } else { x.fillStyle = K.vuoto; x.fill(); x.lineWidth = mini ? 0.9 : 1.2; x.strokeStyle = inc + '0.95)'; x.stroke(); }
     }
   }
   // le verticali, sopra tutto, e il fotogramma della distanza massima
@@ -4039,6 +4051,9 @@ function testoIn(el, s) {                                               // «^Σ
   }
 }
 const etichettaDi = (z) => (NUMERO(z) ? `${z.id} · ${z.titolo}` : z.titolo);
+// 285: nella 18 la durata e la sua spiegazione si leggevano di seguito, senza nulla fra loro («1 millisecondo Un passo del
+// calcolo.»): stanno in due colonne. Le voci della 30 sono frasi intere e restano come sono
+const DURATA = /^((?:Circa )?[\d,]+ (?:millisecond[oi]|second[oi]|minuti|ore)) (?=[A-ZÀ-Ú])/;
 function riempi(i) {
   const z = SEZ[i], P = qs('.pagina');
   P.classList.toggle('oltre', z.id === '32'); P.style.paddingTop = ''; qs('.coda').style.height = '0px';
@@ -4059,13 +4074,17 @@ function riempi(i) {
       const va = () => attraversaFrase(altro);
       f.addEventListener('click', va); f.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); va(); } });
       el.append(m, f);
-    } else testoIn(el, b.x);
+    } else {
+      const m = b.t === 'voce' && DURATA.exec(b.x);
+      if (m) { el.classList.add('tempo'); const d = document.createElement('span'), e = document.createElement('span'); d.className = 'durata'; d.textContent = m[1]; testoIn(e, b.x.slice(m[0].length)); el.append(d, e); }
+      else testoIn(el, b.x);
+    }
     corpo.appendChild(el);
   }
   // 283 e 284 (18/12 notte, l'autore: «si ripete lo stesso grafico»; «è utile in tutti i punti, anche quando non c'è la
   // riga che indica il momento?»): stava in fondo a trentatre' sezioni, e in ventitre' era lo stesso disegno senza la riga.
   // Resta soltanto dove la riga segna il momento del film di cui la sezione parla; i sei giri restano nella 32
-  if (ANCORA[z.id] != null) infografica(z, corpo);
+  if (MOMENTO[z.id]) infografica(z, corpo);
   // accanto, nell'ipersfera: le sezioni che hanno una faccia in comune con questa
   const acc = qs('.accanto'); acc.innerHTML = '';
   const vic = [...ADIACENTI[i]].sort((a, b) => a - b);
@@ -4208,6 +4227,10 @@ function attraversaFrase(idA) {
 // l'infografica del primo giro, coi dati della pagina: dove sta nella relazione fra le bobine il punto del film di cui la
 // sezione parla (ancore verificate nel bozzetto del 17/12). Solo per le sezioni che ne hanno uno (284); la 32 ha i sei giri
 const ANCORA = { prologo: 157, '2': 404, '4': 422, '8': 857, '9': 1749, '10': 740, '12': 4, '13': 1470, '28': 234, '31': 1694 };
+// 285: che cosa accade li' (le ragioni delle ancore, verificate sul montaggio). La 10 ha l'ancora del «solo», ma il suo
+// testo non parla di un momento: niente grafico
+const MOMENTO = { prologo: 'il primo «Solo tu»', '2': 'sul «noi» le bobine coincidono', '4': 'ritorna «Solo tu»', '8': 'lo scarto è massimo', '9': 'il film torna al principio',
+  '12': 'il tuono sul primo «Tu»', '13': '«a un tu»', '28': 'finisce il primo «Solo tu»', '31': 'la risata' };
 // 255.4, la scala lenta: una membrana prende corpo quando il presente del film passa il punto di cui parla la sua sezione
 // (le ancore qui sopra) e lo perde con la memoria lunga della sfera nel sito (τ 70 s), solo mentre il film scorre. Dopo
 // una lunga permanenza le membrane portano, nell'ordine del film, il suo passaggio; le sezioni senza ancora restano ferme
@@ -4221,28 +4244,28 @@ function vive(dt) {
   fVive = f;
 }
 function infografica(z, corpo) {
-  const f = ANCORA[z.id], fig = document.createElement('figure'), c = document.createElement('canvas'), W = 680, H = 210;
+  const f = ANCORA[z.id], fig = document.createElement('figure'), c = document.createElement('canvas'), W = 680, H = 210, K = tintaGrafico();
   c.width = W * 2; c.height = H * 2; const x = c.getContext('2d'); x.scale(2, 2);
   const re = RE6[0];
-  x.fillStyle = '#e9e7e5'; x.fillRect(0, 0, W, H);
+  x.fillStyle = K.fondo; x.fillRect(0, 0, W, H);
   const y0 = 24, hh = H - 64, Y = (v) => y0 + (1 - (v + 1) / 2) * hh, X = (k) => 58 + k / (NF - 1) * (W - 78);
   x.save(); x.beginPath(); x.rect(X(0), Y(0), X(NF - 1) - X(0), Y(-1) - Y(0)); x.clip();
-  x.strokeStyle = 'rgba(36,36,35,0.12)'; x.lineWidth = 0.7;
+  x.strokeStyle = K.inc + '0.13)'; x.lineWidth = 0.7;
   for (let s = X(0) - hh; s < X(NF - 1) + hh; s += 4) { x.beginPath(); x.moveTo(s, Y(0)); x.lineTo(s - hh * 0.3, Y(-1)); x.stroke(); }
   x.restore();
-  x.strokeStyle = 'rgba(32,31,31,0.45)'; x.lineWidth = 0.8; x.beginPath(); x.moveTo(X(0), Y(0)); x.lineTo(X(NF - 1), Y(0)); x.stroke();
+  x.strokeStyle = K.inc + '0.5)'; x.lineWidth = 0.8; x.beginPath(); x.moveTo(X(0), Y(0)); x.lineTo(X(NF - 1), Y(0)); x.stroke();
   x.lineWidth = 2; x.lineCap = 'round';
-  for (let k = 1; k < NF; k++) { if (Math.abs(re[k] - re[k - 1]) > 0.3) continue; const ci = inchiostro(k); x.strokeStyle = `rgb(${ci.map((v) => Math.round(v * 215)).join(',')})`;
+  for (let k = 1; k < NF; k++) { if (Math.abs(re[k] - re[k - 1]) > 0.3) continue; x.strokeStyle = K.filo(k);
     x.beginPath(); x.moveTo(X(k - 1), Y(re[k - 1])); x.lineTo(X(k), Y(re[k])); x.stroke(); }
-  x.font = 'italic 12px Georgia, serif'; x.fillStyle = '#494948'; x.textBaseline = 'middle';
+  x.font = 'italic 12px Georgia, serif'; x.fillStyle = K.scritte; x.textBaseline = 'middle';
   x.fillText('lontano', 2, Y(1)); x.fillText('parete', 2, Y(0)); x.fillText('centro', 2, Y(-1));
   x.textBaseline = 'alphabetic'; x.font = '11px Georgia, serif';
   for (const s of [0, 10, 20, 30, 40, 50, 60, 70]) x.fillText(`${s}″`, X(Math.min(NF - 1, s * FPS)) - 6, H - 22);
-  x.strokeStyle = '#11141a'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(X(f), y0 - 6); x.lineTo(X(f), Y(-1) + 4); x.stroke();
-  x.beginPath(); x.arc(X(f), Y(re[f]), 4.5, 0, 2 * Math.PI); x.fillStyle = '#11141a'; x.fill();
+  x.strokeStyle = K.segno; x.lineWidth = 1.2; x.beginPath(); x.moveTo(X(f), y0 - 6); x.lineTo(X(f), Y(-1) + 4); x.stroke();
+  x.beginPath(); x.arc(X(f), Y(re[f]), 4.5, 0, 2 * Math.PI); x.fillStyle = K.segno; x.fill();
   const cap = document.createElement('figcaption');
   // prima cio' che cambia da una sezione all'altra, poi come si legge
-  cap.textContent = `${(f / FPS).toFixed(1).replace('.', ',')} secondi: il momento del film di cui parla questa sezione, sul primo giro della relazione fra le bobine. `
+  cap.textContent = `${(f / FPS).toFixed(1).replace('.0', '').replace('.', ',')} secondi: ${MOMENTO[z.id]}. La curva è il primo giro della relazione fra le bobine. `
     + 'In basso il centro della stanza, dove le due immagini coincidono; in alto il punto più lontano, dove coincidono dopo un giro intero; la linea orizzontale è la parete.';
   fig.append(c, cap); corpo.appendChild(fig);
 }
@@ -4646,7 +4669,7 @@ function mescola(g) {
   if (p) {
     let ult = p.nextElementSibling; while (ult && ult.nextElementSibling && ult.nextElementSibling.tagName === 'P') ult = ult.nextElementSibling;
     const n = document.createElement('p');
-    n.textContent = "Si può uscire. Il tasto in basso al centro offre un passo alla volta. «Esci lungo il tuo anello»: anche chi guarda sta su un anello, e il passo ne percorre metà, attraverso la parete che ha davanti, fino a uscire, nel punto in cui la stessa posizione delle immagini ha compiuto un giro intero in più; di lì si vede la stanza dall'esterno. Fuori si vola liberi: la ghiera, o le frecce, portano avanti e indietro lungo lo sguardo e di lato fanno virare; andando sempre dritti si torna al punto da cui si è partiti. Trascinando si gira attorno alla stanza; la rotella, o due dita, avvicinano e allontanano; la barra verticale, a sinistra, fa ruotare la stanza e ciò che le sta attorno nella quarta dimensione, e in volo alza e abbassa lo sguardo. «Ruota nella quarta dimensione» le fa ruotare per un giro intero: a metà ciò che stava fuori è raccolto dove stava la stanza, e la stanza lo circonda. «Vai dritto fino a rientrare» fa andare dritti dove si guarda: attraverso la stanza e ciò che sta oltre, finché la stanza torna davanti e vi si rientra, dalla parte opposta a quella da cui si era usciti; lungo il cammino si può guardare attorno trascinando. Mentre un percorso è in corso, lo stesso tasto dice «Fermati qui»; fermi, lo riprende. Accanto al tasto, «Chiudi l'anello» percorre l'altra metà dell'anello: si rientra dal punto opposto della parete, esattamente dove si era, con lo stesso sguardo. «Un passo indietro», quando c'è, rifà all'incontrario l'ultimo passo; dal volo riporta alla veduta. Fuori, a sinistra, accanto alla ghiera e alla barra, cinque tasti fanno viaggiare da soli: seguendo il film fotogramma per fotogramma; lungo l'anello del fotogramma di adesso; di sezione in sezione, dalla prima all'ultima; rasente la parete della stanza; lungo il corridoio di buio, fino ai posti delle sfere successive, e di nuovo nella stanza. Toccato di nuovo, lo stesso tasto ferma il viaggio dove si è, e di lì si vola liberi; un altro cambia viaggio senza tornare; trascinando si guarda altrove per qualche secondo. In basso a destra i tasti di dentro lasciano il posto ai numeri delle sezioni del testo lungo; resta solo la musica. Ogni sezione è una cella dell'ipersfera: i numeri affiorano avvicinandosi, e toccandone uno, lì o in basso a destra, ci si volge verso di lei e la sua pagina si apre.";
+    n.textContent = "Si può uscire. Il tasto in basso al centro offre un passo alla volta. «Esci lungo il tuo anello»: anche chi guarda sta su un anello, e il passo ne percorre metà, attraverso la parete che ha davanti, fino a uscire, nel punto in cui la stessa posizione delle immagini ha compiuto un giro intero in più; di lì si vede la stanza dall’esterno. Fuori si vola liberi: la ghiera, o le frecce, portano avanti e indietro lungo lo sguardo e di lato fanno virare; andando sempre dritti si torna al punto da cui si è partiti. Trascinando si gira attorno alla stanza; la rotella, o due dita, avvicinano e allontanano; la barra verticale, a sinistra, fa ruotare la stanza e ciò che le sta attorno nella quarta dimensione, e in volo alza e abbassa lo sguardo. «Ruota nella quarta dimensione» le fa ruotare per un giro intero: a metà ciò che stava fuori è raccolto dove stava la stanza, e la stanza lo circonda. «Vai dritto fino a rientrare» fa andare dritti dove si guarda: attraverso la stanza e ciò che sta oltre, finché la stanza torna davanti e vi si rientra, dalla parte opposta a quella da cui si era usciti; lungo il cammino si può guardare attorno trascinando. Mentre un percorso è in corso, lo stesso tasto dice «Fermati qui»; fermi, lo riprende. Accanto al tasto, «Chiudi l’anello» percorre l’altra metà dell’anello: si rientra dal punto opposto della parete, esattamente dove si era, con lo stesso sguardo. «Un passo indietro», quando c’è, rifà all’incontrario l’ultimo passo; dal volo riporta alla veduta. Fuori, a sinistra, accanto alla ghiera e alla barra, cinque tasti fanno viaggiare da soli: seguendo il film fotogramma per fotogramma; lungo l’anello del fotogramma di adesso; di sezione in sezione, dalla prima all’ultima; rasente la parete della stanza; lungo il corridoio di buio, fino ai posti delle sfere successive, e di nuovo nella stanza. Toccato di nuovo, lo stesso tasto ferma il viaggio dove si è, e di lì si vola liberi; un altro cambia viaggio senza tornare; trascinando si guarda altrove per qualche secondo. In basso a destra i tasti di dentro lasciano il posto ai numeri delle sezioni del testo lungo; resta solo la musica. Ogni sezione è una cella dell’ipersfera: i numeri affiorano avvicinandosi, e toccandone uno, lì o in basso a destra, ci si volge verso di lei e la sua pagina si apre.";
     ult.after(n);
   }
 }
