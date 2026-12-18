@@ -2742,6 +2742,7 @@ body.fuori #t4-lettura .passi button:hover, body.fuori #t4-lettura .passi button
 body.fuori #t4-lettura .chiudi { color: #2b241c; background: rgba(250, 245, 236, 0.75); border-color: rgba(60, 46, 32, 0.35); }
 body.fuori #t4-lettura figure canvas { box-shadow: 0 1px 10px rgba(60, 40, 20, 0.16); }
 body.fuori #t4-lettura .trasparenza { color: rgba(60, 46, 32, 0.1); }
+body.fuori #gira { display: none; }   /* l'invito del sito a girare il telefono vale nella stanza: nella luce cadeva sui numeri */
 .t4-voce, .t4-confine { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; opacity: 0; will-change: transform, opacity;
   font: italic 15px/1.45 Georgia, 'Times New Roman', serif; color: #1d1813; text-align: center; max-width: 24em;
   text-shadow: 0 0 5px rgba(246, 239, 225, 1), 0 0 12px rgba(246, 239, 225, 0.95), 0 0 22px rgba(246, 239, 225, 0.8); }
