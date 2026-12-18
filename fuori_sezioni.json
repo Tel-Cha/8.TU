@@ -12,7 +12,7 @@
     },
     {
      "t": "fonte",
-     "x": "Dal nucleo della TCS"
+     "x": "Ricomposizione della TCS, il nucleo"
     },
     {
      "t": "cit",
@@ -55,7 +55,7 @@
    "blocchi": [
     {
      "t": "p",
-     "x": "Al primo ingresso lo sguardo sale fra le aste, attraverso due ordini di veli, verso il punto della sfera in cui sta passando il film. Di qui si è liberi di volare. Si possono seguire le immagini lungo la parete, entrare nel folto della struttura, accostarsi a una fibra fino a perdere di vista l’insieme."
+     "x": "Si entra dalla luce che circonda la stanza: la stanza vi scende avvitandosi e si chiude attorno a noi. Soltanto allora cominciano il film, la musica e le parole, e lo sguardo sale fra le aste, attraverso due ordini di veli, verso il punto della sfera in cui sta passando il film. Di qui si è liberi di volare. Si possono seguire le immagini lungo la parete, entrare nel folto della struttura, accostarsi a una fibra fino a perdere di vista l’insieme."
     },
     {
      "t": "p",
@@ -548,7 +548,7 @@
     },
     {
      "t": "p",
-     "x": "La Teoria Computazionale del Sé raccoglie le due domande in una sola formulazione:"
+     "x": "La Ricomposizione della Teoria Computazionale del Sé raccoglie le due domande in una sola formulazione:"
     },
     {
      "t": "cit",
@@ -1042,11 +1042,19 @@
     },
     {
      "t": "voce",
-     "x": "6 giri del film nel filo della relazione, 3 soli momenti in cui attraversa la parete."
+     "x": "6 giri del film nel filo della relazione, 6 traversate della parete in 3 soli momenti del film."
     },
     {
      "t": "voce",
      "x": "720 gradi: il giro di un’immagine lungo un anello."
+    },
+    {
+     "t": "voce",
+     "x": "1 fotogramma, l’857, in cui a ogni giro la relazione tocca la parete senza attraversarla."
+    },
+    {
+     "t": "voce",
+     "x": "90 anelli nella superficie tessuta, uno ogni 20 fotogrammi."
     },
     {
      "t": "cit",
@@ -1096,11 +1104,11 @@
     },
     {
      "t": "p",
-     "x": "Fuori si vede di che cosa è fatta la distanza fra le due bobine. A ogni fotogramma la posizione di un’immagine rispetto all’altra sulla parete è una rotazione. Le rotazioni, contate in modo che un giro intero non riporti al punto di partenza, formano una sfera in quattro dimensioni: l’ipersfera. È uno spazio chiuso e senza bordi, come la superficie di una sfera, con una dimensione in più. Il film vi traccia un filo, un punto per ogni istante. Dove il montaggio taglia, il filo si strappa."
+     "x": "Fuori si vede di che cosa è fatta la distanza fra le due bobine. A ogni fotogramma la posizione di un’immagine rispetto all’altra sulla parete è una rotazione. Le rotazioni, contate in modo che un giro intero non riporti al punto di partenza, formano una sfera in quattro dimensioni: l’ipersfera. Vi compaiono ciascuna due volte, in due punti opposti; per tornare nello stesso punto non basta un giro, ne occorrono due. È uno spazio chiuso e senza bordi, come la superficie di una sfera, con una dimensione in più. Il film vi traccia un filo, un punto per ogni istante. Dove il montaggio taglia, il filo si strappa."
     },
     {
      "t": "p",
-     "x": "Per mostrarla nello spazio della stanza la si proietta da un suo punto, come certe carte geografiche proiettano la Terra da un polo. La carta conserva gli angoli e porta le sfere in sfere o in piani. La stanza è una metà dell’ipersfera, quella buia. Il centro, dove sta la struttura, è il punto in cui le bobine coincidono: il «noi». La parete è il luogo in cui distano mezzo giro, quando due immagini dello stesso istante stanno agli antipodi della sfera; dove lo scarto è massimo, la relazione tocca la parete. Oltre comincia la metà di luce. Il suo punto più lontano, che la carta porta all’infinito, è l’altra coincidenza: le immagini tornano una, ma fra loro si è compiuto un giro intero. Dal «noi», al primo giro, il filo vi arriva sul «solo»."
+     "x": "Per mostrarla nello spazio della stanza la si proietta da un suo punto, come certe carte geografiche proiettano la Terra da un polo. La carta conserva gli angoli e porta le sfere in sfere o in piani. La stanza è una metà dell’ipersfera, quella buia. Il centro, dove sta la struttura, è il punto in cui le bobine coincidono. La parete è il luogo in cui, per portare un’immagine sull’altra, occorre un mezzo giro. Oltre comincia la metà di luce. Il suo punto più lontano, che la carta porta all’infinito, è l’altra coincidenza: le immagini tornano una, ma fra loro si è compiuto un giro intero."
     },
     {
      "t": "p",
@@ -1108,15 +1116,31 @@
     },
     {
      "t": "p",
-     "x": "Nella luce, ogni frase del film è un anello: le relazioni che si ottengono da quella dell’istante facendo ruotare l’immagine nel proprio piano. Lungo l’anello l’immagine della frase gira due volte su se stessa prima di tornare uguale. Gli anelli sono cerchi di Hopf: ciascuno è concatenato con tutti gli altri, e nessuno si può sfilare."
+     "x": "Al primo giro il «noi» sta al centro della stanza e il «solo» all’infinito. Al secondo, per incontrarli entrambi, basta restare al centro. Al terzo sono entrambi all’infinito. Al quarto si sono scambiati di posto. Il quinto ripete il terzo, il sesto il secondo; al settimo si ricomincia. Nella stanza, intanto, il film ha detto sei volte le stesse parole."
+    },
+    {
+     "t": "tavola",
+     "x": "sei-giri"
+    },
+    {
+     "t": "cit",
+     "x": "Dove cade la relazione di due immagini che si danno le spalle?"
     },
     {
      "t": "p",
-     "x": "La superficie tessuta è fatta di questi anelli, uno ogni quattro fotogrammi. Lungo il filo corre la pellicola, un fotogramma ogni dieci, stampato in negativo e a tratto: è una scelta della resa. Ogni colpo di tamburo o di tuono manda un’onda dal «noi» verso il «solo»."
+     "x": "Sempre sulla parete. Nel film accade al fotogramma 857, dove lo scarto fra le bobine è massimo. A ogni giro, in quel punto, la relazione tocca la parete e se ne ritrae senza attraversarla: tre volte dalla luce, tre dal buio. Le traversate avvengono altrove, con le immagini a 152, a 170 e a 96 gradi l’una dall’altra."
     },
     {
      "t": "p",
-     "x": "Le sezioni di questo testo abitano la metà di luce come celle, dalla prima, accanto alla parete, all’ultima, vicino al «solo». La grandezza di ciascuna varia di poco con la sua lunghezza. Toccandone il titolo la si legge."
+     "x": "Nella luce, ogni frase del film è un anello: le relazioni che si ottengono da quella dell’istante facendo ruotare l’immagine nel proprio piano. Lungo l’anello l’immagine della frase gira due volte su se stessa. Dopo il primo giro torna uguale alla vista; soltanto dopo il secondo la relazione è tornata nel punto da cui era partita. Gli anelli sono cerchi di Hopf: ciascuno è concatenato con tutti gli altri, e nessuno si può sfilare. Ognuno sta per metà nel buio e per metà nella luce."
+    },
+    {
+     "t": "p",
+     "x": "La superficie tessuta è fatta di anelli dello stesso genere, uno ogni venti fotogrammi: ne restano novanta, poco più di un giro del film, e i più vecchi svaniscono. Lungo il filo corre la pellicola, un fotogramma ogni dieci, stampato in negativo e a tratto: è una scelta della resa. Ogni colpo di tamburo o di tuono manda un’onda dal centro della stanza verso il punto più lontano della luce."
+    },
+    {
+     "t": "p",
+     "x": "Le sezioni di questo testo abitano la metà di luce come celle, dalla prima, accanto alla parete, alle ultime, verso il punto più lontano. La grandezza di ciascuna varia di poco con la sua lunghezza. Due sezioni che confinano hanno una faccia in comune. Le si raggiunge girando nella luce, o dai numeri in basso a destra."
     },
     {
      "t": "p",
@@ -1124,7 +1148,7 @@
     },
     {
      "t": "p",
-     "x": "Il primo passo, «Esci dall’ombra», porta dalla stanza alla luce. Il secondo, «Rovescia dentro e fuori», fa ruotare l’ipersfera nella quarta dimensione per un giro intero: a metà la luce è raccolta in una sfera e il buio la circonda. Il terzo, «Cammina dritto», porta in linea retta attraverso la stanza e attraverso la luce, finché la stanza torna davanti; vi si rientra dalla parte opposta a quella da cui si era usciti. Nell’ipersfera chi va sempre dritto torna al punto di partenza."
+     "x": "Il primo passo, «Esci dall’ombra», porta dalla stanza alla luce. Il secondo, «Rovescia dentro e fuori», fa ruotare l’ipersfera nella quarta dimensione per un giro intero: a metà la luce è raccolta in una sfera e il buio la circonda. Il terzo, «Cammina dritto», porta in linea retta attraverso la stanza e attraverso la luce, finché la stanza torna davanti; vi si rientra dalla parte opposta a quella da cui si era usciti. Chi andasse sempre dritto tornerebbe al punto di partenza; il cammino si ferma prima, appena la stanza lo ha ripreso. Ogni passo si può ripercorrere all’indietro."
     },
     {
      "t": "cit",
@@ -1147,7 +1171,7 @@
     },
     {
      "t": "p",
-     "x": "Gamma della TCS, candidata finale v2: olonomia; disciplina di realizzazione fra le scale; tempo interno; C.17.0, ecologia tipata delle località; C.18.0, coordinazione come trasformazione del regime; C.19.0, memoria configurazionale; interlocutori (Hegel, Merleau-Ponty, Maturana e Varela, Friston). Carta 04, Interno: 4.2, miscela W(t) e numero effettivo; 4.3, rete R(t); 4.5, residuo Ω; 4.6, compressione C e capacità tensiva T, principio di tensegrità; 4.7, chiusura compressiva e integrazione tensiva. Ricomposizione estesa della TCS, v0.5: il nucleo; 1.3, il confine è un lavoro; 2.1, la tensegrità è una relazione portante; 2.2, il passato opera dentro il presente; 2.21, sincronia non è simultaneità uniforme; 3, i trasporti fra le scale; 4.1, la frontiera come incontro temporale; 6.11, la ripresa riarticola l’origine; 6.2, nominare modifica rapporti; 6.31, i registri; 6.4, la forma come operazione; 6.5, il ritorno del significato; 6.7, la topologia del percorso; 7.9, il nuovo costituisce i propri termini; 7.11, l’elica. Documento Madre della Rifondazione TCS, v2: l’isteresi è strutturale. Sinossi: primo paragrafo, da «Tu,» a «un altro io»."
+     "x": "Gamma della TCS, candidata finale v2: olonomia; disciplina di realizzazione fra le scale; tempo interno; C.17.0, ecologia tipata delle località; C.18.0, coordinazione come trasformazione del regime; C.19.0, memoria configurazionale; interlocutori (Hegel, Merleau-Ponty, Maturana e Varela, Friston). Carta 04, Interno: 4.2, miscela W(t) e numero effettivo; 4.3, rete R(t); 4.5, residuo Ω; 4.6, compressione C e capacità tensiva T, principio di tensegrità; 4.7, chiusura compressiva e integrazione tensiva. Ricomposizione estesa della TCS, v0.5, candidata non ratificata: il nucleo; 1.3, il confine è un lavoro; 2.1, la tensegrità è una relazione portante; 2.2, il passato opera dentro il presente; 2.21, sincronia non è simultaneità uniforme; 3, i trasporti fra le scale; 4.1, la frontiera come incontro temporale; 6.11, la ripresa riarticola l’origine; 6.2, nominare modifica rapporti; 6.31, i registri; 6.4, la forma come operazione; 6.5, il ritorno del significato; 6.7, la topologia del percorso; 7.9, il nuovo costituisce i propri termini; 7.11, l’elica. Documento Madre della Rifondazione TCS, v2: l’isteresi è strutturale. Sinossi: primo paragrafo, da «Tu,» a «un altro io»."
     },
     {
      "t": "sotto",

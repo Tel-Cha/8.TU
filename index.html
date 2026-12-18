@@ -33,19 +33,22 @@
   @media (prefers-reduced-motion: reduce) { #t4-passo .va, #t4-passo .gira, #t4-passo .passo { animation: none; } }
   #t4-passo.in-corso { opacity: 0.4; cursor: default; pointer-events: none; }
   #t4-passo.in-corso .va, #t4-passo.in-corso .gira, #t4-passo.in-corso .passo { animation-play-state: paused; }
-  #t4-rientra { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 14px; display: none;
+  #t4-rientra, #t4-indietro { position: absolute; top: 50%; transform: translateY(-50%); display: none;
     padding: 6px 15px 7px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.2); background: rgba(9,10,14,0.5);
     -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); font: italic 14.5px Georgia, 'Times New Roman', serif;
     letter-spacing: 0.02em; color: rgba(242,240,236,0.9); cursor: pointer; white-space: nowrap;
     transition: color 0.4s, border-color 0.4s, background-color 0.4s; }
-  #t4-rientra.visibile { display: block; }
-  #t4-rientra:hover { color: #fff; border-color: rgba(255,255,255,0.55); }
+  #t4-rientra { left: 100%; margin-left: 14px; } #t4-indietro { right: 100%; margin-right: 14px; }
+  #t4-rientra.visibile, #t4-indietro.visibile { display: block; }
+  #t4-rientra:hover, #t4-indietro:hover { color: #fff; border-color: rgba(255,255,255,0.55); }
+  #t4-indietro::before { content: "\2039\00a0"; font-style: normal; opacity: 0.7; }
   body.fuori #t4-passo { background: rgba(250,245,235,0.92); color: rgba(34,26,18,0.95); border-color: rgba(70,52,34,0.34);
     box-shadow: 0 0 0 1px rgba(255,250,240,0.5), 0 4px 22px rgba(70,48,24,0.18); }
   body.fuori #t4-passo:hover { border-color: rgba(70,52,34,0.66); color: #140e08; }
-  body.fuori #t4-rientra { color: rgba(52,38,26,0.88); background: rgba(250,245,235,0.74); border-color: rgba(70,52,34,0.26); }
-  body.fuori #t4-rientra:hover { color: #140e08; border-color: rgba(70,52,34,0.55); }
-  @media (max-width: 1180px) { #t4-rientra { left: 50%; top: auto; bottom: 100%; transform: translateX(-50%); margin: 0 0 6px; } }
+  body.fuori #t4-rientra, body.fuori #t4-indietro { color: rgba(52,38,26,0.88); background: rgba(250,245,235,0.74); border-color: rgba(70,52,34,0.26); }
+  body.fuori #t4-rientra:hover, body.fuori #t4-indietro:hover { color: #140e08; border-color: rgba(70,52,34,0.55); }
+  @media (max-width: 1180px) { #t4-rientra, #t4-indietro { top: auto; bottom: 100%; transform: none; }
+    #t4-rientra { left: 50%; margin: 0 0 6px 5px; } #t4-indietro { right: 50%; margin: 0 5px 6px 0; } }
   @media (max-width: 760px) { #t4-percorso { bottom: 150px; }
     #t4-passo { min-height: 44px; padding: 5px 18px 6px 12px; gap: 10px; } #t4-passo .t b { font-size: 14.5px; }
     #t4-passo .t i { font-size: 11.5px; } #t4-passo svg { width: 21px; height: 21px; } }
@@ -170,9 +173,10 @@
 <body>
 <canvas id="luce"></canvas>
 <canvas id="gl"></canvas>
-<nav id="t4-percorso" aria-label="ipersfera">
-  <button id="t4-passo" data-tappa="scopri" title="Attraversi la parete del film, esci dalla tua ombra e vedi la stanza da fuori. Poi puoi muoverti liberamente."><span class="ic scopri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.2 2.6"/><circle cx="12" cy="12" r="3.2"/><path class="va" d="M14.4 9.6l5.2-5.2M16 4.4h3.6V8"/></svg></span><span class="ic rovescia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="8.5" ry="3.4"/><ellipse class="gira" cx="12" cy="12" rx="5.2" ry="8.5"/></svg></span><span class="ic attraversa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12h19" opacity="0.55"/><path d="M12 3v18" stroke-dasharray="2 2.4"/><circle class="passo" cx="12" cy="12" r="2.6"/></svg></span><span class="t"><b>Esci dall'ombra</b><i>e scopri l'ipersfera</i></span></button>
-  <button id="t4-rientra" title="torna nella stanza">rientra</button>
+<nav id="t4-percorso" aria-label="percorso">
+  <button id="t4-indietro" title="rifai all’incontrario l’ultimo passo">un passo indietro</button>
+  <button id="t4-passo" data-tappa="scopri" title="Attraversi la parete del film e vedi la stanza da fuori, nella luce. Poi puoi muoverti liberamente."><span class="ic scopri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.2 2.6"/><circle cx="12" cy="12" r="3.2"/><path class="va" d="M14.4 9.6l5.2-5.2M16 4.4h3.6V8"/></svg></span><span class="ic rovescia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="8.5" ry="3.4"/><ellipse class="gira" cx="12" cy="12" rx="5.2" ry="8.5"/></svg></span><span class="ic attraversa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12h19" opacity="0.55"/><path d="M12 3v18" stroke-dasharray="2 2.4"/><circle class="passo" cx="12" cy="12" r="2.6"/></svg></span><span class="t"><b>Esci attraverso il film</b><i></i></span></button>
+  <button id="t4-rientra" title="rientri subito nella stanza buia">torna nella stanza</button>
 </nav>
 <canvas id="hud"></canvas>
 <canvas id="frase"></canvas>
@@ -299,13 +303,13 @@
 <p>Di te l’opera conosce la posizione e la direzione dello sguardo. Nessuna delle grandezze che leggi sullo schermo è una misurazione della tua attività cerebrale.</p>
 
 <h2>Fuori</h2>
-<p>Si può uscire dalla stanza. Il tasto in basso al centro porta attraverso la parete, dalla parte della propria ombra, nella luce che la circonda.</p>
+<p>Si entra dalla luce che circonda la stanza: la stanza vi scende avvitandosi e si chiude attorno a chi guarda, e solo allora cominciano il film, la musica e le parole. Se ne può riuscire. Il tasto in basso al centro porta attraverso la parete, dalla parte della propria ombra, nella luce.</p>
 <p>Fuori si vede di che cosa è fatta la distanza fra le bobine. A ogni istante, la posizione di un’immagine rispetto all’altra è una rotazione. Le rotazioni possibili, contate in modo che un giro intero non riporti al punto di partenza, formano uno spazio chiuso e senza bordi: una sfera in quattro dimensioni, l’ipersfera. Fotogramma per fotogramma, il film vi traccia un filo.</p>
-<p>La stanza ne è una metà, quella buia. Il suo centro, dove sta la struttura, è il punto in cui le bobine coincidono: il «noi». La parete è il luogo in cui distano mezzo giro, quando due immagini dello stesso istante stanno agli antipodi. Oltre comincia la metà di luce. Il suo punto più lontano è l’altra coincidenza: le immagini tornano una, ma fra loro si è compiuto un giro intero. Al primo giro del film, il filo vi arriva sul «solo».</p>
-<p>Seguito per sei giri, il filo attraversa la parete soltanto in tre momenti: quando al «tu,» succede «solo.», su «mi hai ridotto», su «a un tu». Ora esce, ora rientra.</p>
-<p>Nella luce ogni frase del film è un anello, lungo il quale la sua immagine gira due volte su se stessa prima di tornare uguale. Gli anelli sono tutti concatenati: nessuno si può sfilare dagli altri. Le celle dai contorni blu sono le sezioni del testo lungo che accompagna l’opera, dalla prima, accanto alla parete, all’ultima, vicino al «solo»; toccando un titolo se ne legge la sezione.</p>
+<p>La stanza ne è una metà, quella buia. Il suo centro, dove sta la struttura, è il punto in cui le bobine coincidono. La parete è il luogo in cui, per portare un’immagine sull’altra, occorre un mezzo giro: le due immagini possono allora darsi le spalle, o stare appena oltre l’angolo retto. Oltre comincia la metà di luce. Il suo punto più lontano è l’altra coincidenza: le immagini tornano una, ma fra loro si è compiuto un giro intero.</p>
+<p>Seguito per sei giri, il filo attraversa la parete sei volte, sempre negli stessi tre momenti del film: quando al «tu,» succede «solo.», su «mi hai ridotto», su «a un tu». Tre giri dopo, ogni traversata si ripete nel verso opposto. Intanto il «noi» e il «solo» cambiano di posto: al primo giro il «noi» cade al centro della stanza e il «solo» nel punto più lontano della luce; al quarto si sono scambiati.</p>
+<p>Nella luce ogni frase del film è un anello, lungo il quale la sua immagine gira due volte su se stessa: a metà dell’anello è già tornata uguale alla vista, ma ritrova il punto da cui era partita solo alla fine. Gli anelli sono tutti concatenati: nessuno si può sfilare dagli altri. Le celle dai contorni blu sono le sezioni del testo lungo che accompagna l’opera, dalla prima, accanto alla parete, alle ultime, verso il punto più lontano; si leggono toccandone il titolo, o il numero in basso a destra.</p>
 <p>La struttura non esce. Tre suoi rami, tracciati dalle fotografie come gli altri, proseguono in un corridoio di buio verso le sfere successive del percorso della Sinossi, che restano aperte.</p>
-<p>Il secondo passo rovescia dentro e fuori: l’ipersfera ruota nella quarta dimensione per un giro intero, e a metà la luce è raccolta in una sfera circondata dal buio. Il terzo porta dritti davanti a sé, attraverso la stanza e attraverso la luce, finché la stanza torna davanti e vi si rientra dalla parte opposta. Si esce dalla stanza per scoprire di non essere mai usciti dall’ipersfera.</p>
+<p>Il secondo passo rovescia dentro e fuori: l’ipersfera ruota nella quarta dimensione per un giro intero, e a metà la luce è raccolta in una sfera circondata dal buio. Il terzo porta dritti davanti a sé, attraverso la stanza e attraverso la luce, finché la stanza torna davanti e vi si rientra dalla parte opposta. Ogni passo si può ripercorrere all’indietro. Si esce dalla stanza per scoprire di non essere mai usciti dall’ipersfera.</p>
 
 <h2>Il dato, il calcolo, la composizione</h2>
 <p>Dalle fotografie vengono i profili dei neuriti e i segnali dei contatti; dalla trattografia, la rete anatomica; dal film, le scritte, le misure del suono e delle immagini, lo scarto fra le bobine istante per istante.</p>
@@ -346,8 +350,8 @@
 </div>
 <div id="gira">gira il telefono in orizzontale</div>
 <video id="atl" src="atlante.mp4" playsinline loop preload="auto" style="display:none"></video>
-<script type="module" src="tu4_pre.js?v=59"></script>
+<script type="module" src="tu4_pre.js?v=63i"></script>
 <script type="module" src="app.js?v=1712q"></script>
-<script type="module" src="tu4.js?v=59"></script>
+<script type="module" src="tu4.js?v=63i"></script>
 </body>
 </html>

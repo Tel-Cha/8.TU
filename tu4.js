@@ -166,6 +166,142 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
 })));
 sfondo.frustumCulled = false; sfondo.renderOrder = -10; SL.add(sfondo);
 
+// ------------------------------------------------------------------ l'avorio: la piega che avrebbe potuto prendere
+// Proposta dell'autore del 18/12 («l'avorio come quinta dimensione»); costruzione di Codex, verificata in
+// VERIFICHE_2026-12-18/avorio.
+// - Il controfattuale del modello azzera la sola traccia del «noi» a f417. Dal secondo «Solo tu» (f422) le due corse
+//   divergono: d(f) = D(f) / D_max, con D = ||E - E_cf|| / ||E|| sulle 82 regioni e il massimo a f449.
+// - I dati esistono solo fino a f549; dopo sono NaN, mai inventati.
+// - Per ogni giro: l'anello di Hopf del secondo «Solo tu» (n = 1750 g + 48), percorso in theta(f). La piega e' l'arco di
+//   cerchio massimo verso P i, d'ampiezza alpha = alpha_max d(f).
+// - S3 come equatore di S4 e' una coordinata matematica, non la prova di una quinta dimensione fisica. alpha e' guidata
+//   dalla serie: non e' un grado di liberta'.
+// - Resa: non un nastro, ma la carta che si addensa (assorbe la luce che le passa attraverso). Oltre l'arco resta un
+//   alone morbido (scelta di resa, dichiarata). Quando il film passa di li', la luce del presente la percorre.
+// - ?avorio=0 la toglie (confronto col prima); ?avorio=A|B|C gli studi: alabastro, filigrana, madreperla. Senza
+//   parametro: la miscela scelta.
+// Spento finche' non regge (prova 63h: quasi invisibile, una lama chiara sul corridoio, filamenti grigi): si vede solo
+// con ?avorio=F (o A, B, C)
+const AVORIO = (new URLSearchParams(location.search).get('avorio') || '0').toUpperCase();
+const BUIO_GLSL = /* glsl */`
+    float G(float t, float b, float s){ return 2.0 / s * atan((t + b) / s); }
+    float tratto(float t0, float t1, float b, float s){ return t1 <= t0 ? 0.0 : G(t1, b, s) - G(t0, b, s); }
+    float buio(float A, float B, float C, float b, float s, float T1){
+      float L = 0.0;
+      if (abs(A) < 1e-5) {
+        if (abs(B) < 1e-9) L = C < 0.0 ? tratto(0.0, T1, b, s) : 0.0;
+        else { float r = clamp(-C / B, 0.0, T1); L = B > 0.0 ? tratto(0.0, r, b, s) : tratto(r, T1, b, s); }
+      } else {
+        float disc = B * B - 4.0 * A * C;
+        if (disc <= 0.0) L = A < 0.0 ? tratto(0.0, T1, b, s) : 0.0;
+        else {
+          float q = sqrt(disc), r1 = (-B - q) / (2.0 * A), r2 = (-B + q) / (2.0 * A), lo = min(r1, r2), hi = max(r1, r2);
+          L = A > 0.0 ? tratto(clamp(lo, 0.0, T1), clamp(hi, 0.0, T1), b, s)
+                      : tratto(0.0, clamp(lo, 0.0, T1), b, s) + tratto(clamp(hi, 0.0, T1), T1, b, s);
+        }
+      }
+      return L;
+    }`;
+if (AVORIO !== '0') {
+  const CFD = leggiC('cfd_raw'); let dMax = 0; for (let f = 0; f < CFD.length; f++) if (CFD[f] > dMax) dMax = CFD[f];
+  const dAv = (f) => (Number.isFinite(CFD[f]) ? CFD[f] / dMax : 0);
+  const SV = []; for (let s = -3; s <= 4.0001; s += 0.25) SV.push(s);
+  const NFa = 133, NSa = SV.length, gAv = new THREE.InstancedBufferGeometry();
+  const fs = new Float32Array(NFa * NSa * 2), dd = new Float32Array(NFa * NSa), idx = [];
+  for (let i = 0; i < NFa; i++) for (let j = 0; j < NSa; j++) { const k = i * NSa + j; fs[2 * k] = 417 + i; fs[2 * k + 1] = SV[j]; dd[k] = dAv(417 + i); }
+  for (let i = 0; i < NFa - 1; i++) for (let j = 0; j < NSa - 1; j++) { const a = i * NSa + j, b = a + NSa; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  gAv.setIndex(idx); gAv.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NFa * NSa * 3), 3));
+  gAv.setAttribute('aFS', new THREE.BufferAttribute(fs, 2)); gAv.setAttribute('aD', new THREE.BufferAttribute(dd, 1));
+  const LAM = [-1, 0, 1], nI = 6 * LAM.length, iQ = new Float32Array(nI * 4), iT = new Float32Array(nI), iG = new Float32Array(nI), iL = new Float32Array(nI), q = [0, 0, 0, 0];
+  for (let gi = 0; gi < 6; gi++) {
+    qRel(1750 * gi + 464 - INIZIO, q); const kq = perK(q), th0 = Math.atan2(kq[3], q[3]);
+    LAM.forEach((l, li) => { const k = gi * LAM.length + li; iQ.set(q, k * 4); iT[k] = th0; iG[k] = gi; iL[k] = l; });
+  }
+  gAv.setAttribute('aQg', new THREE.InstancedBufferAttribute(iQ, 4)); gAv.setAttribute('aTh0', new THREE.InstancedBufferAttribute(iT, 1));
+  gAv.setAttribute('aG', new THREE.InstancedBufferAttribute(iG, 1)); gAv.setAttribute('aLam', new THREE.InstancedBufferAttribute(iL, 1));
+  gAv.instanceCount = nI;
+  // [alabastro, filigrana, madreperla, distanza fra le lamelle]: tre modi di far materia, non tre colori
+  const ST = { A: [1, 0, 0, 0.004], B: [0, 1, 0, 0.003], C: [0, 0, 1, 0.022] }[AVORIO] || [1, 1, 0.4, 0.009];
+  const UA = { uStudio: { value: new THREE.Vector3(ST[0], ST[1], ST[2]) }, uEps: { value: ST[3] }, uAmax: { value: 16 * Math.PI / 180 }, uForza: { value: 0.55 } };
+  const VS_AV = /* glsl */`${GLC}
+attribute vec2 aFS; attribute float aD, aTh0, aG, aLam; attribute vec4 aQg;
+uniform float uAmax, uEps;
+varying float vF, vS, vD, vG, vDen; varying vec3 vPos, vNor;
+vec3 punto(float f, float s, out float den){
+  float th = aTh0 + 1.0471976 * (2.0 * (f - 417.0) / 132.0 - 1.0);
+  vec4 P = cos(th) * aQg + sin(th) * qm(aQg, vec4(0.0, 0.0, 1.0, 0.0));
+  float al = uAmax * aD * s;
+  vec4 Y = normalize(cos(al) * P + sin(al) * qm(P, vec4(1.0, 0.0, 0.0, 0.0)) + uEps * aLam * qm(P, vec4(0.0, 1.0, 0.0, 0.0)));
+  return carta(uIM * aY(Y), den);
+}
+void main(){
+  float den, d1, d2; vec3 x = punto(aFS.x, aFS.y, den);
+  vNor = cross(punto(aFS.x + 0.5, aFS.y, d1) - x, punto(aFS.x, aFS.y + 0.1, d2) - x);
+  vF = aFS.x; vS = aFS.y; vD = aD; vG = aG; vDen = den; vPos = x;
+  gl_Position = projectionMatrix * viewMatrix * vec4(x, 1.0);
+}`;
+  // la luce dello sfondo lungo il raggio d: la stessa formula dello sfondo (senza il caso dell'occhio al centro della
+  // carta). Il velo e' questa luce, appena condensata: dove dietro c'e' la stanza buia, anche il velo e' buio
+  const LUCE_GLSL = /* glsl */`
+    vec3 scotopica(vec3 v, float ad){ float y = dot(v, vec3(0.299, 0.587, 0.114));
+      return mix(vec3(y) * mix(vec3(1.0), vec3(0.95, 0.985, 1.04), ad), v, smoothstep(0.1, 0.62, y) * (1.0 - ad)); }
+    vec3 luceDi(vec3 d){
+      vec3 a = (uCam - uC) / uR; float b = dot(a, d), s = sqrt(max(1.0 + dot(a, a) - b * b, 1e-6));
+      float A = uN.w, B = 2.0 * (uN.w * b + dot(uN.xyz, d)), C = uN.w * (dot(a, a) - 1.0) + 2.0 * dot(uN.xyz, a);
+      float INF = 1e6; vec3 tinta = vec3(0.96, 1.0, 1.05);
+      float K = A * b * b - B * b + C, s2 = s * s;
+      float al = (A * s2 + K) / (2.0 * s2), be = (K - A * s2) / (2.0 * s2), ga = (B - 2.0 * A * b) / (2.0 * s);
+      float R = sqrt(be * be + ga * ga), pm = atan(ga, be + 1e-12), p0 = 2.0 * atan(b / s), PI = 3.14159265;
+      float pt = pm < p0 ? pm + 6.2831853 : pm;
+      float ps = pt <= PI ? pt : (cos(p0 - pm) > cos(PI - pm) ? p0 : PI);
+      float wmax = al + R * cos(ps - pm), tst = ps >= PI - 1e-4 ? INF : max(s * tan(0.5 * ps) - b, 0.0);
+      float L = buio(A, B, C, b, s, tst), glow = smoothstep(-0.15, 0.6, wmax);
+      float wOcchio = C / (1.0 + dot(a, a)), ex = mix(14.0, 1.0, smoothstep(-0.6, -0.2, wOcchio));
+      return scotopica(uLuce * min(vec3(1.0), glow * ex * exp(-uKappa * L * tinta)), smoothstep(1.5, 8.0, ex)) * uG;
+    }`;
+  // La carta e' un velo (prove 63e-63g: l'assorbimento puro dava ocra, poi fumo grigio). Due passate:
+  // 0 - il velo: la luce di quel raggio, appena piu' chiara, sopra il disegno che sta dietro (lo quieta, come carta da
+  //     lucido sulla tavola). Bordi netti ai due nervi: s = 0, il percorso; s = 1, la piega. Oltre, un alone leggero.
+  // 1 - i nervi e il chiaroscuro dove il foglio si volta (moltiplica: solo dove c'e' luce).
+  const FS_AV = /* glsl */`uniform vec3 uCam, uC, uStudio, uLuce; uniform vec4 uN; uniform float uR, uKappa, uG, uT, uForza, uPasso;
+varying float vF, vS, vD, vG, vDen; varying vec3 vPos, vNor;
+${BUIO_GLSL}
+${LUCE_GLSL}
+void main(){
+  if (vD < 0.002 || vDen < 0.003) discard;
+  vec3 vv = uCam - vPos; float dist = max(length(vv), 1e-4); vv /= dist; vec3 d = -vv;
+  float mu = abs(dot(vNor / max(length(vNor), 1e-12), vv));
+  float fs = max(fwidth(vS), 1e-4);
+  float core = smoothstep(-fs, fs, vS) * (1.0 - smoothstep(1.0 - fs, 1.0 + fs, vS));
+  float x = max(max(-vS, vS - 1.0), 0.0), halo = exp(-0.5 * x * x) * (1.0 - core);
+  float dd = pow(vD, 0.6);
+  float wn = max(0.025, 1.2 * fs);
+  float nerv = exp(-0.5 * vS * vS / (wn * wn)) + exp(-0.5 * (vS - 1.0) * (vS - 1.0) / (wn * wn));
+  float u = (vF - 417.0) / 5.0, fu = max(fwidth(u), 1e-4);                        // un filo ogni fermo (5 fotogrammi)
+  float filo = (1.0 - smoothstep(0.0, 1.5 * fu + 0.02, abs(fract(u + 0.5) - 0.5))) * uStudio.y * core;
+  float ora = mod(uT + 416.0, 10500.0), fN = mod(ora, 1750.0), gN = floor(ora / 1750.0);
+  float act = (abs(vG - gN) < 0.5 ? exp(-0.5 * (vF - fN) * (vF - fN) / 16.0) : 0.0) * vD * (core + 0.5 * halo);
+  vec3 a = (uCam - uC) / uR; float b = dot(a, d), s = sqrt(max(1.0 + dot(a, a) - b * b, 1e-6));
+  float A = uN.w, B = 2.0 * (uN.w * b + dot(uN.xyz, d)), C = uN.w * (dot(a, a) - 1.0) + 2.0 * dot(uN.xyz, a);
+  float att = exp(-uKappa * buio(A, B, C, b, s, dist / uR)) * smoothstep(0.04 * uR, 0.3 * uR, dist);
+  if (uPasso < 0.5) {
+    vec3 tinta = mix(vec3(1.03, 1.035, 1.045), mix(vec3(1.045, 1.035, 1.02), vec3(1.025, 1.035, 1.05), smoothstep(0.2, 0.9, mu)), uStudio.z);
+    float pieno = 1.0 + 0.6 * uStudio.x * (1.0 - abs(2.0 * vS - 1.0)) * core;       // alabastro: piu' denso al cuore
+    float k = uForza * dd * (0.3 * core * pieno + 0.1 * halo) * mix(1.0, 1.5, 1.0 - mu) * (1.0 - 0.3 * filo) + 0.22 * act;
+    vec3 col = min(luceDi(d) * tinta * (1.0 + 0.03 * filo + 0.04 * act), vec3(1.0));
+    gl_FragColor = vec4(col, clamp(k * att, 0.0, 0.9));
+  } else {
+    float tau = uForza * (2.4 * nerv * sqrt(vD) + 1.2 * (1.0 - mu) * (1.0 - mu) * core * dd);
+    gl_FragColor = vec4(exp(-vec3(0.058, 0.063, 0.071) * min(tau, 3.5) * att), 1.0);
+  }
+}`;
+  const matAv = (p, bl) => mio(new THREE.ShaderMaterial({ uniforms: { ...U, ...UA, uPasso: { value: p } }, vertexShader: VS_AV, fragmentShader: FS_AV, side: THREE.DoubleSide, ...bl }));
+  const VELO = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.NormalBlending };
+  const avA = new THREE.Mesh(gAv, matAv(0, VELO)), avB = new THREE.Mesh(gAv, matAv(1, MOLT));
+  avA.frustumCulled = false; avB.frustumCulled = false; avA.renderOrder = 7; avB.renderOrder = 7.5; SL.add(avA, avB);
+  TU4.avorio = { studio: AVORIO, UA, avA, avB };
+}
+
 // ------------------------------------------------------------------ atlante dei fermi (un fermo ogni 5 fotogrammi)
 const atl = new THREE.TextureLoader().load('fermi_hd.jpg', () => preparaTutto());   // subito sulla scheda: niente scatto dopo
 atl.generateMipmaps = true; atl.minFilter = THREE.LinearMipmapLinearFilter; atl.anisotropy = 8; atl.colorSpace = THREE.NoColorSpace;
@@ -314,7 +450,7 @@ void main(){
     gl_Position = cA + vec4(-d.y / asp, d.x, 0.0, 0.0) * (wpx * (1.0 + 2.2 * vOnda) * uPx * st.y * cA.w);
   }
 }`;
-const FS_CERCHIO = /* glsl */`uniform float uLato, uAdd, uK, uRhoMax, uOra, uFilm, uIni, uMondo, uAlone, uSegno; uniform sampler2D uAtl;
+const FS_CERCHIO = /* glsl */`uniform float uLato, uAdd, uK, uRhoMax, uOra, uFilm, uIni, uMondo, uAlone, uSegno, uDentro; uniform sampler2D uAtl;
 varying vec4 vCol, vPar; varying float vS, vSide, vW0, vY0, vRho0, vOk, vAge, vFade, vOnda, vFase, vSeme, vAria, vSott, vBer, vLuce, vVic;
 ${NEGATIVO}
 void main(){
@@ -360,9 +496,13 @@ void main(){
       col = mix(ink, vec3(dot(ink, vec3(0.3333))), 0.55 * vAria);
     } else {
       // gli assi grigi: tratto inciso e fine. Vicino pieno, col nero d'inchiostro al centro; grana della carta
+      // revisione 18/12 («incisione tecnica»): stessa retta, ma tirata a mano: la pressione cambia lungo il tratto
+      // (si allarga e si carica, poi si alleggerisce fin quasi a staccarsi), e il nero pieno lascia il posto al bistro
       float gr = 0.84 + 0.16 * fract(sin(floor(vS * 900.0) * 12.9898 + vSeme * 78.233) * 43758.5453);
-      af = (1.0 - smoothstep(0.55, 1.0, lat)) * clamp(al * 3.2, 0.0, 0.92) * gr * mix(1.0, 0.09, vAria) * vSott;
-      col = mix(mix(tinta * 0.5, tinta, smoothstep(0.0, 0.6, lat)), vec3(0.8, 0.77, 0.71), 0.65 * vAria);
+      float pres = clamp(0.6 + 0.4 * sin(6.2831853 * (3.0 * vS + vSeme)) * sin(6.2831853 * (7.0 * vS + 2.1 * vSeme) + 0.7)
+                         + 0.18 * sin(6.2831853 * (23.0 * vS + 5.3 * vSeme)), 0.16, 1.0);
+      af = (1.0 - smoothstep(0.25 + 0.3 * pres, 0.6 + 0.4 * pres, lat)) * clamp(al * 3.2, 0.0, 0.92) * gr * (0.3 + 0.7 * pres) * mix(1.0, 0.09, vAria) * vSott;
+      col = mix(mix(tinta * 0.66, tinta, smoothstep(0.0, 0.6, lat)), vec3(0.8, 0.77, 0.71), 0.65 * vAria);
     }
     af = clamp(af + 0.6 * o * vFade * (1.0 - smoothstep(0.5, 1.0, lat)), 0.0, 1.0) * vVic;
     if (af < 0.003) discard;
@@ -385,7 +525,9 @@ void main(){
   }
   float aa = 1.0 - smoothstep(0.3, 1.0, abs(vSide));
   if (vPar.x > 0.5) { float q = fract(vS * vPar.x); aa *= 1.0 - smoothstep(0.42, 0.52, q) + smoothstep(0.92, 1.0, q); }
-  a = clamp(a * aa * vAge * vFade * uK + (uK > 0.0 ? 0.85 * o * aa * vFade : 0.0), 0.0, 1.0);
+  // revisione 18/12: nel buio l'onda di un colpo si spegne con tutto il resto (uDentro). Prima restava piena finche' uK
+  // non era zero: all'arrivo dell'ingresso, col tuono del primo «Tu», la griglia lampeggiava bianca dentro la stanza
+  a = clamp(a * aa * vAge * vFade * uK + (uK > 0.0 ? 0.85 * o * aa * vFade * (uAdd > 0.5 ? uDentro : 1.0) : 0.0), 0.0, 1.0);
   if (a < 0.003) discard;
   // nel buio la stessa linea e' luce: il colore d'inchiostro torna al colore del film da cui era stato scurito
   gl_FragColor = uAdd > 0.5 ? vec4((vec3(1.0) - (vec3(1.0) - tinta) / 2.5) * a, 1.0) : vec4(mix(vec3(1.0), tinta, a), 1.0);
@@ -448,7 +590,7 @@ const gGriglia = geoCerchi(80, 200);
 const W_GRIGLIA = 0.03 * SR, W_TRAMA = 0.0075 * SR;
 const GRIGLIA = doppio(gGriglia, 1.0, 0.05, 3, { uMondo: { value: W_GRIGLIA }, uSegno: { value: 1 } });   // le sfere annidate
 
-// la tessitura: la superficie che gli anelli campionano. Ogni 4 fotogrammi la fibra di Hopf per la relazione di quel
+// la tessitura: la superficie che gli anelli campionano. Ogni 20 fotogrammi (PASSO_T) la fibra di Hopf per la relazione di quel
 // momento, nel colore del film di quel fotogramma; un giro di film, poi svanisce (l'immagine 4 dell'autore, dai dati).
 const KT = 90, PASSO_T = 20;                                             // un giro di film in 90 fili
 const gTrama = geoCerchi(KT, 200);
@@ -697,7 +839,9 @@ puntoL.renderOrder = 8; SL.add(puntoL); puntoS.renderOrder = 8; puntoS.layers.se
 // La pellicola: un fermo ogni 10 fotogrammi, posato nel punto della relazione di quel fotogramma, sempre rivolto a chi
 // guarda; con l'eta' si rimpicciolisce. Fotogramma, frase (anelli), giro (tessitura), ciclo: la stessa relazione a
 // quattro scale di tempo.
-const TAU_FILO = 1.5 * NF, TAU_PELL = 1.0 * NF;
+// 18/12 notte («i fermi del filmato si capiscono poco»): la pellicola dura mezzo giro, non uno, e i fermi vecchi si
+// stringono prima; il presente e' piu' grande. Restano piu' leggibili quelli vicini all'adesso, cioe' quelli che hanno un senso
+const TAU_FILO = 1.5 * NF, TAU_PELL = 0.5 * NF;
 const FILO = (() => {
   const seg = []; const a = [0, 0, 0, 0], b = [0, 0, 0, 0];
   for (let i = 0; i < NQ; i++) {
@@ -749,7 +893,10 @@ const FILO = (() => {
     fragmentShader: `uniform float uK, uLato, uR, uLontano; uniform vec3 uC; varying float vS, vOk, vA, vW, vAria, vVic; varying vec3 vCol, vP;
       void main(){ if (vOk < 0.5 || vVic < 0.002) discard; if (uLato > 0.5 && vW < 0.0) discard; if (uLato < -0.5 && vW > 0.0) discard;
         float lat = abs(vS), fade = exp(-max(length(vP - uC) - 2.0 * uR, 0.0) / uLontano) * vVic;
-        ${add ? 'float a = (1.0 - smoothstep(0.35, 1.0, lat)) * (0.35 + 0.65 * vA) * uK * fade; gl_FragColor = vec4(mix(vCol, vec3(1.0), 0.35) * a, 1.0);'
+        ${add ? `// 18/12 notte: dentro la stanza, vista da fuori, il filo che passa per il centro (dove le bobine coincidono) e' un
+        // diametro della carta, una riga lilla dritta attraverso la struttura: a ridosso del centro si dissolve
+        float a = (1.0 - smoothstep(0.35, 1.0, lat)) * (0.35 + 0.65 * vA) * uK * fade * smoothstep(0.08, 0.35, length(vP - uC) / uR);
+        gl_FragColor = vec4(mix(vCol, vec3(1.0), 0.35) * a, 1.0);`
     : `// inchiostro steso col pennello: il colore si raccoglie ai bordi, al centro resta piu' chiaro (un altro segno dalla griglia)
         float orlo = smoothstep(0.4, 0.82, lat), a = (0.4 + 0.6 * orlo) * (1.0 - smoothstep(0.86, 1.0, lat));
         a *= (0.3 + 0.7 * vA) * uK * fade * mix(1.0, 0.3, vAria);
@@ -766,14 +913,14 @@ const PELL = (() => {
   for (let i = 0; i < n; i++) { const k = i * P; Y4.set(aY(qRel(k, _q)), i * 4); N[i] = k; F[i] = fotoDi(k); }
   g.setAttribute('aY4', new THREE.InstancedBufferAttribute(Y4, 4)); g.setAttribute('aN', new THREE.InstancedBufferAttribute(N, 1));
   g.setAttribute('aF', new THREE.InstancedBufferAttribute(F, 1)); g.instanceCount = n;
-  const mat = (add) => mio(new THREE.ShaderMaterial({ uniforms: { ...U, ...U_ATL, uTauP: { value: TAU_PELL }, uSz: { value: 0.03 }, uLato: { value: add ? -1 : 1 }, uK: { value: 1 } }, ...(add ? SOMMA : MOLT),
+  const mat = (add) => mio(new THREE.ShaderMaterial({ uniforms: { ...U, ...U_ATL, uTauP: { value: TAU_PELL }, uSz: { value: 0.04 }, uLato: { value: add ? -1 : 1 }, uK: { value: 1 } }, ...(add ? SOMMA : MOLT),
     vertexShader: `${GLC} uniform float uT, uNT, uTauP, uSz, uLato, uPx; attribute vec4 aY4; attribute float aN, aF;
       varying vec2 vUv; varying float vA, vF, vVic;
       void main(){
         float age = mod(uT - aN + uNT, uNT); vA = age < uTauP ? 1.0 - age / uTauP : 0.0;
         float lato = uLato > 0.5 ? step(0.0, aY4.w) : step(aY4.w, 0.0);
         float den; vec3 c = carta(uIM * aY4, den); vec3 q = (c - uC) / uR;
-        float s = uSz * uR * (1.0 + dot(q, q)) * 0.5 * (0.3 + 0.7 * vA);
+        float s = uSz * uR * (1.0 + dot(q, q)) * 0.5 * (0.25 + 0.75 * vA * vA);
         vec4 mv = viewMatrix * vec4(c, 1.0);
         float px = 2.0 * s * projectionMatrix[1][1] / (max(-mv.z, 1e-3) * 2.0 * uPx);
         vVic = smoothstep(0.04 * uR, 0.25 * uR, -mv.z) * (1.0 - smoothstep(150.0, 330.0, px));
@@ -809,20 +956,24 @@ function onda() {
 
 // ------------------------------------------------------------------ le celle del testo lungo (l'immagine 2 dell'autore)
 const SEZ = SEZJ.sezioni.map((s, i) => ({ ...s, i, op: 0, r: null }));
-const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -1 } }, side: THREE.DoubleSide, ...MOLT,
-  vertexShader: `${GLC} attribute vec4 aX4; attribute vec2 aC; varying vec2 vC; varying vec3 vP; varying float vDen; varying vec4 vX4;
-    void main(){ float den; vP = carta(uIM * aX4, den); vDen = den; vC = aC; vX4 = aX4; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
+// la memoria della lettura (18/12 notte): una sezione letta lascia sulla sua membrana un poco d'inchiostro in piu'
+const LETTI = new Float32Array(SEZ.length);
+const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -1 }, uLetti: { value: LETTI } }, side: THREE.DoubleSide, ...MOLT,
+  vertexShader: `${GLC} attribute vec4 aX4; attribute vec2 aC; uniform float uLetti[${SEZ.length}]; varying vec2 vC; varying vec3 vP; varying float vDen, vLetto; varying vec4 vX4;
+    float letto(float c){ int i = int(c + 0.5); return (c < -0.5 || i >= ${SEZ.length}) ? 0.0 : uLetti[i]; }
+    void main(){ float den; vP = carta(uIM * aX4, den); vDen = den; vC = aC; vX4 = aX4; vLetto = max(letto(aC.x), letto(aC.y));
+      gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
   // i volumi blu come in una tavola anatomica a penna: chiaroscuro (luce dall'alto a sinistra), tratteggio che segue la
   // forma della cella (curve di livello nelle sue coordinate: e' legato alla materia, non allo schermo), piu' fitto e
   // incrociato nell'ombra, contorni blu. Restano trasparenti: si vede cio' che sta dietro.
-  fragmentShader: `uniform float cor; uniform vec3 uC; uniform float uR, uLontano; varying vec2 vC; varying vec3 vP; varying float vDen; varying vec4 vX4;
+  fragmentShader: `uniform float cor; uniform vec3 uC; uniform float uR, uLontano; varying vec2 vC; varying vec3 vP; varying float vDen, vLetto; varying vec4 vX4;
     float tratti(float h, float u){                     // linee a h intero, spezzate in tratti brevi e sfalsati lungo u
       float w = max(fwidth(h), 1e-5), i = floor(h + 0.5), l = 1.0 - smoothstep(0.3 * w, 1.0 * w, abs(h - i));
       float s = fract(u + fract(sin(i * 12.9898) * 43758.5453));
       return l * smoothstep(0.0, 0.06, s) * (1.0 - smoothstep(0.66, 0.8, s)) * (1.0 - smoothstep(0.12, 0.25, w)); }
     void main(){ if (vDen < 0.004) discard;
       vec3 n = normalize(cross(dFdx(vP), dFdy(vP))), v = normalize(cameraPosition - vP); if (dot(n, v) < 0.0) n = -n;
-      float fr = pow(1.0 - dot(n, v), 2.2), sel = (abs(vC.x - cor) < 0.5 || abs(vC.y - cor) < 0.5) ? 1.0 : 0.0;
+      float gz = 1.0 - dot(n, v), fr = pow(gz, 2.2), tg = smoothstep(0.68, 0.96, gz), sel = (abs(vC.x - cor) < 0.5 || abs(vC.y - cor) < 0.5) ? 1.0 : 0.0;
       float tono = 1.0 - clamp(dot(normalize((viewMatrix * vec4(n, 0.0)).xyz), vec3(-0.4848, 0.6681, 0.5645)), 0.0, 1.0);
       float h1 = dot(vX4, vec4(0.43, 0.61, -0.37, 0.55)) * 120.0, h2 = dot(vX4, vec4(-0.52, 0.18, 0.66, 0.5)) * 120.0;
       float tr = tratti(h1, 0.16 * h2) * smoothstep(0.5, 0.8, tono) + 0.6 * tratti(h2, 0.16 * h1) * smoothstep(0.82, 0.97, tono);
@@ -838,9 +989,16 @@ const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -
       k *= 0.1 + 0.9 * exp(-max(dv - dr - 0.5 * uR, 0.0) / (0.36 * uLontano));
       // il corpo sta nell'ombra e verso il contorno, come una membrana vista in trasparenza: il centro di ogni faccia
       // rivolta a chi guarda resta quasi carta, il bordo si addensa e si stringe (ogni cella si legge come un volume)
-      vec3 c = mix(vec3(1.0), mix(b, vec3(1.0), 0.45), (0.01 + 0.16 * tono * tono * (0.35 + 0.65 * fr)) * k)  // il corpo
-             * mix(vec3(1.0), b * 0.82, 0.42 * pow(fr, 1.6) * k)                                         // il contorno
+      // 18/12 notte («i volumi blu danno ancora bande piatte, di taglio»): il contorno non e' piu' una campitura ma un
+      // addensarsi di tratti che seguono la cella, stretto sul bordo; il corpo resta. Una sezione letta: un velo di
+      // tratteggio in piu', come una pagina che ha preso un poco d'inchiostro
+      float tc = tratti(h1 * 1.7, 0.22 * h2), tl = tratti(h2 * 0.8, 0.16 * h1);
+      // revisione 18/12 («volumi blu piatti di taglio»): dove la faccia e' vista quasi di taglio (tg) la campitura
+      // uniforme si ritira e resta il tratteggio che segue la cella, piu' carico: una membrana che si volta, non una fascia
+      vec3 c = mix(vec3(1.0), mix(b, vec3(1.0), 0.45), (0.01 + 0.16 * tono * tono * (0.35 + 0.65 * fr) * (1.0 - 0.7 * tg) + 0.035 * vLetto) * k)  // il corpo
+             * mix(vec3(1.0), b * 0.82, (0.13 * (1.0 - 0.9 * tg) + 0.34 * tc * (1.0 + 0.8 * tg)) * pow(fr, 2.4) * k)   // il contorno, a tratti
              * mix(vec3(1.0), b * 0.5, clamp(0.24 * tr, 0.0, 0.3) * k)                // il tratteggio, solo nell'ombra
+             * mix(vec3(1.0), b * 0.55, 0.12 * vLetto * tl * k)                       // la memoria della lettura
              * mix(vec3(1.0), b * 0.6, 0.12 * sel * k);
       gl_FragColor = vec4(c, 1.0); }` }));
 const SPIGOLI_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U }, side: THREE.DoubleSide, ...MOLT,
@@ -889,8 +1047,9 @@ let CELLE = null;
       g.setAttribute('aA4', new THREE.BufferAttribute(aA, 4)); g.setAttribute('aB4', new THREE.BufferAttribute(aB, 4));
       g.setAttribute('aE', new THREE.BufferAttribute(aE, 1)); g.setAttribute('aS', new THREE.BufferAttribute(aS, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1));
       const m = new THREE.Mesh(g, SPIGOLI_M); m.frustumCulled = false; m.renderOrder = 10; SL.add(m); }
+    try { preparaMembrane(F, FC); } catch (e) { console.warn('tu4: membrane', e); }
     CELLE = { ms, facce: F.length / 12, spigoli: SG.length / 8 }; console.log('tu4: celle del testo', CELLE); wk.terminate();
-    preparaTutto();
+    preparaTutto(); if (TU4.riscaldato != null) TU4.daRiscaldare = true;
   };
   wk.postMessage({ lun, liv: 4 });
 }
@@ -999,8 +1158,9 @@ function aggiornaTempo() {
 }
 
 // ------------------------------------------------------------------ modi: dentro, passaggio, fuori, ritorno, cammino
-const st4 = { modo: 'dentro', t0: 0, dur: 1, phi: 0, verso: 0, quarta: null, occhi: null, P0: new THREE.Vector3(), S: new THREE.Vector3(),
-  orb: { az: 0, el: 0.25, dist: 2.7 * SR, vaz: 0, vel: 0, vd: 0 }, inattivo: 0, lettura: false };
+const st4 = { modo: 'dentro', t0: 0, dur: 1, phi: 0, verso: 0, quarta: null, occhi: null, hopf: null, ritorno: null, plana: null, pila: [],
+  P0: new THREE.Vector3(), S: new THREE.Vector3(), orb: { az: 0, el: 0.25, dist: 2.7 * SR, vaz: 0, vel: 0, vd: 0 }, inattivo: 0, lettura: false,
+  tu: 0, tdir: 1, rotella: 0 };
 const camP = new THREE.Vector3(), camQ = new THREE.Quaternion(), _m4 = new THREE.Matrix4(), SU = new THREE.Vector3(0, 1, 0);
 // fuori si guarda un poco sopra la stanza: entrano nel quadro anche il corridoio e il posto delle Σ successive
 const MIRA = SCw.clone().add(new THREE.Vector3(0, 0.5 * SR, 0));
@@ -1011,28 +1171,56 @@ function raggioParete(P, u) {                                            // t > 
   const o = _d.copy(P).sub(SCw), b = o.dot(u), c = o.lengthSq() - SR * SR, h = b * b - c; return -b + Math.sqrt(Math.max(h, 0));
 }
 // UN tasto, un passo alla volta: dentro si scopre l'ipersfera; fuori la si rovescia; rovesciata, la si attraversa, e
-// attraversandola si rientra nella stanza dalla parte opposta. Ogni passo lo sceglie chi guarda. Il rientro e' accanto.
-const bPasso = document.getElementById('t4-passo'), bRientra = document.getElementById('t4-rientra');
-// ogni passo: una riga che lo dice, una in corsivo che ne dice l'immagine (l'autore: «non dire semplicemente scopri
-// l'ipersfera, rendi il testo del tasto piu' bello»); al passaggio del puntatore, la frase intera
+// attraversandola si rientra nella stanza dalla parte opposta. Ogni passo lo sceglie chi guarda.
+// 18/12 sera (l'autore: «il percorso che viene fatto non è reversibile, il che è idiota»): ai lati del tasto, discreti,
+// «indietro» e «rientra». «Indietro» rovescia il moto in corso oppure, a passo compiuto, rifà all'incontrario l'ultimo
+// passo (l'uscita, il giro nella quarta dimensione, il cammino, il rientro); ripetuto, risale fino all'ombra da cui si
+// era usciti. Il tasto grande, a ritroso, riprende il verso del percorso. I passi compiuti stanno in una pila.
+const bPasso = document.getElementById('t4-passo'), bRientra = document.getElementById('t4-rientra'), bIndietro = document.getElementById('t4-indietro');
+// Ogni passo: una riga sola, che dice che cosa fa. L'autore, 18/12 notte: via i sottotitoli, via «l'ombra», e nei tasti
+// niente parola «ipersfera». Che lo sia lo fanno capire i passi stessi: il dentro e il fuori che si scambiano, la strada
+// dritta che riporta al punto di partenza. Al passaggio del puntatore, la frase intera.
 const TAPPE = {
-  scopri: ["Esci dall'ombra", "e scopri l'ipersfera", 'Attraversi la parete del film, esci dalla tua ombra e vedi la stanza da fuori. Poi puoi muoverti liberamente.'],
-  rovescia: ['Rovescia dentro e fuori', 'un giro nella quarta dimensione', "L'ipersfera ruota nella quarta dimensione, per un giro intero: guarda che cosa diventano la stanza e la luce."],
-  attraversa: ['Cammina dritto', 'e la stanza ti ritrova', "Vai dritto, in prima persona: attraversi la stanza, la luce che sta oltre, e rientri dall'altra parte."],
+  scopri: ['Esci attraverso il film', '', 'Attraversi la parete del film e vedi la stanza da fuori, nella luce. Poi puoi muoverti liberamente.'],
+  rovescia: ['Scambia dentro e fuori', '', 'Un giro intero nella quarta dimensione: a metà la luce è chiusa in una sfera, e il buio la circonda.'],
+  attraversa: ['Vai dritto fino a tornare', '', 'Vai dritto davanti a te: attraversi la stanza e la luce che sta oltre, e rientri dalla parte opposta.'],
 };
 st4.tappa = 'scopri';
+const SEGUE = ['avvio', 'aggancio', 'cavalca'];
+function puoIndietro() {
+  const m = st4.modo, q = st4.quarta, o = st4.occhi, h = st4.hopf;
+  if (m === 'passa') return st4.dir > 0;
+  if (m === 'torna') return st4.tdir > 0;
+  if (m === 'plana' || m === 'ingresso') return false;
+  if (m === 'occhi') return !!o && (o.tipo === 'segui' ? SEGUE.includes(o.fase) : o.dir >= 0);
+  if (m === 'fuori') { if (st4.ritorno) return false; if (q) return !q.fine && q.dir >= 0; if (h) return h.ferma == null; }
+  return st4.pila.length > 0;
+}
 function tasti() {
-  const fuori = st4.modo !== 'dentro';
-  document.body.classList.toggle('fuori', fuori);
+  const m = st4.modo, q = st4.quarta, o = st4.occhi;
+  document.body.classList.toggle('fuori', m !== 'dentro');
   let t = st4.tappa, corso = false;
-  if (st4.modo === 'dentro') t = 'scopri';
-  else if (st4.modo === 'passa' || st4.modo === 'torna') { t = 'scopri'; corso = true; }
-  else if (st4.modo === 'occhi') { t = 'attraversa'; corso = true; }
-  else if (st4.quarta) { t = 'rovescia'; corso = true; }
-  bPasso.dataset.tappa = t; bPasso.classList.toggle('in-corso', corso);
-  const [riga, imm, frase] = TAPPE[t];
-  bPasso.querySelector('.t b').textContent = riga; bPasso.querySelector('.t i').textContent = imm; bPasso.title = frase;
-  bRientra.classList.toggle('visibile', st4.modo === 'fuori' || (st4.modo === 'passa' && st4.dir > 0) || (st4.modo === 'occhi' && !(st4.occhi && st4.occhi.svelto)));
+  if (m === 'dentro') t = 'scopri';
+  else if (m === 'passa') { t = 'scopri'; corso = st4.dir > 0; }
+  else if (m === 'torna' || m === 'plana' || m === 'ingresso') { t = 'scopri'; corso = true; }
+  else if (m === 'occhi') { if (o && o.tipo === 'segui') corso = true; else { t = 'attraversa'; corso = !!o && o.dir > 0; } }
+  else if (q) { t = 'rovescia'; corso = q.fine; }
+  else if (st4.hopf || st4.ritorno) corso = true;
+  const gira = m === 'fuori' && !!q && !q.fine && q.dir > 0;           // il giro in corso: il tasto lo ferma dov'e'
+  if (bPasso.dataset.tappa !== t) bPasso.dataset.tappa = t;
+  bPasso.classList.toggle('in-corso', corso); bPasso.classList.toggle('gira-ora', gira);
+  const [riga0, , frase0] = TAPPE[t], tb = bPasso.querySelector('.t b'), ti = bPasso.querySelector('.t i');
+  const riga = gira ? 'Ferma il giro qui' : riga0;
+  const frase = gira ? 'Il giro è in corso: tocca per fermarlo dove si trova, e di nuovo per riprenderlo.' : frase0;
+  if (tb.textContent !== riga) tb.textContent = riga; if (ti && ti.textContent) ti.textContent = '';
+  if (bPasso.title !== frase) bPasso.title = frase;
+  // «un passo indietro» solo quando fa altro da «torna nella stanza»: mentre si esce, o appena usciti, sarebbero la
+  // stessa cosa (l'autore, 18/12 notte: «che differenza c'e' tra indietro e rientra?»)
+  const cima = st4.pila.length ? st4.pila[st4.pila.length - 1].tipo : '';
+  const doppio = m === 'passa' || (m === 'fuori' && !q && !st4.hopf && !st4.ritorno && cima === 'esci');
+  bIndietro.classList.toggle('visibile', puoIndietro() && !doppio);
+  bRientra.classList.toggle('visibile', (m === 'fuori' && !st4.ritorno) || (m === 'passa' && st4.dir > 0) || (m === 'torna' && st4.tdir < 0)
+    || (m === 'occhi' && !!o && (o.tipo === 'segui' ? SEGUE.includes(o.fase) : !o.svelto)));
 }
 const qIn = new THREE.Quaternion(), qOut = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 function esci() {                                                       // dall'ombra: dritti attraverso la parete, poi ci si volta
@@ -1044,15 +1232,15 @@ function esci() {                                                       // dall'
   st4.H = MIRA.clone().add(_c.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(3.1 * SR));
   // 18/12: a 9 s l'uscita risultava troppo lenta
   st4.modo = 'passa'; st4.t0 = performance.now(); st4.dur = 6000; st4.pu = 0; st4.dir = 1; camP.copy(camera.position); camQ.copy(camera.quaternion);
-  tasti();
+  tasti(); attivaModi();
 }
 function passoPassa(ora, dt) {
-  // il passaggio avanza col tempo; «rientra» lo fa tornare indietro dal punto raggiunto, piu' svelto
+  // il passaggio avanza col tempo; a ritroso («indietro», «rientra») torna indietro dal punto raggiunto, piu' svelto
   st4.pu = THREE.MathUtils.clamp(st4.pu + st4.dir * (st4.dir < 0 ? 1.8 : 1) * dt * 1000 / st4.dur, 0, 1);
   const u = st4.pu, d = st4.S.distanceTo(st4.P0);
   if (st4.dir < 0 && u <= 0) {
     camP.copy(st4.P0); camQ.copy(qIn); O.guarda(st4.P0, _c.copy(st4.P0).add(versoDi(qIn, _b)));
-    st4.modo = 'dentro'; st4.tappa = 'scopri'; st4.dopoPassa = null; tasti(); return d;
+    st4.modo = 'dentro'; st4.tappa = 'scopri'; st4.dopoPassa = null; tasti(); attivaModi(); return d;
   }
   const a = liscio(u / 0.22), b = liscio((u - 0.16) / 0.42), c = liscio((u - 0.42) / 0.58);
   // 1: ci si volge verso la propria ombra; 2: dritti fino oltre la parete; 3: ci si allontana, voltandosi verso la stanza
@@ -1064,70 +1252,125 @@ function passoPassa(ora, dt) {
   guardaVerso(st4.P0, _c.copy(st4.P0).add(st4.u), _q1); _q2.copy(qIn).slerp(_q1, a);
   guardaVerso(camP, MIRA, qOut); camQ.copy(_q2).slerp(qOut, liscio((u - 0.4) / 0.42));   // fuori ci si volta presto
   if (u >= 1 && st4.dir > 0) {
-    const r = _d.copy(camP).sub(MIRA); st4.orb.dist = r.length(); st4.orb.az = Math.atan2(r.x, r.z); st4.orb.el = Math.asin(r.y / st4.orb.dist);
-    st4.modo = 'fuori'; st4.inattivo = 0; st4.tappa = 'rovescia'; tasti();
+    const r = _d.copy(camP).sub(MIRA), o = st4.orb; o.dist = r.length(); o.az = Math.atan2(r.x, r.z); o.el = Math.asin(r.y / o.dist); o.vaz = o.vel = o.vd = 0;
+    st4.pila.push({ tipo: 'esci', P0: st4.P0.clone(), qIn: qIn.clone(), u: st4.u.clone(), S: st4.S.clone(), H: st4.H.clone(), orb: { az: o.az, el: o.el, dist: o.dist } });
+    st4.modo = 'fuori'; st4.inattivo = 0; st4.tappa = 'rovescia'; tasti(); attivaModi();
   }
   return d;
 }
 function passoFuori(dt) {
   const o = st4.orb, lv = nav.leva, t = nav.tasti, k = 1 - Math.exp(-dt / 0.35);
-  const tx = (t.has('KeyD') || t.has('ArrowRight') ? 1 : 0) - (t.has('KeyA') || t.has('ArrowLeft') ? 1 : 0) + lv.x;
-  const ty = (t.has('KeyW') || t.has('ArrowUp') ? 1 : 0) - (t.has('KeyS') || t.has('ArrowDown') ? 1 : 0) + lv.y;
-  const tz = (t.has('KeyE') ? 1 : 0) - (t.has('KeyQ') ? 1 : 0) + nav.quota;
-  const comandi = Math.abs(tx) + Math.abs(ty) + Math.abs(tz) > 0.02;
-  st4.inattivo = comandi || trascina.attivo ? 0 : st4.inattivo + dt;
-  const auto = 0.045 * liscio((st4.inattivo - 3) / 3);                  // fermi: la stanza gira piano davanti
-  o.vaz += ((-tx * 0.9 + auto) - o.vaz) * k; o.vel += (tz * 0.6 - o.vel) * k; o.vd += (-ty * 0.55 - o.vd) * k;
-  o.az += o.vaz * dt; o.el = THREE.MathUtils.clamp(o.el + o.vel * dt, -1.35, 1.35); o.dist = THREE.MathUtils.clamp(o.dist * Math.exp(o.vd * dt), 1.65 * SR, 9 * SR);
+  if (st4.ritorno) {                                                     // a ritroso: si torna dove si era usciti, girando attorno
+    const r = st4.ritorno, g = 1 - Math.exp(-dt / 0.3);
+    const da = angolo(r.az - o.az), de = r.el - o.el, dd = Math.log(r.dist / o.dist);
+    o.az += da * g; o.el += de * g; o.dist *= Math.exp(dd * g); o.vaz = o.vel = o.vd = 0; st4.inattivo = 0;
+    if (Math.abs(da) < 0.004 && Math.abs(de) < 0.004 && Math.abs(dd) < 0.004) { o.az = r.az; o.el = r.el; o.dist = r.dist; st4.ritorno = null; r.poi(); }
+  } else {
+    const tx = (t.has('KeyD') || t.has('ArrowRight') ? 1 : 0) - (t.has('KeyA') || t.has('ArrowLeft') ? 1 : 0) + lv.x;
+    const ty = (t.has('KeyW') || t.has('ArrowUp') ? 1 : 0) - (t.has('KeyS') || t.has('ArrowDown') ? 1 : 0) + lv.y;
+    // fuori la barra verticale (e R, F, pagina su e giu') ruota l'ipersfera nella quarta dimensione: l'altezza e' E e Q
+    const tz = (t.has('KeyE') ? 1 : 0) - (t.has('KeyQ') ? 1 : 0);
+    const comandi = Math.abs(tx) + Math.abs(ty) + Math.abs(tz) + Math.abs(nav.quota) > 0.02;
+    st4.inattivo = comandi || trascina.attivo ? 0 : st4.inattivo + dt;
+    const auto = 0.045 * liscio((st4.inattivo - 3) / 3);                // fermi: la stanza gira piano davanti
+    o.vaz += ((-tx * 0.9 + auto) - o.vaz) * k; o.vel += (tz * 0.6 - o.vel) * k; o.vd += (-ty * 0.55 - o.vd) * k;
+    o.az += o.vaz * dt; o.el = THREE.MathUtils.clamp(o.el + o.vel * dt, -1.35, 1.35); o.dist = THREE.MathUtils.clamp(o.dist * Math.exp(o.vd * dt), 1.65 * SR, 9 * SR);
+  }
   camP.set(Math.sin(o.az) * Math.cos(o.el), Math.sin(o.el), Math.cos(o.az) * Math.cos(o.el)).multiplyScalar(o.dist).add(MIRA);
   guardaVerso(camP, MIRA, _q1); camQ.slerp(_q1, 1 - Math.exp(-dt / 0.12));
 }
 function rientra() {                                                    // dal fuori: si torna alla parete e si rientra
-  if (st4.modo !== 'fuori') return;
-  if (st4.quarta) { st4.quarta.fine = true; st4.dopo = rientra; return; }
+  if (st4.modo !== 'fuori' || st4.ritorno) return;
+  if (st4.quarta) { st4.quarta.fine = true; st4.dopo = rientra; tasti(); return; }
+  if (st4.hopf) { fermaElica(0); st4.hopf.dopo = rientra; tasti(); return; }
   chiudiScheda();
-  st4.modo = 'torna'; st4.t0 = performance.now(); st4.dur = 7000;
+  st4.tappaPrima = st4.tappa; st4.orbPrima = { az: st4.orb.az, el: st4.orb.el, dist: st4.orb.dist };
+  st4.modo = 'torna'; st4.tu = 0; st4.tdir = 1; st4.dur = 7000;
   st4.R0 = camP.clone(); st4.Rq = camQ.clone();
   const dir = _a.copy(camP).sub(SCw).normalize();
   st4.Sr = SCw.clone().addScaledVector(dir, SR);
   st4.Pin = st4.P0.distanceTo(SCw) > 1e-3 && st4.P0.clone().sub(SCw).normalize().dot(dir) > 0.6 ? st4.P0.clone() : SCw.clone().addScaledVector(dir, 0.62 * SR);
   tasti();
 }
-function passoTorna(ora) {
-  const u = Math.min(1, (ora - st4.t0) / st4.dur), a = liscio(u / 0.55), b = liscio((u - 0.45) / 0.55);
+function passoTorna(dt) {
+  st4.tu = THREE.MathUtils.clamp(st4.tu + st4.tdir * dt * 1000 / st4.dur, 0, 1);
+  const u = st4.tu, a = liscio(u / 0.55), b = liscio((u - 0.45) / 0.55);
   const fuoriP = _a.copy(st4.Sr).sub(SCw).multiplyScalar(1.08).add(SCw);
   camP.copy(st4.R0).lerp(fuoriP, a); if (b > 0) camP.lerp(st4.Pin, b);
   guardaVerso(camP, SCw, _q1); guardaVerso(st4.Pin, CENTRO, _q2); camQ.copy(st4.Rq).slerp(_q1, liscio(u / 0.3)).slerp(_q2, b);
-  if (u >= 1) { O.guarda(st4.Pin, CENTRO); st4.modo = 'dentro'; st4.tappa = 'scopri'; tasti(); }
+  if (u >= 1 && st4.tdir > 0) {
+    O.guarda(st4.Pin, CENTRO);
+    st4.pila.push({ tipo: 'torna', R0: st4.R0.clone(), Rq: st4.Rq.clone(), Sr: st4.Sr.clone(), Pin: st4.Pin.clone(), orb: { ...st4.orbPrima }, tappa: st4.tappaPrima });
+    st4.modo = 'dentro'; st4.tappa = 'scopri'; tasti(); attivaModi();
+  } else if (u <= 0 && st4.tdir < 0) {                                   // a ritroso: di nuovo fuori, dove si era
+    camP.copy(st4.R0); camQ.copy(st4.Rq); Object.assign(st4.orb, st4.orbPrima, { vaz: 0, vel: 0, vd: 0 });
+    st4.modo = 'fuori'; st4.inattivo = 0; st4.tappa = st4.tappaPrima || 'rovescia'; tasti(); attivaModi();
+  }
+}
+// dalla stanza, prima di ripercorrere un passo a ritroso, ci si porta (planando) dove quel passo era finito
+function pianaVerso(P, Q, poi) {
+  camP.copy(camera.position); camQ.copy(camera.quaternion);
+  st4.plana = { P0: camP.clone(), Q0: camQ.clone(), P1: P.clone(), Q1: Q.clone(), t: 0, dur: Math.min(1.6, 0.55 + camP.distanceTo(P) / (0.5 * SR)), poi };
+  st4.modo = 'plana'; tasti(); attivaModi();
+}
+function passoPlana(dt) {
+  const p = st4.plana; p.t += dt; const u = liscio(p.t / p.dur);
+  camP.copy(p.P0).lerp(p.P1, u); camQ.copy(p.Q0).slerp(p.Q1, u);
+  if (p.t >= p.dur) { st4.plana = null; p.poi(); }
 }
 // la quarta dimensione: tutta l'ipersfera ruota in un piano che contiene la direzione della quarta coordinata (come la
 // GIF di Wikimedia). La stanza si gonfia, la parete diventa un piano, poi la stanza avvolge il fuori; un giro e torna.
+// 18/12 sera (l'autore: «a livello di navigazione, tasti compresi, l'ipersfera non è sfruttata»): la rotazione si fa
+// anche a mano, nei due versi, con la barra verticale (o R e F, pagina su e giu'); dove la si lascia, resta. Il tasto
+// grande la compie, «indietro» la riporta a zero. Un giro intero, a mano o col tasto, e' il passo compiuto.
 const _r4 = new THREE.Vector4(), _G = new THREE.Matrix4();
 function quarta() {
-  if (st4.modo !== 'fuori' || st4.quarta) return;
+  if (st4.modo !== 'fuori' || st4.quarta || st4.hopf || st4.ritorno) return;
   chiudiScheda();
   const r = _a.set(1, 0, 0).applyQuaternion(camQ);
-  st4.quarta = { asse: new THREE.Vector4(r.x, r.y, r.z, 0), phi: 0, v: 0, fine: false }; tasti();
+  st4.quarta = { asse: new THREE.Vector4(r.x, r.y, r.z, 0), phi: 0, v: 0, fine: false, dir: 1, segno: 1, mano: 0 }; tasti();
+}
+function quartaAMano(dt) {
+  if (st4.modo !== 'fuori' || st4.hopf || st4.ritorno) return;
+  const t = nav.tasti, m = (t.has('KeyR') || t.has('PageUp') ? 1 : 0) - (t.has('KeyF') || t.has('PageDown') ? 1 : 0) + nav.quota;
+  let q = st4.quarta;
+  if (Math.abs(m) <= 0.02) { if (q && q.mano) q.mano = Math.max(0, q.mano - dt); return; }
+  if (q && q.fine) return;
+  if (!q) { chiudiScheda(); const r = _a.set(1, 0, 0).applyQuaternion(camQ); q = st4.quarta = { asse: new THREE.Vector4(r.x, r.y, r.z, 0), phi: 0, v: 0, fine: false, dir: 0, segno: 1, mano: 0 }; }
+  q.dir = 0; q.v = 0; q.mano = 0.4; st4.inattivo = 0;
+  q.phi = THREE.MathUtils.clamp(q.phi + THREE.MathUtils.clamp(m, -1.5, 1.5) * 0.75 * dt, -2 * Math.PI, 2 * Math.PI);
 }
 function passoQuarta(dt) {
   const q = st4.quarta; if (!q) return;
   // il passo della rotazione di prima (l'autore: «mi piaceva l'animazione che avevi per i tre tasti precedenti»): costante
-  const vmax = 2 * Math.PI / 24, meta = q.fine ? (q.phi < Math.PI ? 0 : 2 * Math.PI) : 2 * Math.PI;
-  if (q.fine) q.phi += THREE.MathUtils.clamp((meta - q.phi) * 1.4, -0.9, 0.9) * dt;
-  else { q.v += (vmax - q.v) * (1 - Math.exp(-dt / 2.5)); q.phi += q.v * Math.min(1, (2 * Math.PI - q.phi) / 0.8 + 0.12) * dt; }
-  if (Math.abs(q.phi - meta) < 0.004 || q.phi >= 2 * Math.PI) {
-    const compiuto = !q.fine || meta > Math.PI;
-    st4.quarta = null; IM.identity(); if (compiuto) st4.tappa = 'attraversa'; tasti();
-    if (st4.dopo) { const f = st4.dopo; st4.dopo = null; f(); } return;
-  }
+  const T = 2 * Math.PI, vmax = T / 24;
+  let meta = null;
+  if (q.fine) meta = Math.abs(q.phi) < Math.PI ? 0 : Math.sign(q.phi) * T;   // «rientra»: al capo piu' vicino
+  else if (q.dir > 0) meta = q.segno * T; else if (q.dir < 0) meta = 0;
+  if (meta !== null) {
+    const resto = meta - q.phi, s = Math.sign(resto);
+    if (q.fine) q.phi += THREE.MathUtils.clamp(resto * 1.4, -0.9, 0.9) * dt;
+    else { q.v += (vmax - q.v) * (1 - Math.exp(-dt / 2.5)); q.phi += s * q.v * Math.min(1, Math.abs(resto) / 0.8 + 0.12) * dt; }
+    if (Math.abs(meta - q.phi) < 0.004 || Math.sign(meta - q.phi) !== s) { finisciQuarta(meta); return; }
+  } else if (Math.abs(q.phi) >= T - 1e-4) { finisciQuarta(Math.sign(q.phi) * T); return; }
+  else if (Math.abs(q.phi) < 0.01 && !q.mano) { finisciQuarta(0); return; }
   piano(q.asse, EW4, q.phi, IM);
+}
+function finisciQuarta(meta) {
+  const q = st4.quarta; st4.quarta = null; IM.identity();
+  if (meta !== 0) { st4.tappa = 'attraversa'; st4.pila.push({ tipo: 'quarta', asse: q.asse.clone(), segno: Math.sign(meta) }); }
+  else if (q.disfatto) st4.tappa = 'rovescia';
+  tasti();
+  if (st4.dopo) { const f = st4.dopo; st4.dopo = null; f(); }
 }
 // attraversare l'ipersfera, con l'ottica vera: il «cammina» di prima, che l'autore ha chiesto di riprendere («si capiva
 // il tutto»). Chi guarda si porta al centro della carta (il mondo ruota per tenerlo dove era) e va dritto dove guarda
 // (fuori si guarda la stanza), lungo un cerchio massimo: la parete gli viene incontro e passa per l'occhio (orizzonte),
 // la stanza e la struttura, la parete opposta, la luce, il punto piu' vicino al «solo», di nuovo la luce dalla parte
 // da cui era partito; e la stanza lo ritrova. Rientra (dalla parte opposta a quella da cui ne era uscito camminando) e
-// si ferma dentro, a meta' raggio, rivolto alla struttura. Non si torna al punto di partenza: si resta dentro.
+// si ferma dentro, a meta' raggio, rivolto alla struttura. 18/12 sera: lungo lo stesso cerchio si va anche a mano, avanti
+// e indietro (frecce, W e S, la ghiera, la rotella), e lasciati i comandi ci si ferma dove si e'; destra e sinistra
+// girano la testa. «Indietro» ripercorre il cammino fino alla veduta da cui si era partiti, anche dopo l'arrivo.
 const _E = new THREE.Vector4(), _B = new THREE.Vector4(), _W = new THREE.Matrix4(), _G2 = new THREE.Matrix4(), _R4 = new THREE.Matrix4();
 const C0 = new THREE.Vector4(0, 0, 0, -1), _qm = new THREE.Quaternion();
 function centratore(E, B) {                                              // il piano che porta E al centro della carta
@@ -1144,7 +1387,7 @@ function profilo(x, a) {
 const W_ARRIVO = -0.6;                                                   // quota dell'arrivo: a meta' raggio della stanza (r = 0,5)
 const V_CAMMINO = 0.3;                                                   // radianti di S3 al secondo (prima 0,27 per un giro solo)
 function attraversa() {
-  if (st4.modo !== 'fuori' || st4.quarta) return;
+  if (st4.modo !== 'fuori' || st4.quarta || st4.hopf || st4.ritorno) return;
   chiudiScheda();
   suS3(camP, _E); const al = centratore(_E, _B);
   const f = versoDi(camQ, _a), f4 = new THREE.Vector4(f.x, f.y, f.z, 0);  // dritti dove si guarda, come prima
@@ -1154,71 +1397,388 @@ function attraversa() {
   piano(_E, _B, al, _G); const F = f4.clone().applyMatrix4(_Mt.copy(_G).transpose());
   const A = Math.hypot(_E.w, F.w), alfa = Math.atan2(F.w, _E.w), x = Math.acos(THREE.MathUtils.clamp(W_ARRIVO / A, -1, 1));
   const pA = alfa + x, pB = alfa + 2 * Math.PI - x, fine = alfa > 0 ? pA : pA + 2 * Math.PI;
-  st4.occhi = { E: _E.clone(), B: _B.clone(), al, IM0: IM.clone(), f4, fase: 'avvio', t: 0, phi: 0, v: 0, fine, k: 1, svelto: false,
-    tappe: alfa > 0 ? [fine] : [pA, pB, fine] };
-  st4.modo = 'occhi'; tasti();
+  st4.occhi = { tipo: 'cammino', E: _E.clone(), B: _B.clone(), al, IM0: IM.clone(), f4, fase: 'avvio', t: 0, phi: 0, vel: 0, tv: 0, fine, k: 1, svelto: false,
+    tappe: alfa > 0 ? [fine] : [pA, pB, fine], s: 0, dir: 1, P0: camP.clone(), Q0: camQ.clone() };
+  st4.modo = 'occhi'; tasti(); attivaModi();
 }
 function affretta() {                                                    // «rientra» nel cammino: al primo arrivo davanti, svelti
-  const o = st4.occhi; if (!o || o.svelto) return;
-  o.svelto = true;
+  const o = st4.occhi; if (!o || o.tipo !== 'cammino' || o.svelto) return;
+  o.svelto = true; o.dir = 1;
   if (o.fase !== 'arriva') o.fine = o.tappe.find((p) => p >= o.phi + 0.12) ?? o.fine;
+}
+function manoCammino(dt) {                                               // a mano: avanti e indietro, e la testa che gira
+  const t = nav.tasti;
+  const m = (t.has('KeyW') || t.has('ArrowUp') ? 1 : 0) - (t.has('KeyS') || t.has('ArrowDown') ? 1 : 0) + nav.leva.y + st4.rotella;
+  st4.rotella *= Math.exp(-dt / 0.3); if (Math.abs(st4.rotella) < 0.01) st4.rotella = 0;
+  const gx = (t.has('KeyD') || t.has('ArrowRight') ? 1 : 0) - (t.has('KeyA') || t.has('ArrowLeft') ? 1 : 0) + nav.leva.x;
+  if (Math.abs(gx) > 0.02 && dt > 0) { _q1.setFromAxisAngle(SU, -THREE.MathUtils.clamp(gx, -1.5, 1.5) * 1.1 * dt); camQ.premultiply(_q1); if (st4.occhi) st4.occhi.liberoFino = performance.now() + 3500; }
+  return Math.abs(m) > 0.02 ? THREE.MathUtils.clamp(m, -1.6, 1.6) : 0;
 }
 function passoAttraversa(dt) {
   const o = st4.occhi;
-  o.k += ((o.svelto ? 3.2 : 1) - o.k) * (1 - Math.exp(-dt / 0.6)); o.t += dt * o.k;   // «rientra»: lo stesso cammino, piu' svelto
-  if (o.fase === 'avvio' || o.fase === 'cammina') {
-    let s = 1;
-    if (o.fase === 'avvio') {                                            // ci si porta al centro (lo sguardo resta libero)
-      s = liscio(o.t / 2.2);
-      if (o.t >= 2.2) { o.fase = 'cammina'; o.t = 0; }
-    } else {                                                             // il passo di prima: parte piano, poi costante
-      const dk = dt * o.k, resto = o.fine - o.phi;                       // e si posa piano all'arrivo
-      o.v += (V_CAMMINO - o.v) * (1 - Math.exp(-dk / 1.6));
-      o.phi = Math.min(o.fine, o.phi + o.v * o.k * Math.min(1, resto / 0.35 + 0.25) * dt);
-    }
-    o.s = s;                                                             // al centro della carta: l'ottica vera (uVera)
+  if (o.tipo === 'segui') { passoSegui(dt); return; }
+  const man = manoCammino(dt);
+  if (man !== 0) { o.dir = 0; o.svelto = false; }
+  o.k += ((o.svelto ? 3.2 : 1) - o.k) * (1 - Math.exp(-dt / 0.6));      // «rientra»: lo stesso cammino, piu' svelto
+  const vT = man !== 0 ? man : o.dir * o.k;
+  o.tv += (vT - o.tv) * (1 - Math.exp(-dt / 0.35));                     // il verso cambia senza strappi
+  if (o.fase === 'avvio') {                                              // ci si porta al centro (lo sguardo resta libero)
+    o.t = THREE.MathUtils.clamp(o.t + o.tv * dt, 0, 2.2);
+    const s = liscio(o.t / 2.2); o.s = s;
     piano(o.E, o.B, s * o.al, _G); IM.multiplyMatrices(_G, o.IM0);
+    _y.copy(o.E).applyMatrix4(_G); const den = Math.max(1 - _y.w, 1e-4); camP.set(_y.x / den, _y.y / den, _y.z / den).multiplyScalar(SR).add(SCw);
+    if (o.tv < -0.02) { if (!o.qR) { o.qR = camQ.clone(); o.sR = Math.max(s, 1e-3); } camQ.copy(o.qR).slerp(o.Q0, THREE.MathUtils.clamp(1 - s / o.sR, 0, 1)); }
+    else if (o.tv > 0.02) o.qR = null;
+    if (o.t >= 2.2 && o.tv > 0) { o.fase = 'cammina'; o.vel = 0; }
+    else if (o.t <= 0 && o.tv < 0) finisciCammino(false);
+    return;
+  }
+  if (o.fase === 'cammina') {                                            // il passo di prima: parte piano, va costante, si posa piano
+    // revisione 18/12: superata la struttura, fino alla parete opposta davanti non c'e' che il buio (misurati, a film
+    // fermo sul secondo 30, 104 quadri sotto 10/255: piu' di quattro secondi). In quel tratto, e solo andando avanti
+    // da soli, il passo si allunga: nel buio non c'e' nulla su cui misurarlo
+    const nelBuio = man === 0 && o.dir > 0 && saleSoglia ? liscio((wSoglia + 0.97) / 0.2) * (1 - liscio((wSoglia + 0.14) / 0.12)) : 0;
+    o.vel += (o.tv * V_CAMMINO * (1 + 1.3 * nelBuio) - o.vel) * (1 - Math.exp(-dt / (nelBuio > 0.05 ? 0.45 : 0.8)));
+    const prof = o.vel >= 0 ? Math.min(1, (o.fine - o.phi) / 0.35 + 0.25) : Math.min(1, o.phi / 0.35 + 0.25);
+    o.phi = THREE.MathUtils.clamp(o.phi + o.vel * prof * dt, 0, o.fine); o.s = 1;
+    piano(o.E, o.B, o.al, _G); IM.multiplyMatrices(_G, o.IM0);
     if (o.phi > 0) { piano(o.f4, EW4, -o.phi, _W); IM.premultiply(_W); }
     _y.copy(o.E).applyMatrix4(_G); const den = Math.max(1 - _y.w, 1e-4); camP.set(_y.x / den, _y.y / den, _y.z / den).multiplyScalar(SR).add(SCw);
-    if (o.fase === 'cammina' && o.phi >= o.fine - 1e-4) {
-      // arrivati: dove si e' davvero (nel mondo) e il piano che di li' riporta alla carta della stanza. Le due rotazioni
-      // stanno nello stesso piano e coincidono; l'eventuale scarto numerico e' un giro attorno all'occhio, compensato
-      // sulla camera (niente salto)
-      o.E2 = C0.clone().applyMatrix4(_Mt.copy(IM).transpose()); o.B2 = new THREE.Vector4(); o.al2 = centratore(o.E2, o.B2);
-      piano(o.E2, o.B2, o.al2, _G2); _R4.multiplyMatrices(_G2, _Mt.copy(IM).transpose());
-      const r = _R4.elements; _Mt.set(r[0], r[4], r[8], 0, r[1], r[5], r[9], 0, r[2], r[6], r[10], 0, 0, 0, 0, 1);
-      _qm.setFromRotationMatrix(_Mt); camQ.premultiply(_qm); IM.copy(_G2);
-      const den2 = Math.max(1 - o.E2.w, 1e-4); o.Pfin = new THREE.Vector3(o.E2.x / den2, o.E2.y / den2, o.E2.z / den2).multiplyScalar(SR).add(SCw);
-      o.qA = camQ.clone(); o.qFin = guardaVerso(o.Pfin, CENTRO, new THREE.Quaternion());
-      o.fase = 'arriva'; o.t = 0;
-    }
+    if (o.phi >= o.fine - 1e-4 && o.vel > 0) arriva(o);
+    else if (o.phi <= 1e-4 && o.vel < 0 && o.tv < 0) { o.fase = 'avvio'; o.t = 2.2; o.qR = null; }
     return;
   }
   // la stanza torna alla sua carta: l'occhio va dal centro al punto vero, dentro, dalla parte opposta; lo sguardo si
-  // posa sulla struttura
+  // posa sulla struttura. A ritroso, lo stesso all'incontrario, e di nuovo nel cammino
+  o.t = THREE.MathUtils.clamp(o.t + o.tv * dt, 0, 2.8);
   const v = liscio(o.t / 2.8); o.s = 1 - v;
   piano(o.E2, o.B2, (1 - v) * o.al2, _G2); IM.copy(_G2);
   _y.copy(o.E2).applyMatrix4(_G2); const den = Math.max(1 - _y.w, 1e-4); camP.set(_y.x / den, _y.y / den, _y.z / den).multiplyScalar(SR).add(SCw);
   camQ.copy(o.qA).slerp(o.qFin, v);
-  if (o.t >= 2.8) {
-    IM.identity(); camP.copy(o.Pfin); camQ.copy(o.qFin); st4.occhi = null;
-    O.guarda(o.Pfin, CENTRO); st4.modo = 'dentro'; st4.tappa = 'scopri'; tasti();
+  if (o.t >= 2.8 && o.tv > 0) finisciCammino(true);
+  else if (o.t <= 0 && o.tv < 0) {
+    o.fase = 'cammina'; o.phi = o.fine; o.vel = -0.02;
+    piano(o.E, o.B, o.al, _G); IM.multiplyMatrices(_G, o.IM0); piano(o.f4, EW4, -o.phi, _W); IM.premultiply(_W);
+    camQ.premultiply(_qm.copy(o.qm).invert());
   }
+}
+function arriva(o) {
+  // arrivati: dove si e' davvero (nel mondo) e il piano che di li' riporta alla carta della stanza. Le due rotazioni
+  // stanno nello stesso piano e coincidono; l'eventuale scarto numerico e' un giro attorno all'occhio, compensato
+  // sulla camera (niente salto), e ricordato per il ritorno
+  o.E2 = C0.clone().applyMatrix4(_Mt.copy(IM).transpose()); o.B2 = new THREE.Vector4(); o.al2 = centratore(o.E2, o.B2);
+  piano(o.E2, o.B2, o.al2, _G2); _R4.multiplyMatrices(_G2, _Mt.copy(IM).transpose());
+  const r = _R4.elements; _Mt.set(r[0], r[4], r[8], 0, r[1], r[5], r[9], 0, r[2], r[6], r[10], 0, 0, 0, 0, 1);
+  _qm.setFromRotationMatrix(_Mt); o.qm = _qm.clone(); camQ.premultiply(_qm); IM.copy(_G2);
+  const den2 = Math.max(1 - o.E2.w, 1e-4); o.Pfin = new THREE.Vector3(o.E2.x / den2, o.E2.y / den2, o.E2.z / den2).multiplyScalar(SR).add(SCw);
+  o.qA = camQ.clone(); o.qFin = guardaVerso(o.Pfin, CENTRO, new THREE.Quaternion());
+  o.fase = 'arriva'; o.t = 0;
+}
+function finisciCammino(avanti) {
+  const o = st4.occhi; st4.occhi = null;
+  if (avanti) {                                                          // dentro, dalla parte opposta; il cammino resta in pila
+    IM.identity(); camP.copy(o.Pfin); camQ.copy(o.qFin);
+    O.guarda(o.Pfin, CENTRO); st4.modo = 'dentro'; st4.tappa = 'scopri';
+    o.svelto = false; o.k = 1; o.qR = null; st4.pila.push({ tipo: 'cammino', o });
+  } else {                                                               // a ritroso, fino alla veduta da cui si era partiti
+    IM.copy(o.IM0); camP.copy(o.P0); camQ.copy(o.Q0); st4.modo = 'fuori'; st4.inattivo = 0; st4.tappa = 'attraversa';
+  }
+  tasti(); attivaModi();
+}
+
+// ------------------------------------------------------------------ segui il film nell'ipersfera
+// Fuori, il tasto dell'occhio («segui il film») porta chi guarda dentro l'ipersfera, con l'ottica vera, nel punto in cui
+// sta la relazione fra le due bobine, fotogramma per fotogramma, un poco dietro il presente: davanti a se' ha il fermo di
+// adesso e il tratto di filo appena percorso. Quando la relazione passa la parete, la passa anche lui (su «solo.», su «mi
+// hai ridotto», su «a un tu»); a un taglio del film la relazione salta, e lui la raggiunge volando. Lo stesso tasto, o
+// «indietro», lo riporta per la stessa via alla veduta da cui era partito.
+const RESTA = 0.35;                                                      // radianti di S3 fra chi guarda e il presente
+const _Pp = new THREE.Vector4(), _Pq = new THREE.Vector4(), _Pt = new THREE.Vector4(), _Pv = new THREE.Vector4(), _Rp = new THREE.Matrix4();
+function puntoRel(n, out) { qRel(n, _q); return out.set(_q[0], _q[2], _q[1], _q[3]); }   // relazione -> carta (aY)
+const _cl = (x) => Math.min(1, Math.max(-1, x));
+function dietroIlPresente(out) {
+  puntoRel(nRel, _Pp); _Pq.copy(_Pp); out.copy(_Pp);
+  for (let k = 1; k <= 160; k++) {
+    puntoRel(nRel - k, out);
+    if (Math.acos(_cl(out.dot(_Pq))) > 0.3) { out.copy(_Pq); break; }    // un taglio: ci si ferma prima dello strappo
+    if (Math.acos(_cl(out.dot(_Pp))) >= RESTA) break;
+    _Pq.copy(out);
+  }
+  return out;
+}
+function muoviOsservatore(Eo, T, passo) {                                // Eo avanza verso T lungo il cerchio massimo
+  const c = _cl(Eo.dot(T)), d = Math.acos(c);
+  if (d < 1e-7 || passo <= 0) return d;
+  const p = Math.min(passo, d);
+  _Pv.copy(T).addScaledVector(Eo, -c); const l = _Pv.length(); if (l < 1e-9) return d; _Pv.multiplyScalar(1 / l);
+  piano(Eo, _Pv, -p, _Rp); IM.multiply(_Rp);                             // il mondo ruota: chi guarda resta al centro
+  Eo.multiplyScalar(Math.cos(p)).addScaledVector(_Pv, Math.sin(p));
+  return d - p;
+}
+const _col = [0, 1, 2, 3].map(() => new THREE.Vector4());
+function ortonormalizza(M) {                                             // contro la deriva numerica dei prodotti
+  const e = M.elements;
+  for (let j = 0; j < 4; j++) _col[j].set(e[j * 4], e[j * 4 + 1], e[j * 4 + 2], e[j * 4 + 3]);
+  for (let j = 0; j < 4; j++) { for (let i = 0; i < j; i++) _col[j].addScaledVector(_col[i], -_col[j].dot(_col[i])); _col[j].normalize(); }
+  for (let j = 0; j < 4; j++) { e[j * 4] = _col[j].x; e[j * 4 + 1] = _col[j].y; e[j * 4 + 2] = _col[j].z; e[j * 4 + 3] = _col[j].w; }
+}
+function volgiA(x, y, z, dt, tau) {                                      // dal centro della carta, lo sguardo verso (x, y, z)
+  const l = Math.hypot(x, y, z); if (l < 0.02) return;
+  _c.set(x / l, y / l, z / l); if (Math.abs(_c.y) > 0.985) return;
+  guardaVerso(SCw, _d.copy(SCw).add(_c), _q2); camQ.slerp(_q2, 1 - Math.exp(-dt / tau));
+}
+function seguiFilm() {
+  if (st4.modo !== 'fuori' || st4.quarta || st4.hopf || st4.ritorno) return;
+  chiudiScheda();
+  suS3(camP, _E); const al = centratore(_E, _B);
+  const Eo = _E.clone().applyMatrix4(_Mt.copy(IM).transpose());
+  st4.occhi = { tipo: 'segui', fase: 'avvio', t: 0, s: 0, E: _E.clone(), B: _B.clone(), al, IM0: IM.clone(), P0: camP.clone(), Q0: camQ.clone(),
+    Eo, Eo0: Eo.clone(), vang: 0, quadri: 0, liberoFino: 0 };
+  st4.modo = 'occhi'; tasti(); attivaModi();
+}
+function sgancia(poi) {
+  const o = st4.occhi; if (!o || o.tipo !== 'segui') return;
+  if (poi) o.dopo = poi;
+  if (o.fase === 'avvio') { o.fase = 'ritiro'; o.qR = camQ.clone(); o.sR = Math.max(o.s, 1e-3); }
+  else if (o.fase === 'aggancio' || o.fase === 'cavalca') { o.fase = 'sgancio'; o.vang = Math.max(o.vang, 0.25); }
+  tasti(); attivaModi();
+}
+function riaggancia() {
+  const o = st4.occhi; if (!o || o.tipo !== 'segui') return;
+  if (o.fase === 'sgancio') o.fase = 'aggancio'; else if (o.fase === 'ritiro') { o.fase = 'avvio'; o.qR = null; }
+  o.dopo = null; tasti(); attivaModi();
+}
+function passoSegui(dt) {
+  const o = st4.occhi, ora = performance.now(), libero = ora < (o.liberoFino || 0);
+  if (o.fase === 'avvio' || o.fase === 'ritiro') {
+    const verso = o.fase === 'avvio' ? 1 : -1;
+    o.t = THREE.MathUtils.clamp(o.t + verso * dt, 0, 1.6);
+    const s = liscio(o.t / 1.6); o.s = s;
+    piano(o.E, o.B, s * o.al, _G); IM.multiplyMatrices(_G, o.IM0);
+    _y.copy(o.E).applyMatrix4(_G); const den = Math.max(1 - _y.w, 1e-4); camP.set(_y.x / den, _y.y / den, _y.z / den).multiplyScalar(SR).add(SCw);
+    if (verso > 0) {
+      if (!libero) { _Pt.copy(dietroIlPresente(_Pt)).applyMatrix4(IM); const dd = Math.max(1 - _Pt.w, 1e-4); _a.set(_Pt.x / dd, _Pt.y / dd, _Pt.z / dd).multiplyScalar(SR).add(SCw).sub(camP); volgiA(_a.x, _a.y, _a.z, dt, 0.9); }
+      if (o.t >= 1.6) { o.fase = 'aggancio'; o.vang = 0; }
+    } else {
+      camQ.copy(o.qR).slerp(o.Q0, THREE.MathUtils.clamp(1 - s / o.sR, 0, 1));
+      if (o.t <= 0) {
+        IM.copy(o.IM0); camP.copy(o.P0); camQ.copy(o.Q0); st4.occhi = null; st4.modo = 'fuori'; st4.inattivo = 0; tasti(); attivaModi();
+        if (o.dopo) o.dopo();
+      }
+    }
+    return;
+  }
+  o.s = 1; camP.copy(SCw);
+  if (o.fase === 'cavalca') {                                            // il presente si muove col film: lo si tiene a distanza
+    const T = dietroIlPresente(_Pt), d = Math.acos(_cl(o.Eo.dot(T)));
+    muoviOsservatore(o.Eo, T, Math.min(d * (1 - Math.exp(-dt / 0.28)) + 0.02 * dt, 2.6 * dt));
+  } else {                                                               // l'aggancio e lo sgancio: un volo, che parte e si posa piano
+    const T = o.fase === 'aggancio' ? dietroIlPresente(_Pt) : o.Eo0, d = Math.acos(_cl(o.Eo.dot(T)));
+    o.vang += (Math.min(1.5, 0.4 + d) - o.vang) * (1 - Math.exp(-dt / 0.6));
+    const resto = muoviOsservatore(o.Eo, T, o.vang * Math.min(1, d / 0.5 + 0.08) * dt);
+    if (resto < 0.003) {
+      if (o.fase === 'aggancio') o.fase = 'cavalca';
+      else {                                                             // tornati: il mondo torna alla carta della veduta
+        muoviOsservatore(o.Eo, T, resto + 1e-6);
+        piano(o.E, o.B, o.al, _G); _G.multiply(o.IM0);
+        _R4.multiplyMatrices(_G, _Mt.copy(IM).transpose()); const r = _R4.elements;
+        _Mt.set(r[0], r[4], r[8], 0, r[1], r[5], r[9], 0, r[2], r[6], r[10], 0, 0, 0, 0, 1); _qm.setFromRotationMatrix(_Mt); camQ.premultiply(_qm);
+        IM.copy(_G); o.fase = 'ritiro'; o.t = 1.6; o.qR = camQ.clone(); o.sR = 1; tasti(); attivaModi(); return;
+      }
+    }
+  }
+  if (++o.quadri % 90 === 0) ortonormalizza(IM);
+  // lo sguardo: al fermo di adesso (o, sganciandosi, al punto da cui si era partiti); trascinando si guarda altrove
+  if (!libero) {
+    if (o.fase === 'sgancio') _Pt.copy(o.Eo0).applyMatrix4(IM); else puntoRel(nRel, _Pt).applyMatrix4(IM);
+    volgiA(_Pt.x, _Pt.y, _Pt.z, dt, o.fase === 'cavalca' ? 0.7 : 0.5);
+  }
+}
+
+// ------------------------------------------------------------------ l'elica: l'ipersfera scorre lungo i suoi anelli
+// Fuori, il tasto del giro («elica»): la rotazione che fa scorrere ogni punto lungo la sua fibra, Q -> Q e^{k t}, la
+// stessa con cui sono fatti gli anelli delle frasi. Gli anelli restano dove sono e scorrono su se stessi; tutto il resto
+// si avvita attorno a loro. A mezzo giro ogni punto e' al suo antipodo: il «noi» e il «solo» si sono scambiati, la stanza
+// e la luce pure. Il tasto, di nuovo, la posa al giro intero piu' vicino; «indietro», al giro compiuto prima.
+function elicaM(th, out) { const c = Math.cos(th), s = Math.sin(th); return out.set(c, 0, s, 0, 0, c, 0, s, -s, 0, c, 0, 0, -s, 0, c); }
+function elica() {
+  if (st4.modo !== 'fuori' || st4.quarta || st4.ritorno) return;
+  chiudiScheda();
+  if (!st4.hopf) st4.hopf = { th: 0, v: 0, ferma: null };
+  else if (st4.hopf.ferma == null) fermaElica(0);
+  else { st4.hopf.ferma = null; st4.hopf.dopo = null; }                  // ripresa prima di posarsi
+  tasti(); attivaModi();
+}
+function fermaElica(verso) {
+  const h = st4.hopf; if (!h) return;
+  const T = 2 * Math.PI, k = h.th / T;
+  h.ferma = (verso < 0 ? Math.floor(k - 1e-6) : Math.round(k)) * T; if (verso < 0 && h.ferma < 0) h.ferma = 0;
+}
+function passoElica(dt) {
+  const h = st4.hopf; if (!h) return;
+  if (h.ferma == null) h.v += (2 * Math.PI / 32 - h.v) * (1 - Math.exp(-dt / 2.5));
+  else {
+    const d = h.ferma - h.th;
+    h.v += (THREE.MathUtils.clamp(d * 0.9, -0.4, 0.4) - h.v) * (1 - Math.exp(-dt / 0.5));
+    if (Math.abs(d) < 0.003 && Math.abs(h.v) < 0.02) {
+      st4.hopf = null; IM.identity(); tasti(); attivaModi();
+      if (h.dopo) h.dopo(); return;
+    }
+  }
+  h.th += h.v * dt;
+  elicaM(h.th, IM);
+}
+
+// ------------------------------------------------------------------ l'ingresso: dalla luce alla stanza
+// L'autore (18/12, notte): «quando entra nel sito passa dall'ipersfera alla sfera. Solo transito. Un giro elicoidale
+// rapido, velocissimo, che l'attraversi tutta. Filmato, musica e testo partono quando si è nella sfera, dopo che essa si
+// è composta intorno a noi dall'ipersfera». Al clic su «entra» chi guarda e' nel punto piu' lontano della luce (l'elica a
+// mezzo giro: ogni punto al suo antipodo, il «noi» all'infinito). L'ipersfera scorre su se stessa lungo i suoi anelli
+// fino al giro intero: tutto passa davanti a chi entra, avvitandosi attorno alla verticale; la stanza scende dall'alto,
+// la struttura con lei, e si chiude attorno a lui. Il film resta fermo al primo fotogramma, la musica muta: partono
+// all'arrivo. Chi chiede al sistema meno movimento entra direttamente.
+// Un giro intero: il flusso di Hopf da π a 2π porta la stanza dalla luce attorno a chi guarda e la fa girare di mezzo
+// giro; chi guarda gira in senso opposto dell'altro mezzo giro e arriva esattamente nello sguardo da cui la stanza parte
+const T_INGRESSO = 2.8, ATTESA_INGRESSO = 0.45, _qIng = new THREE.Quaternion(), _yIng = new THREE.Vector3(0, 1, 0);
+function ingresso() {
+  st4.ing = { t: -ATTESA_INGRESSO, P: camera.position.clone(), Q: camera.quaternion.clone() };
+  camP.copy(st4.ing.P); camQ.copy(st4.ing.Q).premultiply(_qIng.setFromAxisAngle(_yIng, Math.PI)); elicaM(Math.PI, IM);
+  gLuce = 1; sDK = 1; filoK = 1; st4.visIng = 0;                          // si parte nella luce, gia' composta
+  st4.modo = 'ingresso'; document.body.classList.add('t4-ingresso'); tasti(); attivaModi();
+}
+function passoIngresso(dt) {
+  const g = st4.ing; g.t += dt;
+  const x = THREE.MathUtils.clamp(g.t / T_INGRESSO, 0, 1), p = x * x * x * (x * (6 * x - 15) + 10);   // parte e arriva fermo
+  elicaM(Math.PI * (1 + p), IM); camP.copy(g.P); camQ.copy(g.Q).premultiply(_qIng.setFromAxisAngle(_yIng, Math.PI * (1 - p)));
+  if (x >= 1) finisciIngresso();
+}
+function finisciIngresso() {
+  const g = st4.ing; st4.ing = null; IM.identity();
+  if (g) { camP.copy(g.P); camQ.copy(g.Q); O.guarda(g.P, g.P.clone().add(versoDi(g.Q, new THREE.Vector3()))); }
+  st4.modo = 'dentro'; document.body.classList.remove('t4-ingresso'); tasti(); attivaModi();
+  if (AC && gMaestro) { AC.resume().catch(() => {}); gMaestro.gain.cancelScheduledValues(AC.currentTime); gMaestro.gain.setTargetAtTime(1, AC.currentTime, 0.15); }
+  video.play().catch((e) => console.warn('tu4: il film non riparte', e));
+}
+document.addEventListener('click', (e) => {
+  if (e.target !== O.entra || O.entra.disabled || TU4.entrato) return;
+  TU4.entrato = true;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || st4.modo !== 'dentro') return;
+  // il sito fa partire il film subito dopo (nel gesto: cosi' il browser lo lascera' ripartire piu' tardi); qui il suono
+  // nasce muto e il film, appena parte, si ferma al primo fotogramma fino all'arrivo
+  suono(); if (gMaestro) gMaestro.gain.value = 0;
+  video.addEventListener('playing', () => { if (st4.modo === 'ingresso') { video.pause(); video.currentTime = 0; } }, { once: true });
+  ingresso();
+}, true);
+
+// ------------------------------------------------------------------ indietro
+function disfa() {
+  const v = st4.pila[st4.pila.length - 1]; if (!v) return;
+  const m = st4.modo;
+  if (m === 'fuori' && v.tipo === 'quarta') {
+    st4.pila.pop(); chiudiScheda();
+    st4.quarta = { asse: v.asse.clone(), phi: v.segno * 2 * Math.PI, v: 0, fine: false, dir: -1, segno: v.segno, mano: 0, disfatto: true };
+  } else if (m === 'fuori' && v.tipo === 'esci') {
+    st4.pila.pop(); chiudiScheda();
+    // si torna dove si era usciti (girando attorno, mai attraverso la stanza), poi si ripercorre l'uscita all'indietro
+    st4.P0.copy(v.P0); qIn.copy(v.qIn); st4.u = v.u.clone(); st4.S.copy(v.S); st4.H = v.H.clone();
+    st4.ritorno = { ...v.orb, poi: () => { st4.modo = 'passa'; st4.pu = 1; st4.dir = -1; st4.dur = 6000; tasti(); attivaModi(); } };
+  } else if (m === 'dentro' && v.tipo === 'cammino') {
+    st4.pila.pop(); const o = v.o;
+    pianaVerso(o.Pfin, o.qFin, () => { Object.assign(o, { fase: 'arriva', t: 2.8, dir: -1, tv: 0, svelto: false, k: 1, qR: null }); st4.occhi = o; st4.modo = 'occhi'; tasti(); attivaModi(); });
+  } else if (m === 'dentro' && v.tipo === 'torna') {
+    st4.pila.pop();
+    pianaVerso(v.Pin, guardaVerso(v.Pin, CENTRO, new THREE.Quaternion()), () => {
+      st4.R0 = v.R0.clone(); st4.Rq = v.Rq.clone(); st4.Sr = v.Sr.clone(); st4.Pin = v.Pin.clone(); st4.orbPrima = v.orb; st4.tappaPrima = v.tappa;
+      st4.modo = 'torna'; st4.tu = 1; st4.tdir = -1; st4.dur = 7000; tasti(); attivaModi();
+    });
+  } else st4.pila.pop();                                                 // una voce che non si puo' piu' ripercorrere da qui
+}
+function indietro() {
+  const m = st4.modo, q = st4.quarta, o = st4.occhi, h = st4.hopf;
+  if (m === 'passa') { if (st4.dir > 0) st4.dir = -1; }
+  else if (m === 'torna') { if (st4.tdir > 0) st4.tdir = -1; }
+  else if (m === 'occhi' && o) { if (o.tipo === 'segui') sgancia(); else { o.dir = -1; o.svelto = false; } }
+  else if (m === 'fuori' && q) { if (!q.fine) { q.dir = -1; q.v = Math.min(q.v, 0.05); } }
+  else if (m === 'fuori' && h) fermaElica(-1);
+  else if ((m === 'fuori' && !st4.ritorno) || m === 'dentro') disfa();
+  tasti();
+}
+
+// ------------------------------------------------------------------ fuori, i tasti di navigazione sono dell'ipersfera
+// Dentro, i tasti in basso a sinistra sono quelli del sito. Fuori (l'autore, 18/12 sera: «l'ipersfera non è sfruttata al
+// massimo, tasti di navigazione compresi») cambiano compito: l'occhio segue il film nell'ipersfera, il giro diventa
+// l'elica, «voltati» porta dall'altra parte della stanza, il presente al fermo di adesso, la struttura riporta dentro.
+// La barra verticale ruota nella quarta dimensione. Il mouse e la casa, che fuori non hanno senso, si nascondono.
+const ICONA_FILO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 19.5c2.6-.6 3.6-5.6 6.6-6.1s3.6 3.2 6.4 2.4 2.6-5.2 3.6-7"/><rect x="14.6" y="3" width="6.4" height="5" rx=".9"/></svg>';
+const ICONA_ELICA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.94 16.61A5 5 0 1 1 12.88 15.15"/><path d="M13.06 7.39A5 5 0 1 1 11.12 8.85"/></svg>';
+function voltatiFuori() { st4.verso = { az: st4.orb.az + Math.PI, el: THREE.MathUtils.clamp(-0.5 * st4.orb.el, -0.6, 0.6) }; }
+function presenteFuori() {
+  const p = new THREE.Vector3(), den = suCarta(aY(qRel(nRel, _q)), p); if (den < 0.02) return;
+  const r = p.sub(MIRA), l = Math.max(r.length(), 1e-6);
+  st4.verso = { az: Math.atan2(r.x, r.z), el: THREE.MathUtils.clamp(Math.asin(r.y / l), -1.2, 1.2) };
+}
+const MODI_FUORI = {
+  segui: { titolo: "segui il film: ti porta dove si trova, nell'ipersfera, fotogramma per fotogramma", icona: ICONA_FILO,
+    fa: () => { const o = st4.occhi; if (o && o.tipo === 'segui') { if (SEGUE.includes(o.fase)) sgancia(); else riaggancia(); } else seguiFilm(); } },
+};
+// revisione 18/12 (l'autore: «i tasti a sinistra, tolte le due leve, non hanno senso nell'ipersfera»): fuori resta solo
+// «segui il film». «Rientra» era un doppione del tasto in basso, «voltati» e «presente» li fa gia' il trascinamento,
+// l'elica era un secondo moto nella quarta dimensione accanto a «Rovescia» e alla barra. Dentro nulla cambia.
+for (const [id, d] of Object.entries(MODI_FUORI)) {
+  const b = document.getElementById(id); if (!b) continue;
+  Object.assign(d, { b, t0: b.title, a0: b.getAttribute('aria-label'), html: b.innerHTML });
+}
+// il clic si prende sul contenitore, in cattura: arriva prima di quello del sito su ogni browser, e fuori non gli arriva
+{
+  const M = document.getElementById('modi');
+  if (M) M.addEventListener('click', (e) => {
+    if (st4.modo === 'dentro') return;
+    const b = e.target.closest && e.target.closest('button'); if (!b || !M.contains(b)) return;
+    e.stopPropagation(); e.preventDefault(); b.blur();
+    const d = MODI_FUORI[b.id];
+    if (d) d.fa();
+    tasti(); attivaModi();
+  }, true);
+}
+const G_LEVA = document.getElementById('leva'), G_QUOTA = document.getElementById('quota');
+const T_LEVA = G_LEVA && G_LEVA.title, T_QUOTA = G_QUOTA && G_QUOTA.title;
+function attivaModi() {
+  const m = st4.modo, fuori = m !== 'dentro', o = st4.occhi;
+  for (const d of Object.values(MODI_FUORI)) {
+    if (!d.b) continue;
+    const t = fuori ? d.titolo : d.t0; if (d.b.title !== t) { d.b.title = t; d.b.setAttribute('aria-label', fuori ? d.titolo : d.a0); }
+    const h = fuori && d.icona ? d.icona : d.html; if (d.b.innerHTML !== h) d.b.innerHTML = h;
+  }
+  MODI_FUORI.segui.b && MODI_FUORI.segui.b.classList.toggle('t4-attivo', fuori && !!o && o.tipo === 'segui' && SEGUE.includes(o.fase));
+  const nel = m === 'occhi';
+  if (G_LEVA) { const t = !fuori ? T_LEVA : nel ? 'trascina: avanti e indietro, e la testa che gira' : 'trascina per girare attorno alla stanza, avvicinarti e allontanarti'; if (G_LEVA.title !== t) G_LEVA.title = t; }
+  if (G_QUOTA) { const t = !fuori ? T_QUOTA : "trascina in su o in giù: l'ipersfera ruota nella quarta dimensione"; if (G_QUOTA.title !== t) G_QUOTA.title = t; }
+  document.body.classList.toggle('t4-nella', nel);
 }
 bPasso.addEventListener('click', () => {
   bPasso.blur(); if (bPasso.classList.contains('in-corso')) return;
-  const t = bPasso.dataset.tappa;
-  if (t === 'scopri' && st4.modo === 'dentro') esci();
-  else if (t === 'rovescia' && st4.modo === 'fuori') quarta();
-  else if (t === 'attraversa' && st4.modo === 'fuori') attraversa();
+  const m = st4.modo, t = bPasso.dataset.tappa, q = st4.quarta, o = st4.occhi;
+  if (m === 'passa' && st4.dir < 0) st4.dir = 1;                         // a ritroso: si riprende il verso dell'uscita
+  else if (m === 'occhi' && o && o.tipo === 'cammino') { o.dir = 1; }
+  // revisione 18/12 (il giro dura circa 27 s e il tasto, spento, assorbiva i clic): mentre gira, il tasto lo ferma
+  // dov'e' (come la barra: «dove la si lascia, resta»); toccato di nuovo, lo riprende e lo compie
+  else if (m === 'fuori' && q && q.dir > 0) { q.dir = 0; q.v = 0; q.mano = 0; }
+  else if (m === 'fuori' && q) { q.dir = 1; q.segno = q.phi < 0 ? -1 : 1; q.mano = 0; }   // riprende, o compie, il giro
+  else if (t === 'scopri' && m === 'dentro') esci();
+  else if (t === 'rovescia' && m === 'fuori') quarta();
+  else if (t === 'attraversa' && m === 'fuori') attraversa();
+  tasti();
 });
 bRientra.addEventListener('click', () => {                               // rientrare: sempre possibile, mai in primo piano
   bRientra.blur();
+  const o = st4.occhi;
   if (st4.modo === 'passa') st4.dir = -1;                               // si torna indietro dal punto raggiunto
+  else if (st4.modo === 'torna') st4.tdir = 1;
   else if (st4.modo === 'fuori') rientra();
-  else if (st4.modo === 'occhi' && st4.occhi) affretta();               // il cammino gia' riporta dentro: piu' svelto
+  else if (st4.modo === 'occhi' && o) { if (o.tipo === 'segui') sgancia(rientra); else affretta(); }   // il cammino gia' riporta dentro
   tasti();
 });
+bIndietro.addEventListener('click', () => { bIndietro.blur(); indietro(); });
 
 // spingere nella propria ombra: vicino alla parete, andando avanti verso di essa per 1,2 s, si esce
 let spinta = 0;
@@ -1253,123 +1813,489 @@ cv.addEventListener('pointermove', (e) => {
     trascina.d0 = d; return;
   }
   if (Math.hypot(dx, dy) > 2) trascina.mosso = true;
-  if (st4.modo === 'fuori') { st4.orb.az -= dx * 0.0055; st4.orb.el = THREE.MathUtils.clamp(st4.orb.el + dy * 0.0045, -1.35, 1.35); }
-  else if (st4.modo === 'occhi') { _q1.setFromAxisAngle(SU, -dx * 0.004); camQ.premultiply(_q1); _a.set(1, 0, 0).applyQuaternion(camQ); _q1.setFromAxisAngle(_a, -dy * 0.004); camQ.premultiply(_q1); }
+  if (st4.modo === 'fuori') { st4.verso = null; st4.orb.az -= dx * 0.0055; st4.orb.el = THREE.MathUtils.clamp(st4.orb.el + dy * 0.0045, -1.35, 1.35); }
+  else if (st4.modo === 'occhi') {
+    _q1.setFromAxisAngle(SU, -dx * 0.004); camQ.premultiply(_q1); _a.set(1, 0, 0).applyQuaternion(camQ); _q1.setFromAxisAngle(_a, -dy * 0.004); camQ.premultiply(_q1);
+    if (st4.occhi) st4.occhi.liberoFino = performance.now() + 3500;       // seguendo il film: per un poco si guarda dove si vuole
+  }
 }, true);
 const lascia = (e) => { if (!trascina.p.has(e.pointerId)) return; e.stopImmediatePropagation(); trascina.p.delete(e.pointerId); if (!trascina.p.size) { trascina.attivo = false; trascina.mosso = false; } };
 cv.addEventListener('pointerup', lascia, true); cv.addEventListener('pointercancel', lascia, true);
 cv.addEventListener('wheel', (e) => {
   if (!prendi(e)) return; e.stopImmediatePropagation(); e.preventDefault();
-  if (st4.modo === 'fuori') st4.orb.dist = THREE.MathUtils.clamp(st4.orb.dist * Math.exp(e.deltaY * 0.0011), 1.65 * SR, 9 * SR);
+  if (st4.modo === 'fuori') { st4.verso = null; st4.orb.dist = THREE.MathUtils.clamp(st4.orb.dist * Math.exp(e.deltaY * 0.0011), 1.65 * SR, 9 * SR); }
+  else if (st4.modo === 'occhi') st4.rotella = THREE.MathUtils.clamp(st4.rotella - e.deltaY * 0.004, -1.6, 1.6);   // nel cammino: avanti e indietro
 }, { capture: true, passive: false });
 cv.addEventListener('dblclick', (e) => { if (prendi(e)) e.stopImmediatePropagation(); }, true);
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && scheda.classList.contains('aperta')) { chiudiScheda(); e.stopImmediatePropagation(); return; }
-  if (st4.modo !== 'dentro' && (e.code === 'Space')) return;
+  // con la pagina aperta i tasti sono suoi (la pagina li trattiene: ad app.js non arrivano); Esc la chiude
+  if (scheda.classList.contains('aperta')) {
+    if (e.code === 'Escape') { chiudiScheda(); e.stopImmediatePropagation(); return; }
+    if (!scheda.contains(e.target)) {
+      e.stopImmediatePropagation();
+      if (e.code === 'Space') { e.preventDefault(); scheda.scrollBy({ top: (e.shiftKey ? -0.85 : 0.85) * scheda.clientHeight }); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); apriScheda(corrente + (e.key === 'ArrowLeft' ? -1 : 1)); }
+    }
+    return;
+  }
+  if (e.code === 'Space' && e.target && e.target.closest && e.target.closest('#t4-indice')) return;   // l'indice tiene i suoi tasti
+  // 18/12 sera («navigando nell'ipersfera ogni tanto si bloccano musica e filmato»): fuori la barra spaziatrice arrivava
+  // ad app.js, che la usa per la pausa, e fermava film e musica insieme. Nell'ipersfera non ferma piu' niente
+  if (st4.modo !== 'dentro' && e.code === 'Space') { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  // revisione 18/12: X e Backspace valgono solo a opera cominciata e senza la presentazione aperta (prima, X sulla
+  // pagina d'avvio faceva uscire dalla stanza prima di entrarvi, e l'ingresso saltava)
+  if (!TU4.entrato || st4.modo === 'ingresso' || document.getElementById('testo').classList.contains('aperto')) return;
   if (e.code === 'KeyX' && !e.repeat) { if (st4.modo === 'dentro') esci(); else if (st4.modo === 'fuori') rientra(); }
+  if (e.code === 'Backspace' && !e.repeat && bIndietro.classList.contains('visibile')) { e.preventDefault(); indietro(); }
 }, true);
+// film e musica non devono incepparsi. Se il video dovrebbe andare (non in pausa, dati pronti) ma il suo tempo resta
+// fermo per due secondi, riparte da dove e'; se il sistema sospende il contesto del suono (che porta anche il film: la
+// musica e' la sua traccia), riprende subito e a ogni gesto. Ogni intervento si conta (TU4.blocchi) per le verifiche
+{
+  let tPrec = -1, fermo = 0;
+  TU4.blocchi = { riavvii: 0, attese: [], suono: 0 };
+  video.addEventListener('waiting', () => { const a = TU4.blocchi.attese; a.push([+video.currentTime.toFixed(2), st4.modo]); if (a.length > 40) a.shift(); });
+  const sveglia = () => { if (AC && AC.state !== 'running' && AC.state !== 'closed') { TU4.blocchi.suono++; AC.resume().catch(() => {}); } };
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, sveglia, { capture: true, passive: true });
+  setInterval(() => {
+    sveglia();
+    if (video.paused || video.seeking || video.ended || document.visibilityState !== 'visible') { fermo = 0; tPrec = video.currentTime; return; }
+    const t = video.currentTime; fermo = Math.abs(t - tPrec) < 1e-3 ? fermo + 0.5 : 0; tPrec = t;
+    if (fermo >= 2 && video.readyState >= 3) { fermo = 0; TU4.blocchi.riavvii++; video.currentTime = Math.min(t + 0.04, video.duration - 0.05 || t); video.play().catch(() => {}); }
+  }, 500);
+}
 
-// ------------------------------------------------------------------ scheda di lettura delle sezioni del testo lungo
-const scheda = document.createElement('div'); scheda.id = 't4-scheda';
-scheda.innerHTML = '<button class="chiudi" aria-label="chiudi">×</button><div class="dentro"><div class="parte"></div><h2></h2><div class="corpo"></div><div class="passi"><button class="prec">‹ precedente</button><button class="succ">successiva ›</button></div></div>';
-document.body.appendChild(scheda);
+// ------------------------------------------------------------------ il testo lungo: l'indice, la pagina, la memoria
+// 18/12 notte. L'autore: «usa come possibilità di navigazione nell'ipersfera (a destra al posto dei contatori che si hanno
+// nella sfera) anche i punti propri del vecchio PDF; curane l'edizione, in sovrimpressione come il testo breve». Fuori, a
+// destra, dove dentro stanno i contatori: l'indice delle sezioni, e in cima la tavola dei sei giri col punto di adesso.
+// Toccando una sezione (nell'indice, o il suo titolo nella luce) ci si volge verso la sua cella e la pagina si dispiega
+// dal punto in cui la cella sta sullo schermo, in sovrimpressione come il testo breve. Chiusa la pagina si resta rivolti
+// alla cella; la sua membrana conserva un poco d'inchiostro in piu' (la memoria della lettura, mai una spunta). Fra la 13
+// e la 31, che citano la stessa frase, si passa attraverso la frase: resta ferma e il testo cambia attorno a lei. La 32
+// sta oltre la firma della 31: nell'indice la firma la precede; nella pagina, la firma traspare dal foglio di prima.
+const NUMERO = (z) => (/^\d+$/.test(z.id) ? z.id : '');
+const BREVE = { prologo: 'P', riferimenti: 'R' };
+const PARTE = (z) => (z.parte && z.parte.toLowerCase() !== String(z.titolo).toLowerCase() ? z.parte : '');
+const RIDUCI = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FRASE_CERNIERA = 'Tu, mi hai ridotto a un tu e quindi a un altro io.';
+const CERNIERE = { '13': '31', '31': '13' };
+const ADIACENTI = SEZ.map(() => new Set());                              // dalle facce delle celle, quando arrivano
+let ULTIMA = -1;                                                        // l'ultima sezione letta (chiusa la pagina)
 const stile = document.createElement('style');
 stile.textContent = `
-#t4-scheda { position: fixed; top: 0; right: 0; bottom: 0; width: min(34em, 92vw); z-index: 5; overflow-y: auto; transform: translateX(104%);
-  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); background: rgba(243, 236, 222, 0.95); color: #1f1a14;
-  box-shadow: -20px 0 60px rgba(70, 50, 30, 0.2); -webkit-overflow-scrolling: touch; touch-action: pan-y; backdrop-filter: blur(6px); }
-#t4-scheda.aperta { transform: none; }
-#t4-scheda .dentro { padding: 9vh 34px 12vh; font: 17px/1.62 Georgia, 'Times New Roman', serif; }
-#t4-scheda .parte { font-variant: small-caps; letter-spacing: 0.1em; color: #6b5d4c; font-size: 14px; margin-bottom: 6px; }
-#t4-scheda h2 { font-weight: normal; font-size: 30px; margin: 0 0 1.1em; color: #17120d; letter-spacing: 0.01em; }
-#t4-scheda p { margin: 0 0 0.9em; } #t4-scheda .cit { margin: 0.4em 0 1em 1.3em; color: #2a231b; font-style: italic; }
-#t4-scheda .fonte { margin: -0.6em 0 1.2em 1.3em; font-size: 14px; color: #7a6b58; }
-#t4-scheda .sotto { font-variant: small-caps; letter-spacing: 0.07em; font-size: 17px; margin: 1.6em 0 0.5em; color: #17120d; }
-#t4-scheda .voce { margin: 0 0 0.6em 1em; } #t4-scheda .firma { text-align: right; letter-spacing: 0.18em; margin-top: 2em; }
-#t4-scheda .chiudi { position: sticky; top: 14px; float: right; margin: 14px 16px 0 0; width: 36px; height: 36px; border-radius: 50%;
-  border: 1px solid rgba(60, 46, 32, 0.3); background: rgba(250, 245, 236, 0.75); font-size: 21px; color: #1f1a14; cursor: pointer; }
-#t4-scheda .passi { display: flex; justify-content: space-between; margin-top: 2.4em; }
-#t4-scheda .passi button { font: 15px Georgia, serif; background: none; border: none; color: #4a3d2f; cursor: pointer; padding: 6px 0; }
-#t4-scheda .passi button:disabled { opacity: 0.25; cursor: default; }
-#t4-scheda figure { margin: 0.4em 0 1.6em; } #t4-scheda figure canvas { width: 100%; display: block; }
-#t4-scheda figcaption { font-size: 13px; color: #7a6b58; margin-top: 6px; line-height: 1.45; }
+/* 18/12 notte, l'autore: «i tasti dei punti del vecchio pdf li voglio in basso a destra, al posto di quelli dei contatori.
+   nell'ipersfera questi ultimi non servono (tranne quello della musica)». Fuori la musica resta al suo posto; dove
+   stavano film, frase, contatori e presentazione stanno i numeri delle sezioni, sette per riga, l'ultima allineata
+   alla musica. Sopra, toccandoli o passandoci sopra, la parte e il titolo. */
+#t4-indice { position: fixed; right: 14px; bottom: 18px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 7px;
+  font: 12.5px/1 Georgia, 'Times New Roman', serif; color: rgba(38, 30, 22, 0.92);
+  opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity 0.7s, transform 0.7s, visibility 0s linear 0.7s; }
+body.t4-indice #t4-indice { opacity: 1; visibility: visible; transform: none; transition: opacity 0.7s, transform 0.7s, visibility 0s; }
+body.fuori #tasti button:not(#musica), body.t4-indice #tasti button:not(#musica) { visibility: hidden; pointer-events: none; }
+#t4-indice .didascalia { max-width: 300px; min-height: 2.4em; padding: 0 2px; display: flex; flex-direction: column; justify-content: flex-end;
+  font-style: italic; font-size: 13.5px; line-height: 1.3; text-align: right; color: rgba(30, 22, 14, 0.95); pointer-events: none;
+  text-shadow: 0 0 4px rgba(246, 239, 225, 1), 0 0 10px rgba(246, 239, 225, 0.95), 0 0 18px rgba(246, 239, 225, 0.8); opacity: 0; transition: opacity 0.3s; }
+#t4-indice .didascalia.vista { opacity: 1; }
+#t4-indice .didascalia b { display: block; font-weight: normal; font-style: normal; font-size: 9.5px; letter-spacing: 0.16em; color: rgba(84, 66, 48, 0.95); margin-bottom: 3px; }
+#t4-indice ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 26px); gap: 5px; }
+#t4-indice li { margin: 0; }
+#t4-indice li.voce:first-of-type { grid-column-start: 2; }
+#t4-indice li.parte, #t4-indice li.oltre { display: none; }
+#t4-indice button { width: 26px; height: 26px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  border: 1px solid rgba(60, 46, 32, 0.32); background: rgba(250, 245, 236, 0.88); box-shadow: 0 1px 5px rgba(60, 40, 20, 0.14);
+  font: inherit; color: rgba(60, 46, 32, 0.86); cursor: pointer; transition: background 0.3s, color 0.3s, border-color 0.3s; }
+#t4-indice .n { font-variant-numeric: oldstyle-nums; }
+#t4-indice .n:empty::before { content: attr(data-breve); font-style: italic; }
+#t4-indice .t { display: none; }
+#t4-indice button:hover, #t4-indice button:focus-visible { border-color: rgba(40, 30, 20, 0.8); color: #140f0a; outline: none; }
+#t4-indice button.letta { border-color: rgba(40, 30, 20, 0.62); color: rgba(20, 14, 8, 1); }
+#t4-indice button.corrente { background: rgba(40, 32, 24, 0.84); border-color: rgba(40, 32, 24, 0.84); color: #f6efe2; }
+#t4-indice button.oltre .n { font-style: italic; }
+body.t4-indice #tasti.quieto ~ #t4-indice { opacity: 0.62; }   /* fermi, i numeri si acquietano coi tasti */
+@media (max-width: 900px), (max-height: 640px) {
+  #t4-indice ol { grid-template-columns: repeat(7, 24px); gap: 4px; }
+  #t4-indice button { width: 24px; height: 24px; font-size: 11.5px; }
+  #t4-indice .didascalia { max-width: 210px; font-size: 12.5px; }
+}
+#t4-lettura { position: fixed; inset: 0; z-index: 6; background: rgba(0, 0, 0, 0.84); overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  visibility: hidden; clip-path: circle(0px at var(--ox, 50%) var(--oy, 50%));
+  transition: clip-path 0.8s cubic-bezier(0.32, 0.72, 0.2, 1), visibility 0s linear 0.8s; }
+#t4-lettura.aperta { visibility: visible; clip-path: circle(160vmax at var(--ox, 50%) var(--oy, 50%)); transition: clip-path 0.8s cubic-bezier(0.32, 0.72, 0.2, 1), visibility 0s; }
+@media (prefers-reduced-motion: reduce) { #t4-lettura, #t4-lettura.aperta { clip-path: none; transition: none; } }
+#t4-lettura .pagina { position: relative; max-width: 36em; margin: 0 auto; padding: 9vh 28px 14vh; color: #c9ced6; font: 17px/1.62 Georgia, 'Times New Roman', serif; }
+#t4-lettura .pagina > *, #t4-lettura .corpo > * { transition: opacity 0.45s; }
+#t4-lettura .pagina.svanisce > :not(.corpo), #t4-lettura .pagina.svanisce .corpo > :not(.cerniera) { opacity: 0; }
+#t4-lettura .cifra { font: 118px/0.86 Georgia, 'Times New Roman', serif; height: 0.9em; margin: 0 0 12px -5px; color: transparent;
+  background: repeating-linear-gradient(115deg, rgba(214, 220, 230, 0.9) 0 1.1px, rgba(214, 220, 230, 0) 1.1px 3.6px);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 0.7px rgba(214, 220, 230, 0.62); }
+#t4-lettura .cifra:empty { display: none; }
+#t4-lettura .parte { font-variant: small-caps; letter-spacing: 0.12em; font-size: 13px; color: #8a929e; margin: 0 0 4px; min-height: 1px; }
+#t4-lettura h2 { font-weight: normal; font-size: 30px; line-height: 1.25; color: #e2e5ea; margin: 0 0 1.2em; letter-spacing: 0.01em; }
+#t4-lettura h3 { font-weight: normal; font-variant: small-caps; letter-spacing: 0.08em; font-size: 19px; color: #e2e5ea; margin: 1.8em 0 0.5em; }
+#t4-lettura p { margin: 0 0 0.9em; }
+#t4-lettura .cit { margin: 0.2em 0 1em 1.4em; color: #dde1e7; }
+#t4-lettura .fonte { margin: -0.6em 0 1.2em 1.4em; font-size: 14px; color: #8a929e; }
+#t4-lettura .voce { margin: 0 0 0.45em 1em; }
+#t4-lettura .firma { text-align: right; letter-spacing: 0.18em; margin: 2.2em 0 0; color: #c8ccd4; }
+#t4-lettura .firma + .fonte { text-align: right; letter-spacing: 0.18em; margin: 0.15em 0 1.2em; font-size: 17px; color: #c8ccd4; }
+#t4-lettura sup { font-size: 0.7em; }
+#t4-lettura .cerniera { position: relative; }
+#t4-lettura .cerniera .frase { cursor: pointer; border-bottom: 1px solid rgba(214, 220, 230, 0.16); transition: border-color 0.3s; }
+#t4-lettura .cerniera .frase:hover, #t4-lettura .cerniera .frase:focus-visible { border-bottom-color: rgba(214, 220, 230, 0.6); outline: none; }
+#t4-lettura .cerniera .w1, #t4-lettura .cerniera .w2 { transition: letter-spacing 1s ease, color 1s ease; }
+#t4-lettura .cerniera .acc { letter-spacing: 0.16em; margin-right: -0.16em; color: #ffffff; }
+#t4-lettura .cerniera .margine { position: absolute; left: -2.2em; top: 0.18em; font-size: 12px; letter-spacing: 0.06em; color: #6f7784; font-variant-numeric: oldstyle-nums; }
+#t4-lettura .accanto { margin: 2.6em 0 0; font-size: 14.5px; line-height: 1.7; color: #8a929e; }
+#t4-lettura .accanto:empty { display: none; }
+#t4-lettura .accanto button { font: inherit; color: #b8c0cc; background: none; border: 0; padding: 0 0.08em; cursor: pointer;
+  text-decoration: underline; text-decoration-color: rgba(184, 192, 204, 0.3); text-underline-offset: 0.18em; }
+#t4-lettura .accanto button:hover, #t4-lettura .accanto button:focus-visible { color: #eef0f4; text-decoration-color: rgba(238, 240, 244, 0.7); outline: none; }
+#t4-lettura .passi { display: flex; justify-content: space-between; gap: 18px; margin-top: 1.4em; }
+#t4-lettura .passi button { font: 15px/1.4 Georgia, serif; background: none; border: none; color: #a9b4c4; cursor: pointer; padding: 10px 0; text-align: left; max-width: 48%; }
+#t4-lettura .passi .succ { text-align: right; margin-left: auto; }
+#t4-lettura .passi button:hover, #t4-lettura .passi button:focus-visible { color: #eef0f4; outline: none; }
+#t4-lettura .passi button:disabled { visibility: hidden; }
+#t4-lettura .chiudi { position: sticky; top: 14px; float: right; margin: 14px 16px 0 0; width: 38px; height: 38px; border-radius: 50%; font-size: 22px; line-height: 1;
+  color: #c9ced6; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(200, 205, 215, 0.35); cursor: pointer; z-index: 2; }
+#t4-lettura figure { margin: 0.6em 0 1.8em; } #t4-lettura figure canvas { width: 100%; display: block; border-radius: 2px; box-shadow: 0 2px 22px rgba(0, 0, 0, 0.55); }
+#t4-lettura figcaption { font-size: 13.5px; color: #8a929e; margin-top: 9px; line-height: 1.5; }
+#t4-lettura .trasparenza { display: none; position: absolute; top: 3.4vh; left: 28px; transform: scaleX(-1); flex-direction: column; align-items: flex-end;
+  letter-spacing: 0.18em; color: rgba(200, 204, 212, 0.11); pointer-events: none; user-select: none; }
+#t4-lettura .pagina.oltre .trasparenza { display: flex; }
+#t4-lettura .coda { height: 0; }
+@media (max-width: 760px) { #t4-lettura .pagina { padding: 7vh 20px 12vh; font-size: 16px; } #t4-lettura .cifra { font-size: 88px; } #t4-lettura h2 { font-size: 25px; }
+  #t4-lettura .cerniera .margine { left: -1.6em; font-size: 11px; } }
+.t4-voce, .t4-confine { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; opacity: 0; will-change: transform, opacity;
+  font: italic 15px/1.45 Georgia, 'Times New Roman', serif; color: #1d1813; text-align: center; max-width: 24em;
+  text-shadow: 0 0 5px rgba(246, 239, 225, 1), 0 0 12px rgba(246, 239, 225, 0.95), 0 0 22px rgba(246, 239, 225, 0.8); }
+.t4-voce b { display: block; font-style: normal; font-weight: normal; font-size: 13.5px; letter-spacing: 0.1em; color: #3b3026; margin-bottom: 4px; }
+.t4-confine { font-size: 14.5px; max-width: 27em; color: #241c14; }
+.t4-confine .acc { font-style: normal; text-transform: uppercase; letter-spacing: 0.16em; margin-right: -0.16em; font-size: 0.84em; color: #0e1430; }
 body.fuori #guida.quieto, body.fuori #tasti.quieto { opacity: 0.62; }   /* sulla carta un quarto di opacita' non si vede */
 body.fuori #tasti button, body.fuori #modi button { background: rgba(250, 245, 236, 0.88); color: rgba(30, 24, 18, 0.92); border-color: rgba(60, 46, 32, 0.45); box-shadow: 0 1px 7px rgba(60, 40, 20, 0.18); }
 body.fuori #tasti button:hover, body.fuori #modi button:hover { color: #140f0a; border-color: rgba(60, 46, 32, 0.65); }
-body.fuori #tasti button.attivo, body.fuori #modi button.attivo { background: rgba(40, 32, 24, 0.84); color: #f6efe2; }
+body.fuori #tasti button.attivo, body.fuori #modi button.attivo, body.fuori #modi button.t4-attivo { background: rgba(40, 32, 24, 0.84); color: #f6efe2; }
+body.fuori #modi button.attivo:not(.t4-attivo) { background: rgba(250, 245, 236, 0.88); color: rgba(30, 24, 18, 0.92); }
 body.fuori #leva, body.fuori #quota { background: radial-gradient(circle at 50% 50%, rgba(252, 248, 240, 0.5), rgba(232, 222, 204, 0.35) 70%); border-color: rgba(60, 46, 32, 0.3); }
 body.fuori #guida .segno, body.fuori #guida .anello { stroke: rgba(50, 40, 30, 0.45); }
 body.fuori #guida .pomo { background: radial-gradient(circle at 38% 34%, rgba(52, 42, 32, 0.9), rgba(72, 60, 48, 0.45) 46%, rgba(92, 80, 66, 0.1) 76%); }
-body.fuori #modi button#segui, body.fuori #modi button#giro, body.fuori #modi button#presente, body.fuori #modi button#dentro,
-body.fuori #modi button#mouse, body.fuori #modi button#voltati, body.fuori #modi button#centro { opacity: 0.3; pointer-events: none; }
+/* fuori il mouse e la casa non hanno senso: si nascondono; gli altri tasti di sinistra diventano dell'ipersfera */
+#t4-passo.gira-ora { opacity: 0.78; }
+#t4-indice .didascalia, #t4-passo .t i { display: none !important; }
+body.fuori #modi button:not(#segui) { display: none; }
+body.fuori #modi { grid-template-columns: 34px; }
+/* l'ingresso: solo transito, nessun comando */
+body.t4-ingresso #guida, body.t4-ingresso #tasti, body.t4-ingresso #t4-percorso, body.t4-ingresso #t4-indice { opacity: 0 !important; pointer-events: none !important; }
 `;
 document.head.appendChild(stile);
+
+// --- la tavola dei sei giri: per ogni giro del film, quanto la relazione sta nella luce (sopra la riga della parete) o
+// nella stanza (sotto). Sulle verticali del «noi» (f410) e del «solo» (f740) un punto pieno se cadono al centro della
+// stanza, vuoto se cadono all'infinito; le sei traversate della parete; a f857 (lo scarto massimo) la relazione, a ogni
+// giro, tocca la parete senza attraversarla. Dai dati, come la scena (iper_dati.json); verificata il 18/12.
+const F_NOI = 410, F_SOLO = 740, F_MAX = 857;
+const RE6 = [];
+for (let g = 0; g < 6; g++) { const a = new Float32Array(NF); for (let k = 0; k < NF; k++) a[k] = qRel(g * NF + k - INIZIO, _q)[3]; RE6.push(a); }
+const ROMANI = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+function disegnaGiri(c, W, H, mini) {
+  const dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1)), x = c.getContext('2d');
+  c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+  if (!mini) { x.fillStyle = '#efe7d6'; x.fillRect(0, 0, W, H); }
+  const L = mini ? 20 : 46, R = mini ? 4 : 18, T = mini ? 4 : 34, B = mini ? 4 : 30, gap = mini ? 3 : 9;
+  const hs = (H - T - B - 5 * gap) / 6, X = (k) => L + k / (NF - 1) * (W - L - R), inc = mini ? 'rgba(52,40,28,' : 'rgba(46,34,22,';
+  for (let g = 0; g < 6; g++) {
+    const y0 = T + g * (hs + gap), mid = y0 + hs / 2, A = hs / 2 * 0.9, re = RE6[g], Y = (v) => mid - v * A;
+    // la meta' buia, a tratteggio (come nelle incisioni); la luce e' la carta
+    x.save(); x.beginPath(); x.rect(X(0), mid, X(NF - 1) - X(0), hs / 2); x.clip();
+    x.strokeStyle = inc + (mini ? '0.16)' : '0.13)'); x.lineWidth = mini ? 0.6 : 0.7;
+    for (let s = X(0) - hs; s < X(NF - 1) + hs; s += mini ? 3 : 4) { x.beginPath(); x.moveTo(s, mid); x.lineTo(s - hs * 0.55, mid + hs / 2); x.stroke(); }
+    x.restore();
+    x.strokeStyle = inc + '0.5)'; x.lineWidth = mini ? 0.6 : 0.8; x.beginPath(); x.moveTo(X(0), mid); x.lineTo(X(NF - 1), mid); x.stroke();
+    x.fillStyle = inc + '0.8)'; x.font = `${mini ? 'italic 8.5px' : 'italic 13px'} Georgia, serif`; x.textAlign = 'right'; x.textBaseline = 'middle';
+    x.fillText(ROMANI[g], L - (mini ? 4 : 10), mid);
+    // il filo: nel colore del film; dove il montaggio taglia, si strappa
+    x.lineWidth = mini ? 1.05 : 1.5; x.lineCap = 'round';
+    for (let k = 1; k < NF; k++) {
+      if (Math.abs(re[k] - re[k - 1]) > 0.3) continue;
+      const ci = inchiostro(k); x.strokeStyle = `rgb(${ci.map((v) => Math.round(v * 215)).join(',')})`;
+      x.beginPath(); x.moveTo(X(k - 1), Y(re[k - 1])); x.lineTo(X(k), Y(re[k])); x.stroke();
+    }
+    // le traversate: un segno breve dove il filo passa la parete
+    x.strokeStyle = inc + '0.85)'; x.lineWidth = mini ? 0.8 : 1;
+    for (let k = 1; k < NF; k++) if (Math.sign(re[k]) !== Math.sign(re[k - 1]) && Math.abs(re[k] - re[k - 1]) < 0.3) {
+      const xk = X(k - 1 + re[k - 1] / (re[k - 1] - re[k])); x.beginPath(); x.moveTo(xk, mid - (mini ? 3 : 6)); x.lineTo(xk, mid + (mini ? 3 : 6)); x.stroke();
+    }
+    // il «noi» e il «solo»: pieno al centro della stanza, vuoto all'infinito
+    for (const f of [F_NOI, F_SOLO]) {
+      const v = re[f], xx = X(f), yy = Y(v), r = mini ? 2 : 3.6; x.beginPath(); x.arc(xx, yy, r, 0, 2 * Math.PI);
+      if (v < 0) { x.fillStyle = inc + '0.95)'; x.fill(); } else { x.fillStyle = mini ? 'rgba(247,242,232,1)' : '#efe7d6'; x.fill(); x.lineWidth = mini ? 0.9 : 1.2; x.strokeStyle = inc + '0.95)'; x.stroke(); }
+    }
+  }
+  // le verticali, sopra tutto, e il fotogramma della distanza massima
+  x.setLineDash(mini ? [1.5, 2] : [2, 3]); x.strokeStyle = inc + '0.42)'; x.lineWidth = mini ? 0.6 : 0.8;
+  for (const f of [F_NOI, F_SOLO]) { x.beginPath(); x.moveTo(X(f), T - (mini ? 2 : 8)); x.lineTo(X(f), H - B + (mini ? 1 : 4)); x.stroke(); }
+  x.setLineDash(mini ? [0.6, 2.4] : [0.8, 3.2]); x.strokeStyle = inc + '0.36)';
+  x.beginPath(); x.moveTo(X(F_MAX), T - (mini ? 1 : 4)); x.lineTo(X(F_MAX), H - B + (mini ? 1 : 4)); x.stroke(); x.setLineDash([]);
+  if (!mini) {
+    x.fillStyle = inc + '0.85)'; x.font = 'italic 13px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    x.fillText('«noi»', X(F_NOI), T - 13); x.fillText('«solo»', X(F_SOLO), T - 13);
+    x.font = 'italic 11.5px Georgia, serif'; x.fillStyle = inc + '0.6)'; x.textAlign = 'left'; x.fillText('scarto massimo', X(F_MAX) + 7, T - 13); x.textAlign = 'center';
+    x.font = '11px Georgia, serif'; x.fillStyle = inc + '0.65)';
+    for (const s of [0, 10, 20, 30, 40, 50, 60, 70]) x.fillText(`${s}″`, X(Math.min(NF - 1, s * FPS)), H - 10);
+  }
+}
+function tavolaSeiGiri() {
+  const fig = document.createElement('figure'), c = document.createElement('canvas'), W = 680, H = 470;
+  disegnaGiri(c, W, H, false); c.style.aspectRatio = `${W} / ${H}`; c.setAttribute('role', 'img');
+  c.setAttribute('aria-label', 'Tavola dei sei giri della relazione fra le bobine');
+  const cap = document.createElement('figcaption');
+  cap.textContent = 'I sei giri del filo. In ogni riga la linea è la parete: sopra la luce, sotto la stanza. Sulle verticali il «noi» e il «solo»: '
+    + 'un punto pieno quando cadono al centro della stanza, vuoto quando cadono all’infinito. I tratti brevi sono le traversate; '
+    + 'sulla verticale punteggiata la relazione tocca la parete e se ne ritrae.';
+  fig.append(c, cap); return fig;
+}
+
+// --- l'indice
+const indice = document.createElement('nav'); indice.id = 't4-indice'; indice.setAttribute('aria-label', 'il testo lungo, sezione per sezione');
+const elenco = document.createElement('ol'), didascalia = document.createElement('div');
+didascalia.className = 'didascalia'; didascalia.setAttribute('aria-hidden', 'true');
+indice.append(didascalia, elenco); document.body.appendChild(indice);
+{
+  let tieni = null;
+  const mostra = (z) => {                                                // sopra i numeri: la parte e il titolo
+    clearTimeout(tieni); didascalia.textContent = '';
+    const p = PARTE(z); if (p) { const b = document.createElement('b'); b.textContent = p; didascalia.appendChild(b); }
+    didascalia.append(document.createTextNode(NUMERO(z) ? `${z.id} · ${z.titolo}` : z.titolo)); didascalia.classList.add('vista');
+  };
+  const nascondi = () => { clearTimeout(tieni); tieni = setTimeout(() => didascalia.classList.remove('vista'), 900); };
+  for (const z of SEZ) {
+    const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('span'), t = document.createElement('span');
+    li.className = 'voce'; if (z.id === '32') b.classList.add('oltre');
+    b.type = 'button'; b.setAttribute('aria-label', NUMERO(z) ? `${z.id}. ${z.titolo}` : z.titolo);   // il titolo lo dice la didascalia
+    n.className = 'n'; n.textContent = NUMERO(z); n.dataset.breve = BREVE[z.id] || ''; t.className = 't'; t.textContent = z.titolo;
+    b.append(n, t); b.addEventListener('click', () => { b.blur(); nascondi(); apriScheda(z.i); });
+    b.addEventListener('pointerenter', () => mostra(z)); b.addEventListener('pointerleave', nascondi);
+    b.addEventListener('focus', () => mostra(z)); b.addEventListener('blur', nascondi);
+    li.appendChild(b); elenco.appendChild(li); z.voceIndice = b;
+  }
+}
+// il riquadro dei numeri (e della musica accanto), da lasciare libero a titoli, cifre e frasi
+let tastiR = null, tastiT = -1;
+function rettTasti() {
+  const ora = performance.now(); if (ora - tastiT < 200 && tastiR) return tastiR; tastiT = ora;
+  // revisione 18/12: non solo i numeri. Un titolo cadeva sulla ghiera («25 · Due proprieta' della sfera») e uno sotto
+  // «indietro» («23 · ...»): si tengono liberi anche la ghiera con la barra e il tasto del percorso coi suoi due compagni
+  tastiR = [];
+  if (document.body.classList.contains('t4-indice')) {
+    const a = elenco.getBoundingClientRect(), m = document.getElementById('musica'), r = m ? m.getBoundingClientRect() : a;
+    tastiR.push([Math.min(a.left, r.left) - 8, Math.min(a.top, r.top) - 8, innerWidth, innerHeight]);
+  }
+  for (const el of [document.getElementById('guida'), bPasso, bIndietro, bRientra]) {
+    if (!el) continue; const b = el.getBoundingClientRect(); if (b.width > 0 && b.height > 0) tastiR.push([b.left - 8, b.top - 8, b.right + 8, b.bottom + 8]);
+  }
+  return tastiR;
+}
+const suTasti = (q) => rettTasti().some((t) => q[0] < t[2] && q[2] > t[0] && q[1] < t[3] && q[3] > t[1]);
+
+// --- la pagina
+const scheda = document.createElement('div'); scheda.id = 't4-lettura';
+scheda.setAttribute('role', 'dialog'); scheda.setAttribute('aria-modal', 'true'); scheda.setAttribute('aria-label', 'una sezione del testo lungo');
+scheda.innerHTML = '<button class="chiudi" aria-label="chiudi" title="chiudi (Esc)">×</button><article class="pagina">'
+  + '<div class="trasparenza" aria-hidden="true"><span>Tu,</span><span>KLEIS per TER</span></div>'
+  + '<div class="cifra" aria-hidden="true"></div><div class="parte"></div><h2></h2><div class="corpo"></div>'
+  + '<p class="accanto"></p><nav class="passi"><button class="prec"></button><button class="succ"></button></nav><div class="coda"></div></article>';
+document.body.appendChild(scheda);
 let corrente = -1;
 const qs = (s) => scheda.querySelector(s);
 qs('.chiudi').addEventListener('click', () => chiudiScheda());
 qs('.prec').addEventListener('click', () => apriScheda(corrente - 1));
 qs('.succ').addEventListener('click', () => apriScheda(corrente + 1));
-function apriScheda(i) {
-  if (i < 0 || i >= SEZ.length) return;
-  corrente = i; FACCE_M.uniforms.cor.value = i; const z = SEZ[i];
-  qs('.parte').textContent = z.parte && z.parte !== z.titolo ? z.parte : '';
-  qs('h2').textContent = /^\d+$/.test(z.id) ? `${z.id}. ${z.titolo}` : z.titolo;
-  const corpo = qs('.corpo'); corpo.innerHTML = '';
-  for (const b of z.blocchi || []) {
-    const el = document.createElement(b.t === 'sotto' ? 'div' : 'p'); el.className = b.t === 'p' ? '' : b.t;
-    // «^Σ» nel testo e' l'esponente di ℓ (ℓ^Σ, come nella pagina): nodi di testo e <sup>, mai HTML dal file
-    for (const pz of String(b.x || '').split(/(\^Σ)/)) {
-      if (pz === '^Σ') { const s = document.createElement('sup'); s.textContent = 'Σ'; el.appendChild(s); } else if (pz) el.appendChild(document.createTextNode(pz));
-    }
-    corpo.appendChild(el);
-  }
-  infografica(z, corpo);
-  qs('.prec').disabled = i === 0; qs('.succ').disabled = i === SEZ.length - 1;
-  scheda.scrollTop = 0; scheda.classList.add('aperta');
-  if (st4.modo === 'fuori' && z.Y) {                                    // la cella viene davanti: ci si gira verso il suo seme
-    const p = new THREE.Vector3(); suCarta(z.Y, p); const r = p.sub(SCw);
-    st4.verso = { az: Math.atan2(r.x, r.z), el: THREE.MathUtils.clamp(Math.asin(r.y / Math.max(r.length(), 1e-6)) * 0.8, -1.2, 1.2) };
+scheda.tabIndex = -1;                                                    // un clic nel testo lascia il fuoco nella pagina
+scheda.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft' && corrente > 0 && !e.altKey) { e.preventDefault(); apriScheda(corrente - 1); }
+  else if (e.key === 'ArrowRight' && corrente < SEZ.length - 1 && !e.altKey) { e.preventDefault(); apriScheda(corrente + 1); }
+  e.stopPropagation();                                                   // ad app.js (spazio = pausa, frecce = passi) non arrivano
+});
+indice.addEventListener('keydown', (e) => { if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation(); });
+function testoIn(el, s) {                                               // «^Σ» e' l'esponente di ℓ: nodi di testo e <sup>, mai HTML dal file
+  for (const pz of String(s || '').split(/(\^Σ)/)) {
+    if (pz === '^Σ') { const u = document.createElement('sup'); u.textContent = 'Σ'; el.appendChild(u); } else if (pz) el.appendChild(document.createTextNode(pz));
   }
 }
-function chiudiScheda() { scheda.classList.remove('aperta'); corrente = -1; FACCE_M.uniforms.cor.value = -1; }
+const etichettaDi = (z) => (NUMERO(z) ? `${z.id} · ${z.titolo}` : z.titolo);
+function riempi(i) {
+  const z = SEZ[i], P = qs('.pagina');
+  P.classList.toggle('oltre', z.id === '32'); P.style.paddingTop = ''; qs('.coda').style.height = '0px';
+  qs('.cifra').textContent = NUMERO(z); qs('.parte').textContent = PARTE(z); qs('h2').textContent = z.titolo;
+  const corpo = qs('.corpo'); corpo.innerHTML = '';
+  let tavola = false;
+  for (const b of z.blocchi || []) {
+    if (b.t === 'tavola') { corpo.appendChild(tavolaSeiGiri()); tavola = true; continue; }
+    const el = document.createElement(b.t === 'sotto' ? 'h3' : 'p'); if (b.t !== 'p' && b.t !== 'sotto') el.className = b.t;
+    const altro = CERNIERE[z.id];
+    if (b.t === 'cit' && altro && String(b.x).includes(FRASE_CERNIERA)) {
+      // la frase che la 13 e la 31 hanno in comune: ci si passa attraverso (non un collegamento: la frase resta ferma)
+      el.classList.add('cerniera');
+      const m = document.createElement('span'); m.className = 'margine'; m.setAttribute('aria-hidden', 'true'); m.textContent = altro;
+      const f = document.createElement('span'); f.className = 'frase'; f.tabIndex = 0; f.setAttribute('role', 'link');
+      f.title = `la stessa frase, nella sezione ${altro}`; f.setAttribute('aria-label', `${FRASE_CERNIERA} La stessa frase, nella sezione ${altro}`);
+      f.innerHTML = '«<span class="w1">Tu</span>, mi hai ridotto a <span class="w2">un tu</span> e quindi a un altro io.»';
+      f.querySelector(z.id === '13' ? '.w1' : '.w2').classList.add('acc');
+      const va = () => attraversaFrase(altro);
+      f.addEventListener('click', va); f.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); va(); } });
+      el.append(m, f);
+    } else testoIn(el, b.x);
+    corpo.appendChild(el);
+  }
+  if (!tavola) infografica(z, corpo);
+  // accanto, nell'ipersfera: le sezioni che hanno una faccia in comune con questa
+  const acc = qs('.accanto'); acc.innerHTML = '';
+  const vic = [...ADIACENTI[i]].sort((a, b) => a - b);
+  if (vic.length) {
+    acc.appendChild(document.createTextNode('Nell’ipersfera confina con '));
+    vic.forEach((j, k) => {
+      const w = SEZ[j], b = document.createElement('button'); b.type = 'button'; b.title = etichettaDi(w);
+      b.textContent = NUMERO(w) || (w.id === 'prologo' ? 'il Prologo' : 'i Riferimenti'); b.addEventListener('click', () => apriScheda(j));
+      if (k > 0) acc.appendChild(document.createTextNode(k === vic.length - 1 ? ' e ' : ', '));
+      acc.appendChild(b);
+    });
+    acc.appendChild(document.createTextNode('.'));
+  }
+  const pr = qs('.prec'), su = qs('.succ');
+  pr.disabled = i === 0; su.disabled = i === SEZ.length - 1;
+  pr.textContent = i > 0 ? `‹ ${etichettaDi(SEZ[i - 1])}` : ''; su.textContent = i < SEZ.length - 1 ? `${etichettaDi(SEZ[i + 1])} ›` : '';
+}
+function segna(i) {
+  LETTI[i] = 1; for (const z of SEZ) if (z.voceIndice) { z.voceIndice.classList.toggle('corrente', z.i === i); if (LETTI[z.i]) z.voceIndice.classList.add('letta'); }
+}
+const _camV = new THREE.PerspectiveCamera(), _oV = new THREE.Vector3(), _dV = new THREE.Vector3();
+function volgiti(i) {                                                    // la cella viene davanti
+  const z = SEZ[i]; if (st4.modo !== 'fuori' || !z || !z.Y || st4.ritorno) return;
+  // girando attorno alla stanza si cerca il punto da cui la membrana della cella si vede meglio: accanto alla stanza, che non
+  // la copra, ne' minuscola ne' sterminata, verso il centro dello schermo. Le celle lontane, ingrandite dalla carta,
+  // chiedono di allontanarsi; quelle accanto alla parete, di accostarsi
+  const p = new THREE.Vector3(); suCarta(z.Y, p); const r = p.sub(MIRA), rr = r.length() / SR, lato = (z.rho || 0.25) * (1 + rr * rr);
+  const az0 = Math.atan2(r.x, r.z), el0 = Math.asin(r.y / Math.max(r.length(), 1e-6)), d0 = rr + 1.6 * lato;
+  let scelta = { az: az0 + 0.6, el: THREE.MathUtils.clamp(el0, -1.3, 1.3), dist: THREE.MathUtils.clamp(d0, 1.65, 9) * SR };
+  if (z.vtx) {
+    const W = innerWidth, H = innerHeight, tanM = Math.tan(camera.fov * Math.PI / 360);
+    const xMax = W - 10;
+    _camV.copy(camera); let bs = 0;
+    for (const da of [0.3, -0.3, 0.65, -0.65, 1, -1, 1.4, -1.4]) for (const de of [0, 0.3, -0.3]) for (const k of [0.75, 1.1, 1.6]) {
+      const az = az0 + da, el = THREE.MathUtils.clamp(el0 + de, -1.3, 1.3), dist = THREE.MathUtils.clamp(d0 * k, 1.65, 9) * SR;
+      _camV.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(dist).add(MIRA);
+      guardaVerso(_camV.position, MIRA, _camV.quaternion); _camV.updateMatrixWorld(true);
+      const o = _oV.copy(_camV.position).sub(SCw), c0 = o.lengthSq() - SR * SR;
+      const nascosto = (q, d) => { const b = o.dot(_dV.copy(q).sub(_camV.position).divideScalar(d)), h = b * b - c0; return h > 0 && -b - Math.sqrt(h) > 0 && -b - Math.sqrt(h) < d; };
+      _w4.copy(SCw).project(_camV);
+      const sx = (_w4.x + 1) * W / 2, sy = (1 - _w4.y) * H / 2, sr = H / 2 * Math.tan(Math.asin(Math.min(0.999, SR / Math.sqrt(c0 + SR * SR)))) / tanM + 14;
+      const v = doveSiVede(z, W, H, nascosto, (q) => Math.hypot(q[0] - sx, q[1] - sy) < sr || suTasti(q), 10, xMax, _camV);
+      if (!v) continue;
+      const s = Math.min(1, v.fitto * 4) * (1 - liscio((v.r - 0.3) / 0.8)) * liscio((v.ampio - 30) / 40) * (1 - 0.7 * liscio((v.ampio - 300) / 200));
+      if (s > bs) { bs = s; scelta = { az, el, dist }; }
+    }
+  }
+  st4.verso = scelta;
+}
+function origineCella(i) {                                               // dove sta la cella sullo schermo (o il centro)
+  const z = SEZ[i], c = [innerWidth / 2, innerHeight / 2]; if (!z || !z.Y) return c;
+  if (z.vis) return [z.vis.x, z.vis.y];                                  // la parte della membrana che si vede
+  const p = new THREE.Vector3(); if (suCarta(z.Y, p) < 0.02) return c;
+  p.project(camera); if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return c;
+  return [(p.x + 1) * innerWidth / 2, (1 - p.y) * innerHeight / 2];
+}
+function apriScheda(i) {
+  if (i < 0 || i >= SEZ.length) return;
+  const giaAperta = scheda.classList.contains('aperta');
+  if (!giaAperta) { const [ox, oy] = origineCella(i); scheda.style.setProperty('--ox', `${ox}px`); scheda.style.setProperty('--oy', `${oy}px`); }
+  corrente = i; FACCE_M.uniforms.cor.value = i;
+  riempi(i); segna(i); volgiti(i);
+  scheda.scrollTop = 0;
+  if (!giaAperta) { scheda.classList.add('aperta'); qs('.chiudi').focus({ preventScroll: true }); }
+}
+function chiudiScheda() {
+  if (!scheda.classList.contains('aperta')) { corrente = -1; FACCE_M.uniforms.cor.value = -1; return; }
+  if (corrente >= 0) { ULTIMA = corrente; const [ox, oy] = origineCella(corrente); scheda.style.setProperty('--ox', `${ox}px`); scheda.style.setProperty('--oy', `${oy}px`); }
+  scheda.classList.remove('aperta'); corrente = -1; FACCE_M.uniforms.cor.value = -1;
+  for (const z of SEZ) if (z.voceIndice) z.voceIndice.classList.remove('corrente');
+}
+// attraverso la frase: resta ferma, il testo cambia attorno a lei; l'accento scivola dal «Tu» a «un tu» (o all'inverso)
+function attraversaFrase(idA) {
+  const iA = SEZ.findIndex((z) => z.id === idA); if (iA < 0) return;
+  const P = qs('.pagina'), f0 = P.querySelector('.cerniera .frase'); if (!f0) { apriScheda(iA); return; }
+  const y0 = f0.getBoundingClientRect().top, prima = f0.querySelector('.acc') && f0.querySelector('.acc').classList.contains('w1') ? 'w1' : 'w2';
+  const fai = () => {
+    corrente = iA; FACCE_M.uniforms.cor.value = iA; riempi(iA); segna(iA); volgiti(iA);
+    const f1 = P.querySelector('.cerniera .frase');
+    if (f1) {
+      let d = f1.getBoundingClientRect().top - y0, s = scheda.scrollTop + d;
+      if (s < 0) { P.style.paddingTop = `calc(9vh + ${-s}px)`; s = 0; }
+      const max = scheda.scrollHeight - scheda.clientHeight; if (s > max) qs('.coda').style.height = `${s - max}px`;
+      scheda.scrollTop = s;
+      const dopo = f1.querySelector('.acc'); const poi = dopo && dopo.classList.contains('w1') ? 'w1' : 'w2';
+      if (dopo && poi !== prima) {                                       // l'accento parte da dov'era e scivola
+        const da = f1.querySelector(`.${prima}`); dopo.classList.remove('acc'); da.classList.add('acc');
+        void f1.offsetWidth; da.classList.remove('acc'); dopo.classList.add('acc');
+      }
+      f1.focus({ preventScroll: true });
+    }
+    void P.offsetWidth; P.classList.remove('svanisce');                  // il resto della pagina torna, per gradi
+  };
+  if (RIDUCI()) { fai(); return; }
+  P.classList.add('svanisce'); setTimeout(fai, 470);
+}
 // una sola infografica, coi dati della pagina: dove sta nella relazione fra le bobine il punto del film di cui la sezione
-// parla (ancore verificate nel bozzetto del 17/12); per le altre, il giro intero della relazione
-const ANCORA = { prologo: 157, '2': 404, '4': 422, '8': 857, '9': 1749, '10': 740, '12': 4, '13': 1470, '28': 234, '31': 1694, '32': 690 };
+// parla (ancore verificate nel bozzetto del 17/12); per le altre, il primo giro intero. La 32 ha la tavola dei sei giri
+const ANCORA = { prologo: 157, '2': 404, '4': 422, '8': 857, '9': 1749, '10': 740, '12': 4, '13': 1470, '28': 234, '31': 1694 };
 function infografica(z, corpo) {
   const f = ANCORA[z.id] ?? null, fig = document.createElement('figure'), c = document.createElement('canvas'), W = 680, H = 210;
   c.width = W * 2; c.height = H * 2; const x = c.getContext('2d'); x.scale(2, 2);
-  // lo stesso giro della scena alla prima visione (giro 0): prima del «noi» la relazione e' la coda del ciclo, come in scena
-  const re = new Float32Array(NF); for (let k = 0; k < NF; k++) { qRel(k - INIZIO, _q); re[k] = _q[3]; }
-  x.fillStyle = '#f2ebdd'; x.fillRect(0, 0, W, H);
-  const y0 = 24, hh = H - 64, Y = (v) => y0 + (1 - (v + 1) / 2) * hh, X = (k) => 34 + k / (NF - 1) * (W - 54);
-  x.fillStyle = 'rgba(60,40,20,0.08)'; x.fillRect(X(0), Y(0), X(NF - 1) - X(0), Y(-1) - Y(0));
-  x.strokeStyle = 'rgba(40,30,20,0.35)'; x.lineWidth = 0.8; x.beginPath(); x.moveTo(X(0), Y(0)); x.lineTo(X(NF - 1), Y(0)); x.stroke();
-  for (let k = 1; k < NF; k++) { const ci = inchiostro(k); x.strokeStyle = `rgb(${ci.map((v) => Math.round(v * 255)).join(',')})`; x.lineWidth = 2;
+  const re = RE6[0];
+  x.fillStyle = '#efe7d6'; x.fillRect(0, 0, W, H);
+  const y0 = 24, hh = H - 64, Y = (v) => y0 + (1 - (v + 1) / 2) * hh, X = (k) => 58 + k / (NF - 1) * (W - 78);
+  x.save(); x.beginPath(); x.rect(X(0), Y(0), X(NF - 1) - X(0), Y(-1) - Y(0)); x.clip();
+  x.strokeStyle = 'rgba(46,34,22,0.12)'; x.lineWidth = 0.7;
+  for (let s = X(0) - hh; s < X(NF - 1) + hh; s += 4) { x.beginPath(); x.moveTo(s, Y(0)); x.lineTo(s - hh * 0.3, Y(-1)); x.stroke(); }
+  x.restore();
+  x.strokeStyle = 'rgba(40,30,20,0.45)'; x.lineWidth = 0.8; x.beginPath(); x.moveTo(X(0), Y(0)); x.lineTo(X(NF - 1), Y(0)); x.stroke();
+  x.lineWidth = 2; x.lineCap = 'round';
+  for (let k = 1; k < NF; k++) { if (Math.abs(re[k] - re[k - 1]) > 0.3) continue; const ci = inchiostro(k); x.strokeStyle = `rgb(${ci.map((v) => Math.round(v * 215)).join(',')})`;
     x.beginPath(); x.moveTo(X(k - 1), Y(re[k - 1])); x.lineTo(X(k), Y(re[k])); x.stroke(); }
-  x.font = '12px Georgia, serif'; x.fillStyle = '#54473a';
-  x.fillText('«solo»', 2, Y(1) + 4); x.fillText('parete', 2, Y(0) + 4); x.fillText('«noi»', 2, Y(-1) + 4);
-  for (const s of [0, 10, 20, 30, 40, 50, 60, 70]) { x.fillText(`${s}s`, X(s * FPS) - 8, H - 22); }
+  x.font = 'italic 12px Georgia, serif'; x.fillStyle = '#54473a'; x.textBaseline = 'middle';
+  x.fillText('lontano', 2, Y(1)); x.fillText('parete', 2, Y(0)); x.fillText('centro', 2, Y(-1));
+  x.textBaseline = 'alphabetic'; x.font = '11px Georgia, serif';
+  for (const s of [0, 10, 20, 30, 40, 50, 60, 70]) x.fillText(`${s}″`, X(Math.min(NF - 1, s * FPS)) - 6, H - 22);
   if (f != null) {
     x.strokeStyle = '#11141a'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(X(f), y0 - 6); x.lineTo(X(f), Y(-1) + 4); x.stroke();
     x.beginPath(); x.arc(X(f), Y(re[f]), 4.5, 0, 2 * Math.PI); x.fillStyle = '#11141a'; x.fill();
   }
   const cap = document.createElement('figcaption');
-  cap.textContent = f != null ? `Il primo giro del film: quanto le due bobine sono vicine al «noi» (in basso) o al «solo» (in alto). Sopra la linea della parete la relazione è fuori, nella luce. Il punto: ${(f / FPS).toFixed(1)} s, il momento di cui parla questa sezione.`
-    : 'Il primo giro del film: quanto le due bobine sono vicine al «noi» (in basso) o al «solo» (in alto). Sopra la linea della parete la relazione è fuori, nella luce.';
+  const base = 'Il primo giro della relazione fra le bobine. In basso il centro della stanza, dove le due immagini coincidono; in alto il punto più lontano della luce, dove coincidono dopo un giro intero; la riga è la parete.';
+  cap.textContent = f != null ? `${base} Il punto: ${(f / FPS).toFixed(1).replace('.', ',')} secondi, il momento di cui parla questa sezione.` : base;
   fig.append(c, cap); corpo.appendChild(fig);
 }
 function cliccaEtichetta(px, py, giu) {
+  const v = VOCE.r;                                                      // la voce di una cella vicina si tocca come un titolo
+  if (VOCE.z && VOCE.op > 0.3 && v && px >= v[0] && px <= v[2] && py >= v[1] && py <= v[3]) { if (giu) apriScheda(VOCE.z.i); return true; }
   for (const z of SEZ) if (z.r && z.op > 0.3 && px >= z.r[0] && px <= z.r[2] && py >= z.r[1] && py <= z.r[3]) { if (giu) apriScheda(z.i); return true; }
   return false;
 }
 function cursore(px, py) { cv.style.cursor = cliccaEtichetta(px, py, false) ? 'pointer' : ''; }
 const _mq = new THREE.Vector3(), _mo = new THREE.Vector3(), _md = new THREE.Vector3(), _mg = new THREE.Vector3();
+const TITOLI_LUCE = false;
 function etichette(dt) {
   const vedi = (st4.modo === 'fuori' || st4.modo === 'occhi') && SEZ[0].sp, sm = dt > 0 ? 1 - Math.exp(-dt / 0.2) : 1;
   if (!SEZ[0].sp) return;
-  if (!vedi) { for (const z of SEZ) { z.r = null; z.op += (0 - z.op) * sm; z.sp.material.opacity = z.op; z.sp.visible = z.op > 0.01; } return; }
+  if (!vedi) { for (const z of SEZ) { z.r = null; z.op += (0 - z.op) * sm; z.sp.material.opacity = z.op; z.sp.visible = z.op > 0.01; } spegniMembrane(sm); return; }
   const tanM = Math.tan(camera.fov * Math.PI / 360), messi = [];
+  // i titoli lasciano il posto alla cifra, alla voce e alle frasi di confine che si stanno leggendo
+  if (VOCE.el) {
+    if (VOCE.cop > 0.1) messi.push([VOCE.cx - VOCE.cl * VOCE.cpx, VOCE.cy - 0.62 * VOCE.cpx, VOCE.cx + VOCE.cl * VOCE.cpx, VOCE.cy + 0.55 * VOCE.cpx]);
+    if (VOCE.op > 0.1 && VOCE.rv) messi.push(VOCE.rv);
+    for (const c of CONFINI) if (c.op > 0.1 && c.rr) messi.push(c.rr);
+  }
   const o = _mo.copy(camera.position).sub(SCw), c0 = o.lengthSq() - SR * SR;
   const nascosto = (p, d) => {                                           // dietro la stanza buia, da fuori: non si legge
     if (c0 <= 0) return false; const b = o.dot(_md.copy(p).sub(camera.position).divideScalar(d)), h = b * b - c0;
@@ -1381,7 +2307,7 @@ function etichette(dt) {
   // 18/12 («i titoli interferiscono con la visione»): meno titoli e piu' piccoli; mai sopra la stanza, che da fuori e'
   // cio' che si guarda; mentre l'ipersfera ruota o si cammina resta solo quello della sezione aperta
   const scala = Math.max(0.6, Math.min(1, 1.15 * Math.min(innerWidth / 1280, innerHeight / 720))), tetto = scala < 0.8 ? 3 : 4;   // telefono: piu' piccoli, meno
-  const inMoto = !!st4.quarta || st4.modo === 'occhi';
+  const inMoto = !!st4.quarta || !!st4.hopf || !!st4.ritorno || st4.modo === 'occhi';
   let sx = 0, sy = 0, sr = -1;                                          // il disco della stanza sullo schermo, da fuori
   if (c0 > 0) {
     _mq.copy(SCw).project(camera);
@@ -1399,29 +2325,233 @@ function etichette(dt) {
     _mq.copy(_mg).project(camera); gola.push([(_mq.x + 1) * innerWidth / 2, (1 - _mq.y) * innerHeight / 2, 0.85 * rad / pr * innerHeight / 2 / tanM + 6]);
   }
   const suGola = (r) => gola.some(([gx, gy, gr]) => Math.hypot(Math.max(r[0] - gx, 0, gx - r[2]), Math.max(r[1] - gy, 0, gy - r[3])) < gr);
-  // con i contatori accesi i titoli restano fra i due pannelli (larghi al piu' un quarto dello schermo, 3/10 sotto i 900 px)
-  const bC = document.getElementById('contatori'), latoC = bC && !bC.classList.contains('spento') ? 20 + (innerWidth < 900 ? 0.3 : 0.25) * innerWidth : 10;
+  // con i contatori accesi i titoli restano fra i due pannelli (larghi al piu' un quarto dello schermo, 3/10 sotto i 900 px).
+  // 18/12 notte («i nomi delle sezioni si notano troppo poco»): nella luce i contatori non ci sono, e i titoli tenevano
+  // libera meta' dello schermo per niente; ora a destra lasciano libero solo l'indice
+  const bC = document.getElementById('contatori'), cont = bC && !bC.classList.contains('spento') && gLuce < 0.3;
+  const latoC = cont ? 20 + (innerWidth < 900 ? 0.3 : 0.25) * innerWidth : 10;
+  const latoD = latoC;                                                   // i numeri in basso a destra si scansano come la stanza
   for (const { z, den, d } of ord) {
     // profondita', non distanza: ai bordi il titolo misura sullo schermo esattamente il riquadro che si controlla
     const pr = Math.max(0.05, -_mq.copy(z.sp.position).applyMatrix4(camera.matrixWorldInverse).z);
     const px = (z.i === corrente ? 17 : 13) * scala, h = 1.6 * px * 2 * pr * tanM / innerHeight; z.sp.scale.set(h * z.asp, h, 1);
     _mq.copy(z.sp.position).project(camera); let r = null;
-    if (den > 0.02 && d > 0.6 && _mq.z < 1 && Math.abs(_mq.x) < 1.1 && Math.abs(_mq.y) < 1.1 && d < 26 * SR && (z.i === corrente || (!inMoto && quanti < tetto)) && !nascosto(z.sp.position, d)) {
+    // 18/12 notte, l'autore: «togli … i titoli ai numeri che appaiono nell'ipersfera». Nella luce non si scrive piu'
+    // nessun titolo; le sezioni si aprono dai numeri in basso a destra
+    if (TITOLI_LUCE && den > 0.02 && d > 0.6 && _mq.z < 1 && Math.abs(_mq.x) < 1.1 && Math.abs(_mq.y) < 1.1 && d < 26 * SR && (z.i === corrente || (!inMoto && quanti < tetto))
+        && !(z === VOCE.z && VOCE.op > 0.05) && !nascosto(z.sp.position, d)) {
       const x = (_mq.x + 1) * innerWidth / 2, y = (1 - _mq.y) * innerHeight / 2;
       r = [x - px * 0.9, y - px * 0.8, x + 1.6 * px * z.asp * (1 - z.ax), y + px * 0.8];
-      // un titolo si mostra solo intero: mai tagliato dal bordo o dalla scheda aperta
-      const xMax = innerWidth - (scheda.classList.contains('aperta') ? scheda.getBoundingClientRect().width : 0) - 10;
-      if (r[0] < latoC || r[1] < 10 || r[2] > Math.min(xMax, innerWidth - latoC) || r[3] > innerHeight - 10) r = null;
-      else if (z.i !== corrente && (suStanza(r) || suGola(r))) r = null;
+      // un titolo si mostra solo intero: mai tagliato dal bordo, dall'indice o dalla pagina aperta
+      const xMax = scheda.classList.contains('aperta') ? -1 : innerWidth - latoD;
+      if (r[0] < latoC || r[1] < 10 || r[2] > xMax || r[3] > innerHeight - 10) r = null;
+      else if (suTasti(r) || (z.i !== corrente && (suStanza(r) || suGola(r)))) r = null;
       else if (messi.some((m) => r[0] < m[2] + 4 && r[2] > m[0] - 4 && r[1] < m[3] + 2 && r[3] > m[1] - 2)) r = null; else { messi.push(r); quanti++; }
     }
     const op = !r ? 0 : (corrente >= 0 && z.i !== corrente ? 0.55 : 1) * liscio((26 * SR - d) / (8 * SR)) * chiaro;
     z.op += (op - z.op) * sm; z.sp.material.opacity = z.op; z.sp.visible = z.op > 0.01; z.r = r;
   }
+  membrane(sm, inMoto, chiaro, nascosto, (r) => suStanza(r) || suGola(r) || suTasti(r), tanM, latoC, innerWidth - latoD);
+}
+
+// ------------------------------------------------------------------ le membrane scritte (prova su sei sezioni)
+// Codex, 18/12 («membrane scritte»), rivisto: da lontano una cifra grande incisa nella membrana, a tratteggio come il
+// resto della tavola, scelta dall'inquadratura (una sola alla volta, mai mentre ci si muove); avvicinandosi, al posto del
+// titolo, il titolo e una frase della sezione scelta a mano; entrando, la pagina. Le facce che due sezioni hanno in comune
+// portano, dove il testo lo chiede, una frase: fra la 13 e la 31 quella che entrambe citano (dal lato della 13 l'accento
+// cade sul «Tu», dal lato della 31 su «un tu»), fra la 1 e la 32 quella che chiude la 32 (dal lato della 1, «Si esce dalla
+// stanza», da quello della 32 «mai usciti dall'ipersfera»). Prova su 1, 8, 13, 28, 31, 32: le altre restano come prima.
+// Testo piano, mai curvo: la frase sta dove sta la faccia, rivolta a chi guarda.
+const PROVA = ['1', '8', '13', '28', '31', '32'];
+const CIT_PROVA = {
+  '1': 'Dove il nostro corpo ha fatto ombra, la parete rimane per qualche tempo più scura.',
+  '8': 'Da che parte si trova il film?',
+  '13': 'Basta lo spazio di una frase perché la stessa parola passi dall’uno all’altro.',
+  '28': 'Dove finisce, allora, il primo «Solo tu»?',
+  '31': 'Noi, forse, siamo altrove.',
+  '32': 'Nella stanza, intanto, il film ha detto sei volte le stesse parole.',
+};
+const VOCE = { el: null, z: null, op: 0, r: null, w: 0, h: 0 };
+const CONFINI = [
+  { a: '13', b: '31', frase: '«Tu, mi hai ridotto a un tu e quindi a un altro io.»', acc: { '13': 'Tu', '31': 'un tu' } },
+  { a: '1', b: '32', frase: '«Si esce dalla stanza per scoprire di non essere mai usciti dall’ipersfera.»', acc: { '1': 'Si esce dalla stanza', '32': 'mai usciti dall’ipersfera' } },
+];
+const INK_B = B0c.map((v) => Math.round(255 * Math.max(0, 1 - (1 - v) * 2.2) * 0.5));   // l'inchiostro blu dei contorni
+{
+  const ink = (a) => `rgba(${INK_B.join(',')},${a})`, st = document.createElement('style');
+  st.textContent = `.t4-cifra { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; opacity: 0; will-change: transform, opacity;
+    font: 110px/0.84 Georgia, 'Times New Roman', serif; color: transparent; white-space: nowrap;
+    background: repeating-linear-gradient(118deg, ${ink(0.9)} 0 1.5px, ${ink(0)} 1.5px 3.4px), repeating-linear-gradient(28deg, ${ink(0.4)} 0 0.9px, ${ink(0)} 0.9px 4.6px);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 1.2px ${ink(0.9)};
+    text-shadow: 0 0 2px rgba(246, 239, 225, 0.95), 0 0 9px rgba(246, 239, 225, 0.85), 0 0 26px rgba(246, 239, 225, 0.6); }`;
+  document.head.appendChild(st);
+}
+function frasConAccento(el, frase, acc) {
+  el.textContent = ''; const k = acc ? frase.indexOf(acc) : -1;
+  if (k < 0) { el.textContent = frase; return; }
+  const s = document.createElement('span'); s.className = 'acc'; s.textContent = frase.slice(k, k + acc.length);
+  el.append(document.createTextNode(frase.slice(0, k)), s, document.createTextNode(frase.slice(k + acc.length)));
+}
+const d4 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+function preparaMembrane(F, FC) {
+  for (let t = 0; t < FC.length / 2; t++) { const a = FC[2 * t], b = FC[2 * t + 1]; if (a !== b) { ADIACENTI[a].add(b); ADIACENTI[b].add(a); } }
+  for (const z of SEZ) { let m = Math.PI; for (const j of ADIACENTI[z.i]) m = Math.min(m, Math.acos(Math.min(1, Math.max(-1, d4(z.Y, SEZ[j].Y))))); z.rho = 0.5 * m; }
+  TU4.adiacenze = SEZ.reduce((t, z) => t + ADIACENTI[z.i].size, 0) / 2;
+  for (const c of CONFINI) {
+    c.ia = SEZ.findIndex((z) => z.id === c.a); c.ib = SEZ.findIndex((z) => z.id === c.b);
+    const s = [0, 0, 0, 0], cv = []; let nt = 0;
+    for (let t = 0; t < FC.length / 2; t++) {
+      const a = FC[2 * t], b = FC[2 * t + 1]; if (!((a === c.ia && b === c.ib) || (a === c.ib && b === c.ia))) continue;
+      for (let v = 0; v < 3; v++) for (let r = 0; r < 4; r++) s[r] += F[(3 * t + v) * 4 + r]; nt++;
+      if (cv.length < 4 * 400) for (let r = 0; r < 4; r++) cv.push((F[(3 * t) * 4 + r] + F[(3 * t + 1) * 4 + r] + F[(3 * t + 2) * 4 + r]) / 3);
+    }
+    c.facce = nt; if (!nt) { c.Y = null; continue; }
+    const l = Math.hypot(...s); c.Y = s.map((x) => x / l); c.vtx = new Float32Array(cv);   // la faccia stessa, per sapere dove si vede
+    c.el = document.createElement('div'); c.el.className = 't4-confine'; c.el.setAttribute('aria-hidden', 'true'); document.body.appendChild(c.el);
+    c.lato = null; c.op = 0; c.pos = new THREE.Vector3(); c.w = 0; c.h = 0;
+  }
+  // di ogni cella si tiene un campione delle sue facce: la membrana stessa, per sapere dove si vede (l'indice la inquadra;
+  // le cifre e le voci restano alle sei di prova)
+  const prova = new Map(SEZ.map((z) => [z.i, []]));
+  for (const z of SEZ) z.prova = PROVA.includes(z.id);
+  for (let t = 0; t < FC.length / 2; t++) for (const i of [FC[2 * t], FC[2 * t + 1]]) if (prova.has(i)) prova.get(i).push(t);
+  for (const [i, tt] of prova) {
+    if (!tt.length) continue;
+    const passo = Math.max(1, Math.floor(tt.length / 150)), v = [];
+    for (let k = 0; k < tt.length; k += passo) { const t = tt[k]; for (let r = 0; r < 4; r++) v.push((F[(3 * t) * 4 + r] + F[(3 * t + 1) * 4 + r] + F[(3 * t + 2) * 4 + r]) / 3); }
+    SEZ[i].vtx = new Float32Array(v);
+  }
+  VOCE.cifra = document.createElement('div'); VOCE.cifra.className = 't4-cifra'; VOCE.cifra.setAttribute('aria-hidden', 'true'); document.body.appendChild(VOCE.cifra);
+  VOCE.el = document.createElement('div'); VOCE.el.className = 't4-voce'; VOCE.el.setAttribute('aria-hidden', 'true'); document.body.appendChild(VOCE.el);
+  Object.assign(VOCE, { cz: null, cop: 0, cx: 0, cy: 0, cpx: 110, tVis: 0 });
+}
+function spegniMembrane(sm) {
+  if (!VOCE.el) return;
+  VOCE.cop += (0 - VOCE.cop) * sm; VOCE.cifra.style.opacity = VOCE.cop.toFixed(3);
+  VOCE.op += (0 - VOCE.op) * sm; VOCE.el.style.opacity = VOCE.op.toFixed(3); VOCE.r = null;
+  for (const c of CONFINI) if (c.el) { c.op += (0 - c.op) * sm; c.el.style.opacity = c.op.toFixed(3); }
+}
+const _w4 = new THREE.Vector3(), _y4 = [0, 0, 0, 0], _px = new Float32Array(2 * 512), GX = 12, GY = 7, _gr = new Uint16Array(GX * GY);
+// dove si vede la membrana di una cella: i punti del campione che cadono sullo schermo, davanti, fuori dalla stanza, dal
+// corridoio, dall'indice e dai tasti. Le celle accanto alla parete avvolgono la stanza (la media cadrebbe sulla stanza):
+// la cifra va dove la membrana visibile e' piu' fitta; la dispersione di tutti i punti dice quanto la cella e' grande
+function doveSiVede(z, W, H, nascosto, ingombra, xMin, xMax, cam = camera) {
+  const v = z.vtx, N = Math.min(v.length / 4, 512); let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0;
+  _gr.fill(0);
+  for (let k = 0; k < N; k++) {
+    _y4[0] = v[4 * k]; _y4[1] = v[4 * k + 1]; _y4[2] = v[4 * k + 2]; _y4[3] = v[4 * k + 3];
+    if (suCarta(_y4, _w4) < 0.02) continue;
+    if (nascosto(_w4, _w4.distanceTo(cam.position))) continue;
+    _w4.project(cam); if (_w4.z > 1 || _w4.z < -1) continue;
+    const x = (_w4.x + 1) * W / 2, y = (1 - _w4.y) * H / 2;
+    if (x < xMin + 20 || x > xMax - 20 || y < 24 || y > H - 110 || ingombra([x, y, x, y])) continue;
+    _px[2 * n] = x; _px[2 * n + 1] = y; _gr[Math.min(GY - 1, Math.floor(y / H * GY)) * GX + Math.min(GX - 1, Math.floor(x / W * GX))]++;
+    n++; sx += x; sy += y; sxx += x * x; syy += y * y;
+  }
+  if (n < 5) return null;
+  let bg = 0, bc = -1;                                                    // il riquadro (3 x 3 caselle) piu' fitto
+  for (let gy = 0; gy < GY; gy++) for (let gx = 0; gx < GX; gx++) {
+    let c = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = gx + i, b = gy + j; if (a >= 0 && a < GX && b >= 0 && b < GY) c += _gr[b * GX + a]; }
+    if (c > bc) { bc = c; bg = gy * GX + gx; }
+  }
+  const cx = ((bg % GX) + 0.5) * W / GX, cy = (Math.floor(bg / GX) + 0.5) * H / GY;
+  let m = 0, ax = 0, ay = 0;
+  for (let k = 0; k < n; k++) { const x = _px[2 * k], y = _px[2 * k + 1]; if (Math.abs(x - cx) <= 1.5 * W / GX && Math.abs(y - cy) <= 1.5 * H / GY) { ax += x; ay += y; m++; } }
+  const mx = sx / n, my = sy / n, dx = Math.sqrt(Math.max(0, sxx / n - mx * mx)), dy = Math.sqrt(Math.max(0, syy / n - my * my));
+  const x = ax / m, y = ay / m;
+  return { x, y, ampio: Math.min(dx, dy), frac: n / N, fitto: m / N, r: Math.hypot((x - W / 2) / (H / 2), (y - H / 2) / (H / 2)) };
+}
+function membrane(sm, inMoto, chiaro, nascosto, ingombra, tanM, xMin, xMax) {
+  if (!VOCE.el) return;
+  const W = innerWidth, H = innerHeight, quieto = !inMoto && !scheda.classList.contains('aperta'), ora = performance.now();
+  // ogni decimo di secondo: dove si vedono le sei membrane
+  if (ora - VOCE.tVis > 100 || inMoto) {
+    VOCE.tVis = ora;
+    for (const z of SEZ) if (z.prova && z.vtx) z.vis = inMoto ? null : doveSiVede(z, W, H, nascosto, ingombra, xMin, xMax);
+  }
+  // la cifra: una sola, della membrana che si vede di piu' e piu' al centro, ne' minuscola ne' sterminata
+  // (la sezione verso cui ci si e' appena volti, o l'ultima letta, ha la precedenza)
+  let best = null, bs = 0.12;
+  for (const z of SEZ) {
+    const v = z.vis; if (!v) continue;
+    const s = Math.min(1, v.fitto * 5) * (1 - liscio((v.r - 0.35) / 0.75)) * liscio((v.ampio - 22) / 40) * (1 - 0.6 * liscio((v.ampio - 320) / 200))
+      * (z.i === ULTIMA || z.i === corrente ? 2.5 : 1);
+    if (s > bs) { bs = s; best = z; }
+  }
+  bs = Math.min(bs, 1);
+  const C = VOCE.cifra;
+  if (best && best !== VOCE.cz && VOCE.cop < 0.04) { VOCE.cz = best; C.textContent = best.id; VOCE.cx = best.vis.x; VOCE.cy = best.vis.y; VOCE.cpx = 0; VOCE.cl = 0.5 * best.id.length; }
+  let tc = 0;
+  if (VOCE.cz && VOCE.cz === best && quieto) {
+    const v = best.vis, px = THREE.MathUtils.clamp(v.ampio * 0.95, 56, 150), k = VOCE.cpx ? 1 - Math.sqrt(1 - sm) : 1;
+    // la cifra sulla membrana, mai sulla stanza o sulla gola: se ci cade, si scosta quanto basta
+    let tx = v.x, ty = v.y;
+    for (const [a, b] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) {
+      const x = v.x + a * px, y = v.y + b * px, q = [x - VOCE.cl * px, y - 0.62 * px, x + VOCE.cl * px, y + 0.55 * px];
+      if (q[0] < xMin + 8 || q[2] > xMax - 8 || q[1] < 10 || q[3] > H - 96 || ingombra(q)) continue;
+      tx = x; ty = y; break;
+    }
+    VOCE.cx += (tx - VOCE.cx) * k; VOCE.cy += (ty - VOCE.cy) * k; VOCE.cpx = VOCE.cpx ? VOCE.cpx + (px - VOCE.cpx) * k : px;
+    C.style.fontSize = `${VOCE.cpx.toFixed(1)}px`; C.style.transform = `translate3d(${VOCE.cx.toFixed(1)}px, ${VOCE.cy.toFixed(1)}px, 0) translate(-50%, -62%)`;
+    tc = Math.min(0.9, 0.35 + bs) * chiaro;
+  }
+  VOCE.cop += (tc - VOCE.cop) * sm * 0.5; C.style.opacity = VOCE.cop.toFixed(3);
+  // la voce: avvicinandosi (la membrana e' grande davanti), sotto la cifra il titolo e una frase della sezione
+  const vz = best && best.vis.ampio > 0.1 * H ? best : null;
+  if (vz && vz !== VOCE.z && VOCE.op < 0.04) {
+    VOCE.z = vz; VOCE.el.textContent = ''; const b = document.createElement('b'); b.textContent = `${vz.id} · ${vz.titolo}`;
+    VOCE.el.append(b, document.createTextNode(CIT_PROVA[vz.id] || '')); VOCE.w = VOCE.el.offsetWidth; VOCE.h = VOCE.el.offsetHeight;
+  }
+  let tv = 0, rv = null;
+  if (VOCE.z && VOCE.z === vz && quieto && VOCE.z === VOCE.cz) {
+    // sotto la cifra; se li' c'e' la stanza o la gola, sopra, poi accanto
+    // (le cifre di Georgia sono antiche: il 3, il 4, il 5 e il 9 scendono sotto il rigo)
+    const w2 = VOCE.w / 2, h2 = VOCE.h / 2;
+    const sotto = 0.62 * VOCE.cpx + h2 + 6, sopra = -0.62 * VOCE.cpx - h2 - 8, lato = VOCE.cl * VOCE.cpx + w2 + 8;
+    for (const [dx, dy] of [[0, sotto], [0, sopra], [lato, 0], [-lato, 0], [0.7 * w2, sotto], [-0.7 * w2, sotto], [0.7 * w2, sopra], [-0.7 * w2, sopra],
+      [lato, sotto], [-lato, sotto], [lato, sopra], [-lato, sopra]]) {
+      const x = Math.min(Math.max(VOCE.cx + dx, xMin + w2 + 8), xMax - w2 - 8), y = Math.min(Math.max(VOCE.cy + dy, h2 + 14), H - h2 - 100);
+      const q = [x - w2, y - h2, x + w2, y + h2], cq = [VOCE.cx - VOCE.cl * VOCE.cpx, VOCE.cy - 0.62 * VOCE.cpx, VOCE.cx + VOCE.cl * VOCE.cpx, VOCE.cy + 0.55 * VOCE.cpx];
+      if (ingombra(q) || (q[0] < cq[2] + 4 && q[2] > cq[0] - 4 && q[1] < cq[3] + 2 && q[3] > cq[1] - 2)) continue;
+      rv = q; VOCE.rv = q; tv = chiaro; VOCE.el.style.transform = `translate3d(${rv[0].toFixed(1)}px, ${rv[1].toFixed(1)}px, 0)`; break;
+    }
+  }
+  VOCE.op += (tv - VOCE.op) * sm * 0.45; VOCE.el.style.opacity = VOCE.op.toFixed(3); VOCE.r = VOCE.op > 0.3 ? rv : null;
+  // le frasi sulle facce in comune: dove la faccia si vede (fuori dalla stanza e dalla gola), dal lato del seme piu' vicino,
+  // senza coprire la cifra, la voce o l'altra frase
+  const messi = [], tocca = (q) => messi.some((m) => q[0] < m[2] + 6 && q[2] > m[0] - 6 && q[1] < m[3] + 4 && q[3] > m[1] - 4);
+  if (VOCE.cop > 0.1) messi.push([VOCE.cx - VOCE.cl * VOCE.cpx, VOCE.cy - 0.62 * VOCE.cpx, VOCE.cx + VOCE.cl * VOCE.cpx, VOCE.cy + 0.55 * VOCE.cpx]);
+  if (VOCE.r) messi.push(VOCE.r);
+  for (const c of CONFINI) {
+    if (!c.Y || !c.el || !c.vtx) continue;
+    let t = 0;
+    const A = SEZ[c.ia], B = SEZ[c.ib];
+    const vicine = (A.vis && A.vis.ampio > 50) || (B.vis && B.vis.ampio > 50) || [corrente, ULTIMA].some((k) => k === c.ia || k === c.ib);
+    if (vicine && quieto) {
+      if (ora - (c.tVis || 0) > 100) { c.tVis = ora; c.vis = doveSiVede(c, W, H, nascosto, ingombra, xMin, xMax); }
+      if (c.vis && c.vis.frac > 0.12) {
+        const pa = suCarta(A.Y, _w4) > 0.02 ? _w4.distanceTo(camera.position) : Infinity, pb = suCarta(B.Y, _w4) > 0.02 ? _w4.distanceTo(camera.position) : Infinity;
+        const lato = pa <= pb ? c.a : c.b;
+        if (lato !== c.lato && c.op < 0.04) { c.lato = lato; frasConAccento(c.el, c.frase, c.acc[lato]); c.w = c.el.offsetWidth; c.h = c.el.offsetHeight; }
+        if (lato === c.lato) {
+          const w2 = c.w / 2, h2 = c.h / 2;
+          for (const dy of [0, -c.h - 8, c.h + 8, -2 * c.h - 16, 2 * c.h + 16]) {
+            const x = Math.min(Math.max(c.vis.x, xMin + w2 + 8), xMax - w2 - 8), y = Math.min(Math.max(c.vis.y + dy, h2 + 14), H - h2 - 100);
+            const rr = [x - w2, y - h2, x + w2, y + h2];
+            if (ingombra(rr) || tocca(rr)) continue;
+            // una volta messa, la frase sta ferma finche' la si guarda: si sposta solo se lo sguardo cambia davvero
+            if (c.rr && c.op > 0.3 && Math.hypot(rr[0] - c.rr[0], rr[1] - c.rr[1]) < 40 && !ingombra(c.rr) && !tocca(c.rr)) rr.splice(0, 4, ...c.rr);
+            c.rr = rr; messi.push(rr); t = 0.95 * chiaro; c.el.style.transform = `translate3d(${rr[0].toFixed(1)}px, ${rr[1].toFixed(1)}px, 0)`; break;
+          }
+        }
+      }
+    } else c.vis = null;
+    c.op += (t - c.op) * sm * 0.4; c.el.style.opacity = c.op.toFixed(3);
+  }
 }
 
 // ------------------------------------------------------------------ suono: fuori il film arriva attraverso la parete
-let AC = null, gSecco = null, gUmido = null;
+let AC = null, gSecco = null, gUmido = null, gMaestro = null;
 function impulso(ac, dur, dec) {
   const n = Math.round(ac.sampleRate * dur), b = ac.createBuffer(2, n, ac.sampleRate);
   for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let s = 1234 + c * 77; for (let i = 0; i < n; i++) { s = (s * 16807) % 2147483647; d[i] = (s / 1073741823.5 - 1) * Math.pow(1 - i / n, dec); } }
@@ -1433,8 +2563,9 @@ function suono() {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     const src = AC.createMediaElementSource(video), filtro = AC.createBiquadFilter(), riv = AC.createConvolver();
     filtro.type = 'lowpass'; filtro.frequency.value = 1100; filtro.Q.value = 0.5; riv.buffer = impulso(AC, 3.4, 2.8);
-    gSecco = AC.createGain(); gUmido = AC.createGain(); gUmido.gain.value = 0;
-    src.connect(gSecco).connect(AC.destination); src.connect(filtro).connect(riv).connect(gUmido).connect(AC.destination);
+    gSecco = AC.createGain(); gUmido = AC.createGain(); gUmido.gain.value = 0; gMaestro = AC.createGain();
+    gMaestro.connect(AC.destination);                                     // il volume generale: muto durante l'ingresso
+    src.connect(gSecco).connect(gMaestro); src.connect(filtro).connect(riv).connect(gUmido).connect(gMaestro);
   } catch (e) { console.warn('tu4: suono', e); AC = null; }
 }
 O.entra.addEventListener('click', suono);
@@ -1448,17 +2579,17 @@ function mescola(g) {
   const L = document.getElementById('legenda');
   if (L) {
     const c = document.createElement('div'); c.className = 'col'; c.innerHTML = '<h3>ipersfera</h3>'; L.appendChild(c);
-    for (const [k, t] of [['scopri', "esci dall'ombra: attraverso il film, nella luce"], ['rovescia', 'rovescia dentro e fuori: un giro nella quarta dimensione'], ['attraversa', 'cammina dritto: attraverso la stanza e la luce, fino a rientrare']]) {
+    for (const [k, t] of [['scopri', 'esci attraverso il film: fuori, nella luce'], ['rovescia', 'scambia dentro e fuori: un giro nella quarta dimensione'], ['attraversa', 'vai dritto fino a tornare: attraverso la stanza e la luce, si rientra dalla parte opposta']]) {
       const i = document.createElement('span'); i.className = 'ic'; i.innerHTML = document.querySelector(`#t4-passo .ic.${k} svg`).outerHTML;
       const s = document.createElement('span'); s.textContent = t; c.append(i, s);
     }
-    const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = 'un tasto in basso, un passo alla volta; accanto, «rientra»'; c.appendChild(s);
+    const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = 'un tasto in basso, un passo alla volta; accanto, «torna nella stanza» e, quando serve, «un passo indietro»; in basso a destra, i numeri del testo lungo'; c.appendChild(s);
   }
   const p = [...document.querySelectorAll('#testo h2')].find((h) => h.textContent.trim() === 'Come si guarda');
   if (p) {
     let ult = p.nextElementSibling; while (ult && ult.nextElementSibling && ult.nextElementSibling.tagName === 'P') ult = ult.nextElementSibling;
     const n = document.createElement('p');
-    n.textContent = "Si può uscire. Il tasto in basso al centro offre un passo alla volta. «Esci dall'ombra» (o la spinta contro la parete, verso la propria ombra) porta dritti attraverso il film, nella luce: di lì si vede la stanza dall'esterno. Si trascina per girarle attorno; la rotella, o due dita, avvicinano e allontanano; toccando un titolo se ne legge la sezione. «Rovescia dentro e fuori» fa ruotare l'ipersfera nella quarta dimensione, per un giro intero. «Cammina dritto» fa andare dritti dove si guarda: attraverso la stanza, la luce che sta oltre, finché la stanza torna davanti e vi si rientra, dalla parte opposta a quella da cui si era usciti; lungo il cammino si può guardare attorno trascinando. Accanto al tasto, «rientra» riporta dentro in ogni momento.";
+    n.textContent = "Si può uscire. Il tasto in basso al centro offre un passo alla volta. «Esci attraverso il film» (o la spinta contro la parete) porta dritti attraverso il film, nella luce: di lì si vede la stanza dall'esterno. Si trascina per girarle attorno; la rotella, o due dita, avvicinano e allontanano; la barra verticale, a sinistra, fa ruotare l'ipersfera nella quarta dimensione. «Scambia dentro e fuori» la fa ruotare per un giro intero; toccato mentre gira, lo stesso tasto la ferma dov'è, e toccato di nuovo la riprende. «Vai dritto fino a tornare» fa andare dritti dove si guarda: attraverso la stanza, la luce che sta oltre, finché la stanza torna davanti e vi si rientra, dalla parte opposta a quella da cui si era usciti; lungo il cammino si può guardare attorno trascinando. Accanto al tasto, «torna nella stanza» riporta dentro in ogni momento; «un passo indietro», quando fa altro, rifà all'incontrario l'ultimo passo. Fuori, a sinistra, accanto alla ghiera e alla barra resta un solo tasto: porta dentro l'ipersfera, nel punto in cui si trova il film, e lo segue fotogramma per fotogramma; toccato di nuovo, riporta alla veduta da cui si era partiti. In basso a destra i tasti di dentro lasciano il posto ai numeri delle sezioni del testo lungo; resta solo la musica. Ogni sezione è una cella dell'ipersfera: toccandone il numero ci si volge verso di lei e la sua pagina si apre.";
     ult.after(n);
   }
 }
@@ -1475,15 +2606,26 @@ const MEMORIA_SOGLIA = (() => {
   if (!u) { console.warn('tu4: parete del sito non trovata'); return null; }
   return { u, base: { kL: u.kL.value, kF: u.kF.value, kM: u.kM.value, kA: u.kA.value }, chiaro: { kL: 2.4, kF: 0.8, kM: 0.45, kA: 0.45 } };
 })();
-function memoriaSoglia(w) {
+let wSoglia = -1, saleSoglia = false, kSoglia = 0;
+function memoriaSoglia(w, dt) {
   if (!MEMORIA_SOGLIA) return;
-  const k = st4.modo === 'occhi' ? liscio((w + 0.45) / 0.4) * (1 - liscio(w / 0.15)) : 0, { u, base, chiaro } = MEMORIA_SOGLIA;
+  // 18/12 notte: restava quasi un secondo di nero (la rampa partiva tardi, a w = -0,45): ora la memoria del film sale da -0,7
+  // revisione 18/12: misurati, a quadri, quasi tre secondi a 6/255 (da phi 2,9 a 3,7: superata la struttura, davanti
+  // c'e' solo la parete buia). Quando si va verso la parete (w che sale) la memoria comincia appena passato il punto
+  // piu' profondo; entrando (w che scende, la struttura davanti) resta com'era. Il passaggio e' filtrato nel tempo
+  const occhi = st4.modo === 'occhi';
+  if (occhi) { if (w > wSoglia + 1e-4) saleSoglia = true; else if (w < wSoglia - 1e-4) saleSoglia = false; } else saleSoglia = false;
+  wSoglia = w;
+  const meta = occhi ? liscio(saleSoglia ? (w + 0.97) / 0.4 : (w + 0.7) / 0.6) * (1 - liscio(w / 0.15)) : 0;
+  kSoglia = occhi ? kSoglia + (meta - kSoglia) * (dt > 0 ? 1 - Math.exp(-dt / 0.4) : 0) : 0;
+  const k = kSoglia, { u, base, chiaro } = MEMORIA_SOGLIA;
   for (const c of ['kL', 'kF', 'kM', 'kA']) u[c].value = base[c] + (chiaro[c] - base[c]) * k;
   TU4.soglia = k;
 }
 let filoK = 1, sDK = 0;
 function prima() {
   const ora = performance.now(), dt = Math.min(0.1, Math.max(0, (ora - ultimo) / 1000)); ultimo = ora;
+  if (TU4.daRiscaldare) { TU4.daRiscaldare = false; riscaldaFuori(); }
   aggiornaTempo(); U.uOra.value = ora / 1000;
   soglia(dt);
   // nel quadro in cui si rientra il sito ha gia' messo la sua camera (quella di prima dell'uscita): si tiene la nostra,
@@ -1491,17 +2633,29 @@ function prima() {
   const eraFuori = st4.modo !== 'dentro';
   if (st4.modo === 'passa') { passoPassa(ora, dt); if (st4.modo === 'fuori' && st4.dopoPassa) { const f = st4.dopoPassa; st4.dopoPassa = null; f(); } }
   else if (st4.modo === 'fuori') {
-    if (st4.verso) { const v = st4.verso, k = 1 - Math.exp(-dt / 0.6); st4.orb.az += angolo(v.az - st4.orb.az) * k; st4.orb.el += (v.el - st4.orb.el) * k; if (Math.abs(angolo(v.az - st4.orb.az)) < 0.01) st4.verso = null; }
-    passoQuarta(dt); passoFuori(dt);
-  } else if (st4.modo === 'torna') passoTorna(ora);
+    if (st4.verso && st4.ritorno) st4.verso = null;
+    if (st4.verso) {
+      const v = st4.verso, o = st4.orb, k = 1 - Math.exp(-dt / 0.6); o.az += angolo(v.az - o.az) * k; o.el += (v.el - o.el) * k; o.vaz = o.vel = o.vd = 0; st4.inattivo = 0;
+      if (v.dist) o.dist *= Math.exp(Math.log(v.dist / o.dist) * k);
+      if (Math.abs(angolo(v.az - o.az)) < 0.01 && Math.abs(v.el - o.el) < 0.01 && (!v.dist || Math.abs(Math.log(v.dist / o.dist)) < 0.01)) st4.verso = null;
+    }
+    quartaAMano(dt); passoQuarta(dt); passoElica(dt); if (st4.modo === 'fuori') passoFuori(dt);
+  } else if (st4.modo === 'torna') passoTorna(dt);
   else if (st4.modo === 'occhi') passoAttraversa(dt);
+  else if (st4.modo === 'plana') passoPlana(dt);
+  else if (st4.modo === 'ingresso') passoIngresso(dt);
+  { const q = st4.quarta, o = st4.occhi, h = st4.hopf;                   // i tasti seguono lo stato, anche quando cambia da se'
+    const k = [st4.modo, st4.tappa, st4.dir, st4.tdir, !!st4.ritorno, st4.pila.length, q ? `${q.dir}${q.fine}${Math.sign(q.phi)}` : '-',
+      o ? `${o.tipo}${o.fase}${o.dir}${o.svelto}` : '-', h ? h.ferma : '-'].join('|');
+    if (k !== st4.kTasti) { st4.kTasti = k; tasti(); attivaModi(); } }
+  if (st4.pila.length > 40) st4.pila.splice(0, st4.pila.length - 40);   // a ritroso si torna di quaranta passi al piu'
   const farV = st4.modo === 'dentro' ? farOrig : 3000;
   if (camera.far !== farV) { camera.far = farV; camera.updateProjectionMatrix(); }
-  // con la scheda aperta (fuori, su schermo largo) il quadro si sposta nella parte libera, a sinistra
-  const sw = scheda.classList.contains('aperta') && st4.modo === 'fuori' && innerWidth > 760 ? scheda.getBoundingClientRect().width : 0;
-  st4.sposta = (st4.sposta || 0) + (sw / 2 - (st4.sposta || 0)) * (dt > 0 ? 1 - Math.exp(-dt / 0.35) : 1);
-  if (st4.sposta > 0.5) camera.setViewOffset(innerWidth, innerHeight, st4.sposta, 0, innerWidth, innerHeight);
-  else if (camera.view && camera.view.enabled) camera.clearViewOffset();
+  // fuori i numeri del testo lungo stanno in basso a destra, al posto dei tasti di dentro (resta la musica): il quadro
+  // non si sposta piu' (lo spostava il pannello che prima occupava tutta la destra)
+  const conIndice = st4.modo === 'fuori', B0 = document.body;
+  if (B0.classList.contains('t4-indice') !== conIndice) B0.classList.toggle('t4-indice', conIndice);
+  if (camera.view && camera.view.enabled) camera.clearViewOffset();
   if (st4.modo !== 'dentro' || eraFuori) {
     camera.position.copy(camP); camera.quaternion.copy(camQ);
     const [, a0, e0] = onda();                                           // il colpo scuote anche chi guarda da fuori
@@ -1514,15 +2668,18 @@ function prima() {
   // la luce: quanto chi guarda e' vicino alla parete o fuori (w originale), e la rotazione dell'ipersfera
   const e = IM.elements; U.uN.value.set(e[12], e[13], e[14], e[15]);
   { const Dc = camera.position.distanceTo(SCw); U.uProf.value.set(Math.max(0.3 * SR, Dc - 1.1 * SR), Dc + 1.6 * SR); }   // l'aria: vicino pieno, lontano trasparente
-  PIEGA_U.tu4On.value = st4.modo === 'occhi' || st4.quarta ? 1 : 0;
+  PIEGA_U.tu4On.value = st4.modo === 'occhi' || st4.modo === 'ingresso' || st4.quarta || st4.hopf ? 1 : 0;
   const w = st4.modo === 'dentro' ? -1 : quotaOcchio();
-  memoriaSoglia(w);
+  memoriaSoglia(w, dt);
   const g = st4.modo === 'dentro' ? 0 : st4.modo === 'fuori' ? 1 : liscio((w + 0.22) / 0.22);
   gLuce += (g - gLuce) * (dt > 0 ? 1 - Math.exp(-dt / 0.15) : 1); if (st4.modo === 'dentro') gLuce = 0;
   U.uG.value = gLuce; U.uVera.value = st4.modo === 'occhi' && st4.occhi && st4.occhi.s > 0.999 ? 1 : 0;
   pelle(dt); filtroSito(gLuce * (PELLE ? PELLE.k : 1));     // non durante la rotazione e il cammino: brucerebbe il film
-  // contatori e frase: fuori non servono (la stanza si guarda da fuori); si spengono con la luce, non per scatto
-  const B = document.body, vis = 1 - liscio(gLuce / 0.35), v = vis.toFixed(3);   // via prima che la luce li ingrigisca
+  // contatori e frase: fuori non servono (la stanza si guarda da fuori); si spengono con la luce, non per scatto.
+  // All'ingresso compaiono solo a stanza composta, per gradi, quando partono il film e la musica
+  const B = document.body, vis0 = 1 - liscio(gLuce / 0.35);
+  if (st4.modo === 'ingresso') st4.visIng = 0; else if (st4.visIng != null) { st4.visIng += (1 - st4.visIng) * (1 - Math.exp(-dt / 0.7)); if (st4.visIng > 0.995) st4.visIng = null; }
+  const vis = st4.visIng != null ? Math.min(vis0, st4.visIng) : vis0, v = vis.toFixed(3);   // via prima che la luce li ingrigisca
   B.classList.toggle('t4v', gLuce > 0.001); if (B.style.getPropertyValue('--t4v') !== v) B.style.setProperty('--t4v', v);
   U_FR.tu4V.value = vis;
   mescola(gLuce);
@@ -1530,16 +2687,17 @@ function prima() {
   const X = qRel(nRel, _q), c = cellaDi(nRel);
   vQ.array.set(X); vQ.needsUpdate = true; vF.array[0] = c; vF.needsUpdate = true; vT.array[0] = nRel; vT.needsUpdate = true;
   const p = _a; const den = suCarta(aY(X), p), r2 = p.distanceToSquared(SCw) / (SR * SR);
-  const sz = SR * 0.2 * (1 + r2) / 2;
+  const cavalca = st4.modo === 'occhi' && st4.occhi && st4.occhi.tipo === 'segui';   // seguendo il film il fermo e' davanti agli occhi
+  const sz = SR * (cavalca ? 0.2 : 0.28) * (1 + r2) / 2;
   for (const m of [puntoL, puntoS]) { m.position.copy(p); m.scale.set(sz * 1.42, sz, 1); m.quaternion.copy(camera.quaternion); m.material.uniforms.uF.value = c; }
   const buio = X[3] < 0;                                                // Re Q < 0: la relazione e' nella stanza
   // cio' che dell'ipersfera si vede nel buio (griglia, trama, la Σ seguente, rami, pellicole, fermo, filo) c'e' solo fuori
   // dalla stanza: uscendo si accende e rientrando si spegne in un secondo (18/12: prima compariva e spariva di scatto,
   // all'inizio dell'uscita e alla fine del rientro); a regime e' com'era
   sDK += ((st4.modo === 'dentro' ? 0 : 1) - sDK) * (dt > 0 ? 1 - Math.exp(-dt / 0.35) : 0);
-  const sDentro = sDK < 0.002 ? 0 : sDK > 0.998 ? 1 : sDK;
+  const sDentro = sDK < 0.002 ? 0 : sDK > 0.998 ? 1 : sDK; U.uDentro.value = sDentro;
   // nel buio della stanza vista da fuori il fermo e' sommesso: non deve bruciare la struttura ne' i fotogrammi delle pareti
-  puntoL.visible = den > 0.01 && !buio; puntoS.material.uniforms.uK.value = buio && den > 0.01 ? 0.3 * sDentro : 0;
+  puntoL.visible = den > 0.01 && !buio; puntoS.material.uniforms.uK.value = buio && den > 0.01 ? (cavalca ? 0.75 : 0.3) * sDentro : 0;
   tessi(nRel);
   GRIGLIA.S.uniforms.uK.value = 0.05 * sDentro; TRAMA.S.uniforms.uK.value = 0.09 * sDentro;
   SIGMA_D.S.uniforms.uK.value = 0.8 * sDentro; PELL.S.material.uniforms.uK.value = 0.4 * sDentro;
@@ -1550,7 +2708,7 @@ function prima() {
   // schermo. Nel cammino il filo luminoso del buio si spegne (dentro la stanza non c'e' mai); resta l'inchiostro nella luce.
   // E il filo luminoso e la frase non stanno mai insieme: uscendo si accende quando la frase si spegne, rientrando si
   // spegne quando la frase torna (prima scendeva ancora sotto la frase e dietro il tasto). Torna per gradi, non di colpo
-  const o4 = st4.occhi, filoMeta = st4.modo === 'occhi' ? (o4 && o4.fase === 'avvio' ? 1 - liscio(o4.t / 0.5) : 0) : 1 - vis;
+  const o4 = st4.occhi, filoMeta = st4.modo === 'occhi' ? (o4 && o4.fase === 'avvio' ? 1 - liscio(o4.t / 0.5) : 0) : st4.modo === 'ingresso' ? gLuce : 1 - vis;
   filoK = filoMeta < filoK ? filoMeta : filoK + (filoMeta - filoK) * (1 - Math.exp(-dt / 0.6));
   FILO.S.material.uniforms.uK.value = filoK; if (filoK <= 0.001) FILO.S.visible = false;
   const [fr, amp] = onda(); U.uOnda.value.set(fr, amp); U.uScossa.value = amp;
@@ -1604,6 +2762,28 @@ function preparaTutto() {
   return Promise.all([prep(renderer, scene), prep(RL, SL)]).catch((e) => console.warn('tu4: preparazione', e));
 }
 preparaTutto();
+// 18/12 sera: la prima uscita aveva ancora un quadro di un quarto di secondo (264 ms misurati): la tela della luce prendeva
+// la sua misura e ogni geometria di fuori saliva sulla scheda in quel momento. Lo si fa all'ingresso, mentre il velo
+// d'avvio svanisce: un disegno di tutto in un solo pixel, che poi si cancella. Si ripete quando arrivano le celle
+function riscaldaFuori() {
+  if (st4.modo !== 'dentro') return;
+  const t0 = performance.now(), prima = [], forza = (o) => { prima.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; };
+  SL.traverse(forza);
+  for (const m of [FILO.S, PELL.S, GRIGLIA.mS, TRAMA.mS, SIGMA_D.mS, puntoS, RAMI && RAMI.mS, RAMI && RAMI.mC]) if (m) m.traverse(forza);
+  const dpr = renderer.getPixelRatio(), sz = renderer.getSize(new THREE.Vector2());
+  if (RL.getPixelRatio() !== dpr) RL.setPixelRatio(dpr);
+  if (cvL.width !== Math.round(sz.x * dpr) || cvL.height !== Math.round(sz.y * dpr)) RL.setSize(sz.x, sz.y, false);
+  const vp = new THREE.Vector4(), maschera = camera.layers.mask;
+  try {
+    RL.getViewport(vp); RL.setViewport(0, 0, 1, 1); RL.render(SL, camera); RL.setViewport(vp); RL.clear();
+    camera.layers.enableAll(); renderer.getViewport(vp); renderer.setViewport(0, 0, 1, 1); renderOrig(scene, camera); renderer.setViewport(vp);
+  } catch (e) { console.warn('tu4: riscaldamento', e); }
+  camera.layers.mask = maschera;
+  for (const [o, v, f] of prima) { o.visible = v; o.frustumCulled = f; }
+  TU4.nero = true; TU4.riscaldato = Math.round(performance.now() - t0);
+}
+O.entra.addEventListener('click', () => { TU4.daRiscaldare = true; });
 Object.assign(TU4, { pronto: true, st4, IM, U, esci, rientra, quarta, attraversa, apriScheda, chiudiScheda, SEZ, piegati, graficiPatch, CENTRO, SCw, SR, RL, SL,
-  celle: () => CELLE, nRel: () => nRel, luce: () => gLuce, giro: (g) => { if (g != null) giro = g; return giro; }, farOrig });
+  celle: () => CELLE, nRel: () => nRel, luce: () => gLuce, giro: (g) => { if (g != null) giro = g; return giro; }, farOrig,
+  indietro, elica, seguiFilm, sgancia, ingresso, attraversaFrase, LETTI, ADIACENTI, CONFINI, VOCE, scheda, indice, RE6 });
 console.log(`tu4: pronto; piegati ${piegati} materiali del sito`);
