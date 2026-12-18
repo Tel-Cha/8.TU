@@ -1695,68 +1695,129 @@ puntoL.renderOrder = 8; SL.add(puntoL); puntoS.renderOrder = 8; puntoS.layers.se
 // stringono prima; il presente e' piu' grande. Restano piu' leggibili quelli vicini all'adesso, cioe' quelli che hanno un senso
 const TAU_FILO = 1.5 * NF, TAU_PELL = 0.5 * NF;
 const FILO = (() => {
-  const seg = []; const a = [0, 0, 0, 0], b = [0, 0, 0, 0];
-  for (let i = 0; i < NQ; i++) {
-    const n0 = i * PQ, n1 = ((i + 1) % NQ) * PQ; qRel(n0, a); qRel(n1 === 0 ? NTOT : n1, b);
-    const d = Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3])));
-    if (d > 0.3) continue;                                               // strappo del montaggio
-    seg.push([aY(a), aY(b), n0]);
+  // 268 (18/12 notte, l'autore, sui tubi viola, blu e rosa della luce: «questi nastri vanno migliorati. troppo rigidi e non
+  // organici al resto»). Erano il filo: 5232 rettangoli separati, uno ogni due fotogrammi, ognuno col suo spessore. Alle
+  // pieghe (misurate: il 10% oltre 19 gradi, l'1% oltre 71) restavano cunei bianchi fra un pezzo e l'altro, e l'inchiostro
+  // raccolto ai bordi («col pennello») ne faceva tubi. Ora il filo e' un tratto solo: passa per gli stessi punti della
+  // relazione (i campioni dei dati, uno ogni due fotogrammi) e fra l'uno e l'altro, dove i dati non dicono nulla, curva
+  // invece di spezzarsi (Catmull-Rom centripeta sui quaternioni, normalizzata: attraversa esattamente i campioni, non li
+  // sposta; gli strappi del montaggio restano strappi). Nella luce e' un filo di fibre nel colore del film, come le linee
+  // rosse e blu della griglia: si separano, si stringono, si sfiorano. Largo al presente, sottile nel passato, ma non oltre
+  // i 30 px delle linee rosse e blu (prima 40). Nel buio resta la linea di luce di prima
+  const KS = 3, punti = [], q = [0, 0, 0, 0];
+  for (let i = 0; i <= NQ; i++) { qRel(i === NQ ? NTOT : i * PQ, q); punti.push({ p: aY(q), n: i * PQ }); }
+  const dot4 = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2] + u[3] * v[3];
+  const dist4 = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2], u[3] - v[3]);
+  let catene = [], cur = [punti[0]];
+  for (let i = 1; i < punti.length; i++) {
+    const d = Math.acos(Math.min(1, Math.abs(dot4(punti[i - 1].p, punti[i].p))));
+    if (d > 0.3) { catene.push(cur); cur = [punti[i]]; continue; }              // strappo del montaggio
+    if (dist4(punti[i].p, cur[cur.length - 1].p) > 1e-6) cur.push(punti[i]);    // fermo: lo stesso punto non si ripete
   }
-  const ns = seg.length, A4 = new Float32Array(ns * 16), B4 = new Float32Array(ns * 16), E = new Float32Array(ns * 4), S = new Float32Array(ns * 4),
-    N = new Float32Array(ns * 4), C = new Float32Array(ns * 12), idx = new Uint32Array(ns * 6);
-  seg.forEach(([p, q, n], s) => {
-    const c = inchiostro(fotoDi(n));
-    for (let v = 0; v < 4; v++) { A4.set(p, (s * 4 + v) * 4); B4.set(q, (s * 4 + v) * 4); E[s * 4 + v] = v >> 1; S[s * 4 + v] = v & 1 ? 1 : -1; N[s * 4 + v] = n; C.set(c, (s * 4 + v) * 3); }
-    const o = s * 4; idx.set([o, o + 1, o + 3, o, o + 3, o + 2], s * 6);
-  });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ns * 12), 3));
-  for (const [k, v, d] of [['aA4', A4, 4], ['aB4', B4, 4], ['aE', E, 1], ['aS', S, 1], ['aN', N, 1], ['aCol', C, 3]]) g.setAttribute(k, new THREE.BufferAttribute(v, d));
+  catene.push(cur);
+  // l'ultimo campione (n = NTOT) e' il primo: se li' non c'e' strappo, l'ultima catena prosegue nella prima
+  if (catene.length > 1) { const ult = catene[catene.length - 1], pri = catene[0];
+    if (dist4(ult[ult.length - 1].p, pri[0].p) < 1e-6) { catene.pop(); catene[0] = ult.concat(pri.slice(1)); } }
+  // Catmull-Rom centripeta (alfa 0,5): passa per P1 e P2, non fa cuspidi ne' anelli dove i passi sono diseguali
+  const cr = (P0, P1, P2, P3, s, out) => {
+    const t1 = Math.max(Math.sqrt(dist4(P0, P1)), 1e-4), t2 = t1 + Math.max(Math.sqrt(dist4(P1, P2)), 1e-4), t3 = t2 + Math.max(Math.sqrt(dist4(P2, P3)), 1e-4);
+    const t = t1 + (t2 - t1) * s;
+    for (let r = 0; r < 4; r++) {
+      const A1 = ((t1 - t) * P0[r] + t * P1[r]) / t1, A2 = ((t2 - t) * P1[r] + (t - t1) * P2[r]) / (t2 - t1), A3 = ((t3 - t) * P2[r] + (t - t2) * P3[r]) / (t3 - t2);
+      const B1 = ((t2 - t) * A1 + t * A2) / t2, B2 = ((t3 - t) * A2 + (t - t1) * A3) / (t3 - t1);
+      out[r] = ((t2 - t) * B1 + (t - t1) * B2) / (t2 - t1);
+    }
+    const l = Math.hypot(out[0], out[1], out[2], out[3]); for (let r = 0; r < 4; r++) out[r] /= l; return out;
+  };
+  const rifl = (A, B) => A.map((x, r) => 2 * x - B[r]);
+  const fuori = []; let uAcc = 0;
+  for (const c of catene) {
+    const m = c.length; if (m < 2) continue;
+    const o = [];
+    for (let j = 0; j < m - 1; j++) {
+      const P1 = c[j].p, P2 = c[j + 1].p, P0 = j > 0 ? c[j - 1].p : rifl(P1, P2), P3 = j + 2 < m ? c[j + 2].p : rifl(P2, P1);
+      let n1 = c[j].n, n2 = c[j + 1].n; if (n2 < n1 - NTOT / 2) n2 += NTOT;
+      for (let k = 0; k < KS; k++) { const s = k / KS; o.push({ p: k ? cr(P0, P1, P2, P3, s, [0, 0, 0, 0]) : P1.slice(), n: n1 + (n2 - n1) * s }); }
+    }
+    o.push({ p: c[m - 1].p.slice(), n: c[m - 1].n });
+    for (let k = 0; k < o.length; k++) { if (k) uAcc += dist4(o[k].p, o[k - 1].p); o[k].u = uAcc; o[k].col = inchiostro(fotoDi(Math.round(o[k].n))); }
+    fuori.push(o);
+  }
+  let nv = 0, ns = 0; for (const o of fuori) { nv += 2 * o.length; ns += o.length - 1; }
+  const Y = new Float32Array(nv * 4), Yp = new Float32Array(nv * 4), Yn = new Float32Array(nv * 4), N = new Float32Array(nv), S = new Float32Array(nv),
+    Uu = new Float32Array(nv), C = new Float32Array(nv * 3), idx = new Uint32Array(ns * 6);
+  let v = 0, ii = 0;
+  for (const o of fuori) {
+    const m = o.length, base = v;
+    for (let k = 0; k < m; k++) {
+      const P = o[k], Pp = o[Math.max(0, k - 1)], Pn = o[Math.min(m - 1, k + 1)];
+      for (let j = 0; j < 2; j++) { Y.set(P.p, v * 4); Yp.set(Pp.p, v * 4); Yn.set(Pn.p, v * 4); N[v] = P.n; S[v] = j ? 1 : -1; Uu[v] = P.u; C.set(P.col, v * 3); v++; }
+    }
+    for (let k = 0; k < m - 1; k++) { const b = base + 2 * k; idx.set([b, b + 1, b + 3, b, b + 3, b + 2], ii); ii += 6; }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  for (const [k, arr, d] of [['aY4', Y, 4], ['aYp', Yp, 4], ['aYn', Yn, 4], ['aN', N, 1], ['aS', S, 1], ['aU', Uu, 1], ['aCol', C, 3]]) g.setAttribute(k, new THREE.BufferAttribute(arr, d));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   const mat = (add) => mio(new THREE.ShaderMaterial({ uniforms: { ...U, uTauF: { value: TAU_FILO }, uK: { value: 1 }, uLato: { value: add ? -1 : 1 } }, side: THREE.DoubleSide, ...(add ? SOMMA : MOLT),
-    vertexShader: `${GLC} uniform float uPx, uT, uNT, uTauF, uLato; uniform vec2 uProf; attribute vec4 aA4, aB4; attribute float aE, aS, aN; attribute vec3 aCol;
-      varying float vS, vOk, vA, vW, vAria, vVic; varying vec3 vCol, vP;
+    vertexShader: `${GLC} uniform float uPx, uT, uNT, uTauF, uLato; uniform vec2 uProf; attribute vec4 aY4, aYp, aYn; attribute float aN, aS, aU; attribute vec3 aCol;
+      varying float vS, vOk, vA, vW, vAria, vVic, vU, vPx; varying vec3 vCol, vP;
       void main(){
         float age = mod(uT - aN + uNT, uNT); vA = age < uTauF ? 1.0 - age / uTauF : 0.0;
-        float k1, k2; vec3 A = carta(uIM * aA4, k1), B = carta(uIM * aB4, k2);
-        bool fine = aE > 0.5; vP = fine ? B : A; vS = aS; vCol = aCol; vW = fine ? aB4.w : aA4.w;
-        vec4 cA = projectionMatrix * viewMatrix * vec4(A, 1.0), cB = projectionMatrix * viewMatrix * vec4(B, 1.0), c = fine ? cB : cA;
-        // un tratto che scavalca il polo della carta (nel cammino: l'antipodo dell'occhio) ha i capi lontanissimi da parti
-        // opposte, e la corda dritta che li unisce passerebbe davanti all'occhio: due righe a «V» sullo schermo (18/12).
-        // Lo dice il suo punto medio in S3, che cade sul polo
-        float km = 1.0 - normalize(uIM * aA4 + uIM * aB4).w;
-        vOk = (vA <= 0.0 || k1 < 0.004 || k2 < 0.004 || km < 0.02 || cA.w < 0.03 || cB.w < 0.03) ? 0.0 : 1.0;
+        float k0, kp, kn; vec3 P = carta(uIM * aY4, k0), Pp = carta(uIM * aYp, kp), Pn = carta(uIM * aYn, kn);
+        vP = P; vS = aS; vCol = aCol; vW = aY4.w; vU = aU;
+        vec4 c = projectionMatrix * viewMatrix * vec4(P, 1.0), cp = projectionMatrix * viewMatrix * vec4(Pp, 1.0), cn = projectionMatrix * viewMatrix * vec4(Pn, 1.0);
+        // un tratto che scavalca il polo della carta (nel cammino: l'antipodo dell'occhio) avrebbe i capi lontanissimi da
+        // parti opposte: lo dice il punto medio in S3 di ciascuno dei due tratti che si toccano qui
+        float kmp = 1.0 - normalize(uIM * aY4 + uIM * aYp).w, kmn = 1.0 - normalize(uIM * aY4 + uIM * aYn).w;
+        vOk = (vA <= 0.0 || k0 < 0.004 || kp < 0.004 || kn < 0.004 || min(kmp, kmn) < 0.02 || c.w < 0.03 || cp.w < 0.03 || cn.w < 0.03) ? 0.0 : 1.0;
         float asp = projectionMatrix[1][1] / projectionMatrix[0][0];
-        vec2 d = (cB.xy / cB.w - cA.xy / cA.w) * vec2(asp, 1.0); float l = length(d); d = l > 1e-9 ? d / l : vec2(1.0, 0.0);
-        // 18/12 («una linea lilla attraversa il testo»): nel cammino il filo passa a un soffio dall'occhio e un suo tratto
-        // diventava una riga lunga quanto lo schermo. Come i tratti del sito, a un passo dall'occhio si dissolve
-        vVic = smoothstep(0.06 * uR, 0.5 * uR, min(cA.w, cB.w)) * (1.0 - smoothstep(0.2, 0.5, l));
-        // e dove corre quasi lungo lo sguardo (il cammino passa vicino al centro della stanza, il «noi», per cui passa anche
-        // il filo) i suoi tratti, visti di punta, si allineano in una riga dritta verso il centro dello schermo: di punta
-        // il filo si dissolve
-        vec3 dd = B - A, vv = 0.5 * (A + B) - cameraPosition; float ld = length(dd) * length(vv);
+        // la direzione del tratto in questo punto: dal punto prima al punto dopo (il nastro non si spezza alle pieghe)
+        vec2 d = (cn.xy / cn.w - cp.xy / cp.w) * vec2(asp, 1.0); float l = length(d); d = l > 1e-9 ? d / l : vec2(1.0, 0.0);
+        // a un soffio dall'occhio il filo si dissolve (un suo tratto diventerebbe una riga lunga quanto lo schermo)
+        vVic = smoothstep(0.06 * uR, 0.5 * uR, min(c.w, min(cp.w, cn.w))) * (1.0 - smoothstep(0.2, 0.5, l));
+        // e dove corre quasi lungo lo sguardo, visto di punta, si dissolve
+        vec3 dd = Pn - Pp, vv = P - cameraPosition; float ld = length(dd) * length(vv);
         vVic *= 1.0 - smoothstep(0.95, 0.99, ld > 1e-9 ? abs(dot(dd, vv)) / ld : 0.0);
         // nella luce il percorso del film ha un corpo nella scena: largo al presente, sottile nel passato, fine se lontano
-        vec3 acr = normalize(cross(B - A + vec3(1e-6), cameraPosition - vP));
-        vec4 e = projectionMatrix * viewMatrix * vec4(vP + acr * (uR * 0.013 * (0.18 + 0.82 * vA)), 1.0);
+        vec3 acr = normalize(cross(dd + vec3(1e-6), cameraPosition - P));
+        vec4 e = projectionMatrix * viewMatrix * vec4(P + acr * (uR * 0.013 * (0.18 + 0.82 * vA)), 1.0);
         float px = abs(dot((e.xy / max(e.w, 0.03) - c.xy / c.w) * vec2(asp, 1.0), vec2(-d.y, d.x))) / uPx;
-        vAria = clamp((-(viewMatrix * vec4(vP, 1.0)).z - uProf.x) / max(uProf.y - uProf.x, 1e-3), 0.0, 1.0);
-        float wpx = uLato < -0.5 ? 0.6 + 1.9 * vA : clamp(px, 0.7, 40.0);
+        vAria = clamp((-(viewMatrix * vec4(P, 1.0)).z - uProf.x) / max(uProf.y - uProf.x, 1e-3), 0.0, 1.0);
+        float wpx = uLato < -0.5 ? 0.6 + 1.9 * vA : clamp(px, 0.7, 30.0);
+        vPx = wpx;
         gl_Position = c + vec4(-d.y / asp, d.x, 0.0, 0.0) * (wpx * uPx * aS * c.w); }`,
-    fragmentShader: `uniform float uK, uLato, uR, uLontano; uniform vec3 uC; varying float vS, vOk, vA, vW, vAria, vVic; varying vec3 vCol, vP;
+    fragmentShader: `uniform float uK, uLato, uR, uLontano; uniform vec3 uC; varying float vS, vOk, vA, vW, vAria, vVic, vU, vPx; varying vec3 vCol, vP;
+      float rumH(float n){ return fract(sin(mod(n, 1000.0) * 127.1 + 0.37) * 43758.5453); }
+      float rum(float x){ float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return 2.0 * mix(rumH(i), rumH(i + 1.0), f) - 1.0; }
       void main(){ if (vOk < 0.5 || vVic < 0.002) discard; if (uLato > 0.5 && vW < 0.0) discard; if (uLato < -0.5 && vW > 0.0) discard;
         float lat = abs(vS), fade = exp(-max(length(vP - uC) - 2.0 * uR, 0.0) / uLontano) * vVic;
         ${add ? `// 18/12 notte: dentro la stanza, vista da fuori, il filo che passa per il centro (dove le bobine coincidono) e' un
         // diametro della carta, una riga lilla dritta attraverso la struttura: a ridosso del centro si dissolve
         float a = (1.0 - smoothstep(0.35, 1.0, lat)) * (0.35 + 0.65 * vA) * uK * fade * smoothstep(0.08, 0.35, length(vP - uC) / uR);
         gl_FragColor = vec4(mix(vCol, vec3(1.0), 0.35) * a, 1.0);`
-    : `// inchiostro steso col pennello: il colore si raccoglie ai bordi, al centro resta piu' chiaro (un altro segno dalla griglia)
-        float orlo = smoothstep(0.4, 0.82, lat), a = (0.4 + 0.6 * orlo) * (1.0 - smoothstep(0.86, 1.0, lat));
-        a *= (0.3 + 0.7 * vA) * uK * fade * mix(1.0, 0.3, vAria);
-        gl_FragColor = vec4(mix(vec3(1.0), mix(vCol * 0.85, vCol * 0.45, orlo), clamp(a, 0.0, 0.95)), 1.0);`} }` }));
+    : `// 268: non piu' il pennello che raccoglie il colore ai bordi (faceva il tubo). Sottile, una linea piena nel colore del
+        // film; quando prende corpo, sei fibre: vagano lungo il filo su un rumore liscio, ognuna col suo spessore e la sua
+        // pressione, affiorano e si perdono, si sfiorano. Nessuna fibra esce dal tratto
+        float al = (0.3 + 0.7 * vA) * uK * fade * mix(1.0, 0.3, vAria), px = max(vPx, 0.7);
+        vec3 lin = mix(vec3(1.0), vCol * 0.6, clamp((1.0 - smoothstep(0.5, 1.0, lat)) * al, 0.0, 0.95));
+        vec3 fib = vec3(1.0);
+        if (px > 3.0) {
+          float u = vU * 26.0, sp = mix(0.4, 0.92, 0.5 + 0.5 * rum(0.9 * u + 3.1));
+          for (int i = 0; i < 6; i++) {
+            float fi = float(i), h = fract(sin(fi * 91.17 + 13.3) * 43758.5453), h2 = fract(h * 13.37 + 0.21), h3 = fract(h * 7.11 + 0.63);
+            float y = clamp((-1.0 + 2.0 * (fi + 0.5 + 0.8 * (h - 0.5)) / 6.0) * sp + sp * (0.45 * rum((1.3 + 1.2 * h) * u + 37.0 * h) + 0.1 * rum((5.0 + 3.0 * h2) * u + 91.0 * h2)), -0.95, 0.95);
+            float sig = 1.6 * (0.35 + 0.6 * h2 * h2) / px;
+            float ai = exp(-0.5 * pow((vS - y) / sig, 2.0)) * smoothstep(-0.55, 0.45, rum((0.7 + 0.6 * h3) * u + 53.0 * h3)) * (0.65 + 0.35 * rum((3.0 + 2.0 * h2) * u + 3.0 * h));
+            fib *= mix(vec3(1.0), mix(vCol * 0.5, vCol * 0.8, h2), clamp(ai * al * 1.3, 0.0, 0.95));
+          }
+        }
+        vec3 col = mix(lin, fib, smoothstep(3.0, 9.0, px));
+        if (min(col.r, min(col.g, col.b)) > 0.997) discard;
+        gl_FragColor = vec4(col, 1.0);`} }` }));
   const L = new THREE.Mesh(g, mat(false)), S2 = new THREE.Mesh(g, mat(true));
   for (const m of [L, S2]) { m.frustumCulled = false; m.renderOrder = 6; }
   S2.layers.set(L_PAGINA); SL.add(L); scene.add(S2);
-  return { L, S: S2, segmenti: ns };
+  return { L, S: S2, segmenti: ns, catene: fuori.length };
 })();
 const PELL = (() => {
   const P = 10, n = Math.floor(NTOT / P), g = new THREE.InstancedBufferGeometry();
@@ -3237,6 +3298,11 @@ function soglia(dt) {
 
 // trascinare fuori (gira attorno), nel cammino (guarda attorno); rotella: vicino/lontano
 const trascina = { attivo: false, id: null, x: 0, y: 0, p: new Map(), d0: 0 };
+// 267 (18/12 notte, l'autore: «quando uno preme i numeri dei capitoli del testo nell'iper prima ti sposti dove il numero e
+// poi si apre»): i numeri in basso a destra, le cifre nella luce e i confini nominati dalla pagina prima portano davanti
+// alla cella, con un volo che parte e arriva piano; arrivati, una sosta breve davanti alla cifra, poi la pagina si apre
+let META = null;
+TU4.meta = () => META;
 const cv = renderer.domElement;
 const prendi = (e) => st4.modo !== 'dentro' && st4.modo !== undefined;
 cv.addEventListener('pointerdown', (e) => {
@@ -3257,8 +3323,8 @@ cv.addEventListener('pointermove', (e) => {
     else if (trascina.d0 > 0 && st4.modo === 'occhi') st4.rotella = THREE.MathUtils.clamp(st4.rotella + (d / trascina.d0 - 1) * 6, -1.6, 1.6);   // due dita: avanti
     trascina.d0 = d; return;
   }
-  if (Math.hypot(dx, dy) > 2) trascina.mosso = true;
-  if (st4.modo === 'fuori') { st4.verso = null; st4.orb.az -= dx * 0.0055; st4.orb.el = THREE.MathUtils.clamp(st4.orb.el + dy * 0.0045, -1.35, 1.35); }
+  if (Math.hypot(dx, dy) > 2 || Math.hypot(e.clientX - trascina.x, e.clientY - trascina.y) > 4) trascina.mosso = true;
+  if (st4.modo === 'fuori') { if (!META || trascina.mosso) st4.verso = null; st4.orb.az -= dx * 0.0055; st4.orb.el = THREE.MathUtils.clamp(st4.orb.el + dy * 0.0045, -1.35, 1.35); }
   else if (st4.modo === 'occhi' && st4.occhi && st4.occhi.fase === 'fermo' && st4.occhi.qBase) {
     // fermi: ci si guarda attorno, e lo sguardo resta dove lo si lascia (girando attorno al sopra, verso la luce)
     const o = st4.occhi, su = suLuce(_vu) || _vx.set(0, 1, 0).applyQuaternion(o.qBase);
@@ -3281,6 +3347,7 @@ cv.addEventListener('wheel', (e) => {
 }, { capture: true, passive: false });
 cv.addEventListener('dblclick', (e) => { if (prendi(e)) e.stopImmediatePropagation(); }, true);
 addEventListener('keydown', (e) => {
+  if (META && e.code === 'Escape') { annullaMeta(); e.stopImmediatePropagation(); return; }
   // con la pagina aperta i tasti sono suoi (la pagina li trattiene: ad app.js non arrivano); Esc la chiude
   if (scheda.classList.contains('aperta')) {
     if (e.code === 'Escape') { chiudiScheda(); e.stopImmediatePropagation(); return; }
@@ -3593,7 +3660,7 @@ indice.append(didascalia, elenco); document.body.appendChild(indice);
     li.className = 'voce'; if (z.id === '32') b.classList.add('oltre');
     b.type = 'button'; b.setAttribute('aria-label', NUMERO(z) ? `${z.id}. ${z.titolo}` : z.titolo);   // il titolo lo dice la didascalia
     n.className = 'n'; n.textContent = NUMERO(z); n.dataset.breve = BREVE[z.id] || ''; t.className = 't'; t.textContent = z.titolo;
-    b.append(n, t); b.addEventListener('click', () => { b.blur(); nascondi(); apriScheda(z.i); });
+    b.append(n, t); b.addEventListener('click', () => { b.blur(); nascondi(); vaiEApri(z.i); });
     b.addEventListener('pointerenter', () => mostra(z)); b.addEventListener('pointerleave', nascondi);
     b.addEventListener('focus', () => mostra(z)); b.addEventListener('blur', nascondi);
     li.appendChild(b); elenco.appendChild(li); z.voceIndice = b;
@@ -3675,7 +3742,7 @@ function riempi(i) {
     acc.appendChild(document.createTextNode('Nell’ipersfera confina con '));
     vic.forEach((j, k) => {
       const w = SEZ[j], b = document.createElement('button'); b.type = 'button'; b.title = etichettaDi(w);
-      b.textContent = NUMERO(w) || (w.id === 'prologo' ? 'il Prologo' : 'i Riferimenti'); b.addEventListener('click', () => apriScheda(j));
+      b.textContent = NUMERO(w) || (w.id === 'prologo' ? 'il Prologo' : 'i Riferimenti'); b.addEventListener('click', () => vaiEApri(j));
       if (k > 0) acc.appendChild(document.createTextNode(k === vic.length - 1 ? ' e ' : ', '));
       acc.appendChild(b);
     });
@@ -3724,13 +3791,43 @@ function origineCella(i) {                                               // dove
   p.project(camera); if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return c;
   return [(p.x + 1) * innerWidth / 2, (1 - p.y) * innerHeight / 2];
 }
-function apriScheda(i) {
+function vaiEApri(i) {
+  if (i < 0 || i >= SEZ.length || (META && META.i === i)) return;
+  const z = SEZ[i];
+  annullaMeta();
+  if (st4.modo !== 'fuori' || !z.Y || st4.ritorno || RIDUCI()) { apriScheda(i); return; }
+  if (scheda.classList.contains('aperta')) chiudiScheda();
+  volgiti(i);
+  const v = st4.verso, o = st4.orb; if (!v) { apriScheda(i); return; }
+  const th = Math.acos(THREE.MathUtils.clamp(Math.sin(o.el) * Math.sin(v.el) + Math.cos(o.el) * Math.cos(v.el) * Math.cos(v.az - o.az), -1, 1));
+  const dd = v.dist ? Math.abs(Math.log(v.dist / o.dist)) : 0;
+  if (th < 0.02 && dd < 0.02) { st4.verso = null; apriScheda(i, true); return; }
+  v.da = { az: o.az, el: o.el, dist: o.dist }; v.t = 0; v.dur = THREE.MathUtils.clamp(0.9 + 0.55 * th + 0.5 * dd, 1, 2.6);
+  META = { i, v, sosta: 0 }; FACCE_M.uniforms.cor.value = i;
+  for (const w of SEZ) if (w.voceIndice) w.voceIndice.classList.toggle('corrente', w.i === i);
+}
+function annullaMeta() {
+  if (!META) return;
+  if (st4.verso === META.v) st4.verso = null;
+  META = null;
+  if (!scheda.classList.contains('aperta')) { FACCE_M.uniforms.cor.value = -1; for (const w of SEZ) if (w.voceIndice) w.voceIndice.classList.remove('corrente'); }
+}
+function passoMeta(dt) {
+  if (!META) return;
+  if (st4.modo !== 'fuori' || st4.ritorno || scheda.classList.contains('aperta')) { annullaMeta(); return; }
+  if (st4.verso === META.v) return;
+  if (META.v.t < 1 || trascina.mosso || spinge()) { annullaMeta(); return; }
+  META.sosta += dt; if (META.sosta < 0.3) return;
+  const i = META.i; META = null; apriScheda(i, true);
+}
+function apriScheda(i, volato) {
   if (i < 0 || i >= SEZ.length) return;
+  if (!volato) META = null;
   const giaAperta = scheda.classList.contains('aperta');
   if (!giaAperta) { const [ox, oy] = origineCella(i); scheda.style.setProperty('--ox', `${ox}px`); scheda.style.setProperty('--oy', `${oy}px`); }
   if (giaAperta && corrente >= 0) SEZ[corrente].punto = scheda.scrollTop;
   corrente = i; FACCE_M.uniforms.cor.value = i;
-  riempi(i); segna(i); volgiti(i);
+  riempi(i); segna(i); if (!volato) volgiti(i);
   // 223 §4 («uscendo, la pagina torna alla sua geometria e conserva la posizione di lettura»): si riprende dov'eri
   scheda.scrollTop = SEZ[i].punto || 0;
   if (!giaAperta) { scheda.classList.add('aperta'); qs('.chiudi').focus({ preventScroll: true }); }
@@ -3810,11 +3907,11 @@ function infografica(z, corpo) {
 }
 function cliccaEtichetta(px, py, giu) {
   for (const c of CIFRE) {                                               // una cifra si tocca: si apre la sua pagina
-    const r = c.r; if (c.z && r && c.op > 0.25 && px >= r[0] && px <= r[2] && py >= r[1] && py <= r[3]) { if (giu) apriScheda(c.z.i); return true; }
+    const r = c.r; if (c.z && r && c.op > 0.25 && px >= r[0] && px <= r[2] && py >= r[1] && py <= r[3]) { if (giu) vaiEApri(c.z.i); return true; }
   }
   const v = VOCE.r;
-  if (VOCE.z && VOCE.op > 0.3 && v && px >= v[0] && px <= v[2] && py >= v[1] && py <= v[3]) { if (giu) apriScheda(VOCE.z.i); return true; }
-  for (const z of SEZ) if (z.r && z.op > 0.3 && px >= z.r[0] && px <= z.r[2] && py >= z.r[1] && py <= z.r[3]) { if (giu) apriScheda(z.i); return true; }
+  if (VOCE.z && VOCE.op > 0.3 && v && px >= v[0] && px <= v[2] && py >= v[1] && py <= v[3]) { if (giu) vaiEApri(VOCE.z.i); return true; }
+  for (const z of SEZ) if (z.r && z.op > 0.3 && px >= z.r[0] && px <= z.r[2] && py >= z.r[1] && py <= z.r[3]) { if (giu) vaiEApri(z.i); return true; }
   return false;
 }
 function cursore(px, py) { cv.style.cursor = cliccaEtichetta(px, py, false) ? 'pointer' : ''; }
@@ -4064,6 +4161,7 @@ function scegliCifre(W, H, nascosto, ingombra, xMin, xMax) {
     const c = CIFRE.find((q) => q.z === z);
     if (c && !c.via) s *= 1.7;
     if (z.i === ULTIMA || z.i === corrente) s *= 1.6;
+    if (META && META.i === z.i) s = Math.max(s, 0.2) * 3;
     { const o = st4.occhi; if (o && o.via === VIA_NUMERI && o.lista && o.lista[o.k] === z) s = Math.max(s, 0.2) * 3; }
     if (s > 0.06) cand.push({ z, s, v });
   }
@@ -4253,7 +4351,12 @@ function prima() {
   if (st4.modo === 'passa') { passoPassa(ora, dt); if (st4.modo === 'fuori' && st4.dopoPassa) { const f = st4.dopoPassa; st4.dopoPassa = null; f(); } }
   else if (st4.modo === 'fuori') {
     if (st4.verso && st4.ritorno) st4.verso = null;
-    if (st4.verso) {
+    if (st4.verso && st4.verso.dur) {                                     // 267: il volo verso un numero
+      const v = st4.verso, o = st4.orb; v.t = Math.min(1, v.t + dt / v.dur); const s = v.t * v.t * (3 - 2 * v.t);
+      o.az = v.da.az + angolo(v.az - v.da.az) * s; o.el = v.da.el + (v.el - v.da.el) * s;
+      if (v.dist) o.dist = v.da.dist * Math.exp(Math.log(v.dist / v.da.dist) * s);
+      o.vaz = o.vel = o.vd = 0; st4.inattivo = 0; if (v.t >= 1) st4.verso = null;
+    } else if (st4.verso) {
       const v = st4.verso, o = st4.orb, k = 1 - Math.exp(-dt / 0.6); o.az += angolo(v.az - o.az) * k; o.el += (v.el - o.el) * k; o.vaz = o.vel = o.vd = 0; st4.inattivo = 0;
       if (v.dist) o.dist *= Math.exp(Math.log(v.dist / o.dist) * k);
       if (Math.abs(angolo(v.az - o.az)) < 0.01 && Math.abs(v.el - o.el) < 0.01 && (!v.dist || Math.abs(Math.log(v.dist / o.dist)) < 0.01)) st4.verso = null;
@@ -4265,6 +4368,7 @@ function prima() {
   else if (st4.modo === 'plana') passoPlana(dt);
   else if (st4.modo === 'ingresso') passoIngresso(dt);
   else if (st4.modo === 'dentro') { viraDentro(dt); consegna(dt); }
+  passoMeta(dt);
   // fermi sull'anello (uscita o rientro) ci si guarda attorno; ripartendo, lo sguardo torna piano sulla strada
   if (st4.sguardo) {
     if (st4.modo === 'passa' || st4.modo === 'torna') {
