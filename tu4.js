@@ -2444,9 +2444,9 @@ const bPasso = document.getElementById('t4-passo'), bRientra = document.getEleme
 // mentre un percorso e' in corso (l'uscita, il rientro, il giro, il cammino, ognuno dei cinque viaggi) il tasto grande dice
 // «Fermati qui»; fermi, dice che cosa si puo' riprendere. Fermi dentro la luce si vola liberi (vedi voloLibero).
 const TAPPE = {
-  scopri: ['Esci lungo il tuo anello', '', "Ogni punto sta su un anello. Ne percorri metà: attraversi la parete e arrivi fuori, nella luce, dove la stessa relazione ha compiuto un giro intero in più."],
-  rovescia: ['Ruota nella quarta dimensione', '', 'Un giro intero nella quarta dimensione: a metà giro la luce prende il posto della stanza e il buio la circonda; alla fine tutto torna com’era.'],
-  attraversa: ['Vai dritto fino a rientrare', '', 'Vai dritto davanti a te: attraversi la stanza e la luce che sta oltre, finché rientri nella stanza dalla parte opposta.'],
+  scopri: ['Esci lungo il tuo anello', '', "Ogni punto sta su un anello. Ne percorri metà: attraversi la parete e arrivi fuori, dove la stessa relazione ha compiuto un giro intero in più."],
+  rovescia: ['Ruota nella quarta dimensione', '', 'Un giro intero nella quarta dimensione: a metà giro ciò che sta fuori prende il posto della stanza e la stanza lo circonda; alla fine tutto torna com’era.'],
+  attraversa: ['Vai dritto fino a rientrare', '', 'Vai dritto davanti a te: attraversi la stanza e ciò che sta oltre, finché rientri nella stanza dalla parte opposta.'],
   ferma: ['Fermati qui', '', 'Ti fermi dove sei, e da lì vai dove vuoi.'],
   riprendi: ['Riprendi', '', ''],
   resta: ['Resta nella stanza', '', 'Sei dentro la stanza: ti fermi qui, col film attorno.'],
@@ -2457,7 +2457,7 @@ const FERMATE = {                                                        // che 
   volo: 'Ti fermi dove sei: da lì voli dove vuoi, con la ghiera.',
 };
 const RIPRESE = {
-  uscita: ['Riprendi l’uscita', 'Continua lungo il tuo anello, fino alla luce.'],
+  uscita: ['Riprendi l’uscita', 'Continua lungo il tuo anello, fino a uscire.'],
   rientro: ['Riprendi il rientro', 'Continua a chiudere l’anello, fino a dove eri.'],
   giro: ['Riprendi il giro', 'Continua la rotazione nella quarta dimensione, fino a compierla.'],
   viaggio: ['Riprendi il viaggio', ''],
@@ -3568,7 +3568,7 @@ function attivaModi() {
       : nel ? 'il viaggio va da solo: trascinando ti guardi attorno, col tasto grande ti fermi' : 'spingi e voli libero da dove sei: avanti lungo lo sguardo, di lato viri. Trascinando la scena giri attorno alla stanza';
     if (G_LEVA.title !== t) G_LEVA.title = t;
   }
-  if (G_QUOTA) { const t = !fuori ? T_QUOTA : libero ? 'trascina in su o in giù: alzi e abbassi lo sguardo' : 'trascina in su o in giù: la luce e la stanza ruotano nella quarta dimensione'; if (G_QUOTA.title !== t) G_QUOTA.title = t; }
+  if (G_QUOTA) { const t = !fuori ? T_QUOTA : libero ? 'trascina in su o in giù: alzi e abbassi lo sguardo' : 'trascina in su o in giù: la stanza e ciò che le sta attorno ruotano nella quarta dimensione'; if (G_QUOTA.title !== t) G_QUOTA.title = t; }
   document.body.classList.toggle('t4-nella', nel);
   document.body.classList.toggle('t4-libero', libero);
 }
@@ -3964,7 +3964,7 @@ function tavolaSeiGiri() {
   disegnaGiri(c, W, H, false); c.style.aspectRatio = `${W} / ${H}`; c.setAttribute('role', 'img');
   c.setAttribute('aria-label', 'Tavola dei sei giri della relazione fra le bobine');
   const cap = document.createElement('figcaption');
-  cap.textContent = 'I sei giri del filo. In ogni riga la linea è la parete: sopra la luce, sotto la stanza. Sulle verticali il «noi» e il «solo»: '
+  cap.textContent = 'I sei giri del filo. In ogni riga la linea è la parete: sopra il fuori, sotto la stanza. Sulle verticali il «noi» e il «solo»: '
     + 'un punto pieno quando cadono al centro della stanza, vuoto quando cadono all’infinito. I tratti brevi sono le traversate; '
     + 'sulla verticale punteggiata la relazione tocca la parete e se ne ritrae.';
   fig.append(c, cap); return fig;
@@ -4229,7 +4229,7 @@ function infografica(z, corpo) {
     x.beginPath(); x.arc(X(f), Y(re[f]), 4.5, 0, 2 * Math.PI); x.fillStyle = '#11141a'; x.fill();
   }
   const cap = document.createElement('figcaption');
-  const base = 'Il primo giro della relazione fra le bobine. In basso il centro della stanza, dove le due immagini coincidono; in alto il punto più lontano della luce, dove coincidono dopo un giro intero; la riga è la parete.';
+  const base = 'Il primo giro della relazione fra le bobine. In basso il centro della stanza, dove le due immagini coincidono; in alto il punto più lontano, dove coincidono dopo un giro intero; la riga è la parete.';
   cap.textContent = f != null ? `${base} Il punto: ${(f / FPS).toFixed(1).replace('.', ',')} secondi, il momento di cui parla questa sezione.` : base;
   fig.append(c, cap); corpo.appendChild(fig);
 }
@@ -4616,13 +4616,13 @@ function mescola(g) {
   const L = document.getElementById('legenda');
   if (L) {
     const c = document.createElement('div'); c.className = 'col t4-leg'; c.innerHTML = '<h3>ipersfera</h3>'; L.appendChild(c);
-    for (const [k, t] of [['scopri', 'esci lungo il tuo anello: metà anello, attraverso la parete, fino alla luce'], ['rovescia', 'ruota nella quarta dimensione: a metà giro la luce prende il posto della stanza'], ['attraversa', 'vai dritto fino a rientrare: attraverso la stanza e la luce, rientri dalla parte opposta']]) {
+    for (const [k, t] of [['scopri', 'esci lungo il tuo anello: metà anello, attraverso la parete, fino a uscire'], ['rovescia', 'ruota nella quarta dimensione: a metà giro il fuori prende il posto della stanza'], ['attraversa', 'vai dritto fino a rientrare: attraverso la stanza e oltre, rientri dalla parte opposta']]) {
       const i = document.createElement('span'); i.className = 'ic'; i.innerHTML = document.querySelector(`#t4-passo .ic.${k} svg`).outerHTML;
       const s = document.createElement('span'); s.textContent = t; c.append(i, s);
     }
-    const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = 'un tasto in basso, un passo alla volta; mentre un percorso è in corso, lo stesso tasto ti ferma dove sei; accanto, «Chiudi l’anello» riporta dentro per l’altra metà, e «Un passo indietro» disfa l’ultimo passo; nella luce la ghiera e le frecce ti fanno volare libero da dove sei, e trascinando giri attorno alla stanza; in basso a destra, i numeri del testo lungo'; c.appendChild(s);
+    const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = 'un tasto in basso, un passo alla volta; mentre un percorso è in corso, lo stesso tasto ti ferma dove sei; accanto, «Chiudi l’anello» riporta dentro per l’altra metà, e «Un passo indietro» disfa l’ultimo passo; fuori la ghiera e le frecce ti fanno volare libero da dove sei, e trascinando giri attorno alla stanza; in basso a destra, i numeri del testo lungo'; c.appendChild(s);
     // i cinque viaggi, fuori: le icone sono quelle dei tasti
-    const v = document.createElement('div'); v.className = 'col t4-leg'; v.innerHTML = '<h3>viaggi, nella luce</h3>'; L.appendChild(v);
+    const v = document.createElement('div'); v.className = 'col t4-leg'; v.innerHTML = '<h3>viaggi, fuori dalla stanza</h3>'; L.appendChild(v);
     for (const [k, t] of [['segui', 'segui il film, fotogramma per fotogramma'], ['presente', 'percorri l’anello del fotogramma di adesso'], ['dentro', 'vai di numero in numero, dalla 1 alla 32'], ['giro', 'rasenta la parete della stanza'], ['voltati', 'risali verso la Σ seguente, lungo il corridoio']]) {
       const i = document.createElement('span'); i.className = 'ic'; i.innerHTML = MODI_FUORI[k].icona;
       const s2 = document.createElement('span'); s2.textContent = t; v.append(i, s2);
@@ -4633,7 +4633,7 @@ function mescola(g) {
   if (p) {
     let ult = p.nextElementSibling; while (ult && ult.nextElementSibling && ult.nextElementSibling.tagName === 'P') ult = ult.nextElementSibling;
     const n = document.createElement('p');
-    n.textContent = "Si può uscire. Il tasto in basso al centro offre un passo alla volta. «Esci lungo il tuo anello»: anche chi guarda sta su un anello, e il passo ne percorre metà, attraverso la parete che ha davanti, fino alla luce, nel punto in cui la stessa posizione delle immagini ha compiuto un giro intero in più; di lì si vede la stanza dall'esterno. Nella luce si vola liberi: la ghiera, o le frecce, portano avanti e indietro lungo lo sguardo e di lato fanno virare; andando sempre dritti si torna al punto da cui si è partiti. Trascinando si gira attorno alla stanza; la rotella, o due dita, avvicinano e allontanano; la barra verticale, a sinistra, fa ruotare la luce e la stanza nella quarta dimensione, e in volo alza e abbassa lo sguardo. «Ruota nella quarta dimensione» le fa ruotare per un giro intero: a metà la luce è raccolta dove stava la stanza, e il buio la circonda. «Vai dritto fino a rientrare» fa andare dritti dove si guarda: attraverso la stanza, la luce che sta oltre, finché la stanza torna davanti e vi si rientra, dalla parte opposta a quella da cui si era usciti; lungo il cammino si può guardare attorno trascinando. Mentre un percorso è in corso, lo stesso tasto dice «Fermati qui»; fermi, lo riprende. Accanto al tasto, «Chiudi l'anello» percorre l'altra metà dell'anello: si rientra dal punto opposto della parete, esattamente dove si era, con lo stesso sguardo. «Un passo indietro», quando c'è, rifà all'incontrario l'ultimo passo; dal volo riporta alla veduta. Fuori, a sinistra, accanto alla ghiera e alla barra, cinque tasti fanno viaggiare da soli: seguendo il film fotogramma per fotogramma; lungo l'anello del fotogramma di adesso; di sezione in sezione, dalla prima all'ultima; rasente la parete della stanza; lungo il corridoio di buio, fino ai posti delle sfere successive, e di nuovo nella stanza. Toccato di nuovo, lo stesso tasto ferma il viaggio dove si è, e di lì si vola liberi; un altro cambia viaggio senza tornare; trascinando si guarda altrove per qualche secondo. In basso a destra i tasti di dentro lasciano il posto ai numeri delle sezioni del testo lungo; resta solo la musica. Ogni sezione è una cella dell'ipersfera: i numeri affiorano avvicinandosi, e toccandone uno, lì o in basso a destra, ci si volge verso di lei e la sua pagina si apre.";
+    n.textContent = "Si può uscire. Il tasto in basso al centro offre un passo alla volta. «Esci lungo il tuo anello»: anche chi guarda sta su un anello, e il passo ne percorre metà, attraverso la parete che ha davanti, fino a uscire, nel punto in cui la stessa posizione delle immagini ha compiuto un giro intero in più; di lì si vede la stanza dall'esterno. Fuori si vola liberi: la ghiera, o le frecce, portano avanti e indietro lungo lo sguardo e di lato fanno virare; andando sempre dritti si torna al punto da cui si è partiti. Trascinando si gira attorno alla stanza; la rotella, o due dita, avvicinano e allontanano; la barra verticale, a sinistra, fa ruotare la stanza e ciò che le sta attorno nella quarta dimensione, e in volo alza e abbassa lo sguardo. «Ruota nella quarta dimensione» le fa ruotare per un giro intero: a metà ciò che stava fuori è raccolto dove stava la stanza, e la stanza lo circonda. «Vai dritto fino a rientrare» fa andare dritti dove si guarda: attraverso la stanza e ciò che sta oltre, finché la stanza torna davanti e vi si rientra, dalla parte opposta a quella da cui si era usciti; lungo il cammino si può guardare attorno trascinando. Mentre un percorso è in corso, lo stesso tasto dice «Fermati qui»; fermi, lo riprende. Accanto al tasto, «Chiudi l'anello» percorre l'altra metà dell'anello: si rientra dal punto opposto della parete, esattamente dove si era, con lo stesso sguardo. «Un passo indietro», quando c'è, rifà all'incontrario l'ultimo passo; dal volo riporta alla veduta. Fuori, a sinistra, accanto alla ghiera e alla barra, cinque tasti fanno viaggiare da soli: seguendo il film fotogramma per fotogramma; lungo l'anello del fotogramma di adesso; di sezione in sezione, dalla prima all'ultima; rasente la parete della stanza; lungo il corridoio di buio, fino ai posti delle sfere successive, e di nuovo nella stanza. Toccato di nuovo, lo stesso tasto ferma il viaggio dove si è, e di lì si vola liberi; un altro cambia viaggio senza tornare; trascinando si guarda altrove per qualche secondo. In basso a destra i tasti di dentro lasciano il posto ai numeri delle sezioni del testo lungo; resta solo la musica. Ogni sezione è una cella dell'ipersfera: i numeri affiorano avvicinandosi, e toccandone uno, lì o in basso a destra, ci si volge verso di lei e la sua pagina si apre.";
     ult.after(n);
   }
 }

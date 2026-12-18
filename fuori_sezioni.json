@@ -55,7 +55,7 @@
    "blocchi": [
     {
      "t": "p",
-     "x": "Si entra per due vie. Con «coalescere», dalla luce che circonda la stanza: la stanza vi scende avvitandosi e si chiude attorno a noi, e solo allora cominciano il film, la musica e le parole. Con «deiscere» si è già nella stanza e il film comincia; se non si tocca nulla, poco dopo si esce nella luce. Di qui si è liberi di volare. Si possono seguire le immagini lungo la parete, entrare nel folto della struttura, accostarsi a una fibra fino a perdere di vista l’insieme."
+     "x": "Si entra per due vie. Con «coalescere», da fuori: la stanza scende avvitandosi e si chiude attorno a noi, e solo allora cominciano il film, la musica e le parole. Con «deiscere» si è già nella stanza e il film comincia; se non si tocca nulla, poco dopo si esce. Di qui si è liberi di volare. Si possono seguire le immagini lungo la parete, entrare nel folto della struttura, accostarsi a una fibra fino a perdere di vista l’insieme."
     },
     {
      "t": "p",
@@ -1038,7 +1038,7 @@
     },
     {
      "t": "voce",
-     "x": "2 metà: la stanza buia e la luce."
+     "x": "2 metà: la stanza e quel che ne sta fuori."
     },
     {
      "t": "voce",
@@ -1100,7 +1100,7 @@
    "blocchi": [
     {
      "t": "p",
-     "x": "Dalla stanza si può uscire. Si attraversa la parete che si ha davanti, lungo il proprio anello, e ci si trova nella luce. Di lì la stanza appare come una sfera buia sospesa, con la struttura dentro."
+     "x": "Dalla stanza si può uscire. Si attraversa la parete che si ha davanti, lungo il proprio anello, e ci si trova fuori. Di lì la stanza appare come una sfera buia sospesa, con la struttura dentro."
     },
     {
      "t": "p",
@@ -1108,11 +1108,11 @@
     },
     {
      "t": "p",
-     "x": "Per mostrarla nello spazio della stanza la si proietta da un suo punto, come certe carte geografiche proiettano la Terra da un polo. La carta conserva gli angoli e porta le sfere in sfere o in piani. La stanza è una metà dell’ipersfera, quella buia. Il centro, dove sta la struttura, è il punto in cui le bobine coincidono. La parete è il luogo in cui, per portare un’immagine sull’altra, occorre un mezzo giro. Oltre comincia la metà di luce. Il suo punto più lontano, che la carta porta all’infinito, è l’altra coincidenza: le immagini tornano una, ma fra loro si è compiuto un giro intero."
+     "x": "Per mostrarla nello spazio della stanza la si proietta da un suo punto, come certe carte geografiche proiettano la Terra da un polo. La carta conserva gli angoli e porta le sfere in sfere o in piani. La stanza è una metà dell’ipersfera. Il centro, dove sta la struttura, è il punto in cui le bobine coincidono. La parete è il luogo in cui, per portare un’immagine sull’altra, occorre un mezzo giro. Oltre comincia l’altra metà. Il suo punto più lontano, che la carta porta all’infinito, è l’altra coincidenza: le immagini tornano una, ma fra loro si è compiuto un giro intero."
     },
     {
      "t": "p",
-     "x": "Seguito per sei giri del film, il filo attraversa la parete sei volte, sempre negli stessi tre momenti. Al primo giro esce nella luce quando al «tu,» di «gettato davanti, tu,» succede «solo.», e rientra su «mi hai ridotto». Al giro seguente esce su «a un tu». Tre giri più tardi ripete gli stessi passaggi in senso inverso: dove usciva rientra, dove rientrava esce. Perturbando la misura dello scarto, questi istanti si spostano di non più di tre decimi di secondo."
+     "x": "Seguito per sei giri del film, il filo attraversa la parete sei volte, sempre negli stessi tre momenti. Al primo giro esce quando al «tu,» di «gettato davanti, tu,» succede «solo.», e rientra su «mi hai ridotto». Al giro seguente esce su «a un tu». Tre giri più tardi ripete gli stessi passaggi in senso inverso: dove usciva rientra, dove rientrava esce. Perturbando la misura dello scarto, questi istanti si spostano di non più di tre decimi di secondo."
     },
     {
      "t": "p",
@@ -1128,27 +1128,27 @@
     },
     {
      "t": "p",
-     "x": "Sempre sulla parete. Nel film accade al fotogramma 857, dove lo scarto fra le bobine è massimo. A ogni giro, in quel punto, la relazione tocca la parete e se ne ritrae senza attraversarla: tre volte dalla luce, tre dal buio. Le traversate avvengono altrove, con le immagini a 152, a 170 e a 96 gradi l’una dall’altra."
+     "x": "Sempre sulla parete. Nel film accade al fotogramma 857, dove lo scarto fra le bobine è massimo. A ogni giro, in quel punto, la relazione tocca la parete e se ne ritrae senza attraversarla: tre volte da fuori, tre da dentro. Le traversate avvengono altrove, con le immagini a 152, a 170 e a 96 gradi l’una dall’altra."
     },
     {
      "t": "p",
-     "x": "Nella luce, ogni frase del film è un anello: le relazioni che si ottengono da quella dell’istante facendo ruotare l’immagine nel proprio piano. Lungo l’anello l’immagine della frase gira due volte su se stessa. Dopo il primo giro torna uguale alla vista; soltanto dopo il secondo la relazione è tornata nel punto da cui era partita. Gli anelli sono cerchi di Hopf: ciascuno è concatenato con tutti gli altri, e nessuno si può sfilare. Ognuno sta per metà nel buio e per metà nella luce."
+     "x": "Fuori, ogni frase del film è un anello: le relazioni che si ottengono da quella dell’istante facendo ruotare l’immagine nel proprio piano. Lungo l’anello l’immagine della frase gira due volte su se stessa. Dopo il primo giro torna uguale alla vista; soltanto dopo il secondo la relazione è tornata nel punto da cui era partita. Gli anelli sono cerchi di Hopf: ciascuno è concatenato con tutti gli altri, e nessuno si può sfilare. Ognuno sta per metà nella stanza e per metà fuori."
     },
     {
      "t": "p",
-     "x": "La superficie tessuta è fatta di anelli dello stesso genere, uno ogni venti fotogrammi: ne restano novanta, poco più di un giro del film, e i più vecchi svaniscono. Lungo il filo corre la pellicola, un fotogramma ogni dieci, stampato in negativo e a tratto: è una scelta della resa. Ogni colpo di tamburo o di tuono manda un’onda dal centro della stanza verso il punto più lontano della luce."
+     "x": "La superficie tessuta è fatta di anelli dello stesso genere, uno ogni venti fotogrammi: ne restano novanta, poco più di un giro del film, e i più vecchi svaniscono. Lungo il filo corre la pellicola, un fotogramma ogni dieci: è una scelta della resa. Ogni colpo di tamburo o di tuono manda un’onda dal centro della stanza verso il punto che ne è più lontano."
     },
     {
      "t": "p",
-     "x": "Le sezioni di questo testo abitano la metà di luce come celle, dalla prima, accanto alla parete, alle ultime, verso il punto più lontano. La grandezza di ciascuna varia di poco con la sua lunghezza. Due sezioni che confinano hanno una faccia in comune. Le si raggiunge girando nella luce, o dai numeri in basso a destra."
+     "x": "Le sezioni di questo testo abitano l’altra metà come celle, dalla prima, accanto alla parete, alle ultime, verso il punto più lontano. La grandezza di ciascuna varia di poco con la sua lunghezza. Due sezioni che confinano hanno una faccia in comune. Le si raggiunge girando fuori dalla stanza, o dai numeri in basso a destra."
     },
     {
      "t": "p",
-     "x": "La struttura non esce nella luce. Tre suoi rami, tracciati dalle fotografie con le loro vere diramazioni, proseguono in un corridoio di buio che parte dalla stanza lungo l’anello del «noi», verso le sfere successive del percorso della Sinossi. Il loro posto c’è; le sfere restano aperte."
+     "x": "La struttura non esce. Tre suoi rami, tracciati dalle fotografie con le loro vere diramazioni, proseguono in un corridoio di buio che parte dalla stanza lungo l’anello del «noi», verso le sfere successive del percorso della Sinossi. Il loro posto c’è; le sfere restano aperte."
     },
     {
      "t": "p",
-     "x": "Il primo passo, «Esci lungo il tuo anello», porta dalla stanza alla luce per metà del proprio anello; «Chiudi l’anello» percorre l’altra metà e riporta dove si era. Il secondo, «Ruota nella quarta dimensione», fa ruotare l’ipersfera per un giro intero: a metà la luce è raccolta in una sfera e il buio la circonda. Il terzo, «Vai dritto fino a rientrare», porta in linea retta attraverso la stanza e attraverso la luce, finché la stanza torna davanti; vi si rientra dalla parte opposta a quella da cui si era usciti. Chi andasse sempre dritto tornerebbe al punto di partenza; il cammino si ferma prima, appena la stanza lo ha ripreso. Ogni passo si può ripercorrere all’indietro."
+     "x": "Il primo passo, «Esci lungo il tuo anello», porta fuori dalla stanza per metà del proprio anello; «Chiudi l’anello» percorre l’altra metà e riporta dove si era. Il secondo, «Ruota nella quarta dimensione», fa ruotare l’ipersfera per un giro intero: a metà ciò che stava fuori è raccolto in una sfera e la stanza lo circonda. Il terzo, «Vai dritto fino a rientrare», porta in linea retta attraverso la stanza e oltre, finché la stanza torna davanti; vi si rientra dalla parte opposta a quella da cui si era usciti. Chi andasse sempre dritto tornerebbe al punto di partenza; il cammino si ferma prima, appena la stanza lo ha ripreso. Ogni passo si può ripercorrere all’indietro."
     },
     {
      "t": "cit",
