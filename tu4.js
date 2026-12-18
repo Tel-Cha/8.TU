@@ -176,13 +176,18 @@ sfondo.frustumCulled = false; sfondo.renderOrder = -10; SL.add(sfondo);
 //   cerchio massimo verso P i, d'ampiezza alpha = alpha_max d(f).
 // - S3 come equatore di S4 e' una coordinata matematica, non la prova di una quinta dimensione fisica. alpha e' guidata
 //   dalla serie: non e' un grado di liberta'.
-// - Resa: non un nastro, ma la carta che si addensa (assorbe la luce che le passa attraverso). Oltre l'arco resta un
-//   alone morbido (scelta di resa, dichiarata). Quando il film passa di li', la luce del presente la percorre.
+// - Resa: non un nastro, ma la luce che si addensa nella piega (qui sotto, com'e' diventata dopo le prove).
 // - ?avorio=0 la toglie (confronto col prima); ?avorio=A|B|C gli studi: alabastro, filigrana, madreperla. Senza
-//   parametro: la miscela scelta.
-// Spento finche' non regge (prova 63h: quasi invisibile, una lama chiara sul corridoio, filamenti grigi): si vede solo
-// con ?avorio=F (o A, B, C)
-const AVORIO = (new URLSearchParams(location.search).get('avorio') || '0').toUpperCase();
+//   parametro: la miscela scelta (F), accesa.
+// Resa (18/12 all'alba). Le prove 63e-63h non reggevano: quasi invisibile, una lama chiara sul corridoio, filamenti
+// grigi; poi un nastro bordato e a pioli, che il brief esclude («non un nastro, non una striscia»). Ora la luce,
+// addensandosi nella piega, si fa piu' chiara e piu' bianca (l'alabastro del brief: piu' luminosa, meno satura), con un
+// alone morbido largo una volta e mezza la piega (scelta di resa, dichiarata); sul nero della stanza appena un velo.
+// Una sola nervatura, sottile e calda, segna il margine del possibile (s = 1); dove il foglio si volta s'addensa appena;
+// il presente del film la percorre. Il velo si stende prima dell'inchiostro: griglia, anelli e celle restano leggibili.
+// Limite dichiarato: la fibra del brief sta vicino alla stanza (w 0,04-0,56), non all'infinito della carta; le vele si
+// vedono attorno alla stanza e avvolgono chi viaggia nella luce, ma non fanno ancora dell'avorio un cielo.
+const AVORIO = (new URLSearchParams(location.search).get('avorio') || 'F').toUpperCase();
 const BUIO_GLSL = /* glsl */`
     float G(float t, float b, float s){ return 2.0 / s * atan((t + b) / s); }
     float tratto(float t0, float t1, float b, float s){ return t1 <= t0 ? 0.0 : G(t1, b, s) - G(t0, b, s); }
@@ -205,7 +210,7 @@ const BUIO_GLSL = /* glsl */`
 if (AVORIO !== '0') {
   const CFD = leggiC('cfd_raw'); let dMax = 0; for (let f = 0; f < CFD.length; f++) if (CFD[f] > dMax) dMax = CFD[f];
   const dAv = (f) => (Number.isFinite(CFD[f]) ? CFD[f] / dMax : 0);
-  const SV = []; for (let s = -3; s <= 4.0001; s += 0.25) SV.push(s);
+  const SV = []; for (let s = -4; s <= 5.0001; s += 0.25) SV.push(s);
   const NFa = 133, NSa = SV.length, gAv = new THREE.InstancedBufferGeometry();
   const fs = new Float32Array(NFa * NSa * 2), dd = new Float32Array(NFa * NSa), idx = [];
   for (let i = 0; i < NFa; i++) for (let j = 0; j < NSa; j++) { const k = i * NSa + j; fs[2 * k] = 417 + i; fs[2 * k + 1] = SV[j]; dd[k] = dAv(417 + i); }
@@ -220,13 +225,14 @@ if (AVORIO !== '0') {
   gAv.setAttribute('aQg', new THREE.InstancedBufferAttribute(iQ, 4)); gAv.setAttribute('aTh0', new THREE.InstancedBufferAttribute(iT, 1));
   gAv.setAttribute('aG', new THREE.InstancedBufferAttribute(iG, 1)); gAv.setAttribute('aLam', new THREE.InstancedBufferAttribute(iL, 1));
   gAv.instanceCount = nI;
-  // [alabastro, filigrana, madreperla, distanza fra le lamelle]: tre modi di far materia, non tre colori
-  const ST = { A: [1, 0, 0, 0.004], B: [0, 1, 0, 0.003], C: [0, 0, 1, 0.022] }[AVORIO] || [1, 1, 0.4, 0.009];
-  const UA = { uStudio: { value: new THREE.Vector3(ST[0], ST[1], ST[2]) }, uEps: { value: ST[3] }, uAmax: { value: 16 * Math.PI / 180 }, uForza: { value: 0.55 } };
+  // [alabastro (le masse), filigrana (le nervature; oltre 1 anche la linea di riferimento e il filo dei fermi),
+  //  madreperla (la temperatura secondo lo sguardo), distanza fra le tre lamelle]: tre modi di far materia
+  const ST = { A: [1, 0.35, 0, 0.004], B: [0.45, 1.6, 0, 0.003], C: [0.8, 0.6, 1, 0.022] }[AVORIO] || [1, 1, 0.4, 0.009];
+  const UA = { uStudio: { value: new THREE.Vector3(ST[0], ST[1], ST[2]) }, uEps: { value: ST[3] }, uAmax: { value: 16 * Math.PI / 180 }, uForza: { value: 1 } };
   const VS_AV = /* glsl */`${GLC}
 attribute vec2 aFS; attribute float aD, aTh0, aG, aLam; attribute vec4 aQg;
 uniform float uAmax, uEps;
-varying float vF, vS, vD, vG, vDen; varying vec3 vPos, vNor;
+varying float vF, vS, vD, vG, vDen, vL; varying vec3 vPos, vNor;
 vec3 punto(float f, float s, out float den){
   float th = aTh0 + 1.0471976 * (2.0 * (f - 417.0) / 132.0 - 1.0);
   vec4 P = cos(th) * aQg + sin(th) * qm(aQg, vec4(0.0, 0.0, 1.0, 0.0));
@@ -237,68 +243,52 @@ vec3 punto(float f, float s, out float den){
 void main(){
   float den, d1, d2; vec3 x = punto(aFS.x, aFS.y, den);
   vNor = cross(punto(aFS.x + 0.5, aFS.y, d1) - x, punto(aFS.x, aFS.y + 0.1, d2) - x);
-  vF = aFS.x; vS = aFS.y; vD = aD; vG = aG; vDen = den; vPos = x;
+  vF = aFS.x; vS = aFS.y; vD = aD; vG = aG; vDen = den; vPos = x; vL = aLam;
   gl_Position = projectionMatrix * viewMatrix * vec4(x, 1.0);
 }`;
-  // la luce dello sfondo lungo il raggio d: la stessa formula dello sfondo (senza il caso dell'occhio al centro della
-  // carta). Il velo e' questa luce, appena condensata: dove dietro c'e' la stanza buia, anche il velo e' buio
-  const LUCE_GLSL = /* glsl */`
-    vec3 scotopica(vec3 v, float ad){ float y = dot(v, vec3(0.299, 0.587, 0.114));
-      return mix(vec3(y) * mix(vec3(1.0), vec3(0.95, 0.985, 1.04), ad), v, smoothstep(0.1, 0.62, y) * (1.0 - ad)); }
-    vec3 luceDi(vec3 d){
-      vec3 a = (uCam - uC) / uR; float b = dot(a, d), s = sqrt(max(1.0 + dot(a, a) - b * b, 1e-6));
-      float A = uN.w, B = 2.0 * (uN.w * b + dot(uN.xyz, d)), C = uN.w * (dot(a, a) - 1.0) + 2.0 * dot(uN.xyz, a);
-      float INF = 1e6; vec3 tinta = vec3(0.96, 1.0, 1.05);
-      float K = A * b * b - B * b + C, s2 = s * s;
-      float al = (A * s2 + K) / (2.0 * s2), be = (K - A * s2) / (2.0 * s2), ga = (B - 2.0 * A * b) / (2.0 * s);
-      float R = sqrt(be * be + ga * ga), pm = atan(ga, be + 1e-12), p0 = 2.0 * atan(b / s), PI = 3.14159265;
-      float pt = pm < p0 ? pm + 6.2831853 : pm;
-      float ps = pt <= PI ? pt : (cos(p0 - pm) > cos(PI - pm) ? p0 : PI);
-      float wmax = al + R * cos(ps - pm), tst = ps >= PI - 1e-4 ? INF : max(s * tan(0.5 * ps) - b, 0.0);
-      float L = buio(A, B, C, b, s, tst), glow = smoothstep(-0.15, 0.6, wmax);
-      float wOcchio = C / (1.0 + dot(a, a)), ex = mix(14.0, 1.0, smoothstep(-0.6, -0.2, wOcchio));
-      return scotopica(uLuce * min(vec3(1.0), glow * ex * exp(-uKappa * L * tinta)), smoothstep(1.5, 8.0, ex)) * uG;
-    }`;
-  // La carta e' un velo (prove 63e-63g: l'assorbimento puro dava ocra, poi fumo grigio). Due passate:
-  // 0 - il velo: la luce di quel raggio, appena piu' chiara, sopra il disegno che sta dietro (lo quieta, come carta da
-  //     lucido sulla tavola). Bordi netti ai due nervi: s = 0, il percorso; s = 1, la piega. Oltre, un alone leggero.
-  // 1 - i nervi e il chiaroscuro dove il foglio si volta (moltiplica: solo dove c'e' luce).
-  const FS_AV = /* glsl */`uniform vec3 uCam, uC, uStudio, uLuce; uniform vec4 uN; uniform float uR, uKappa, uG, uT, uForza, uPasso;
-varying float vF, vS, vD, vG, vDen; varying vec3 vPos, vNor;
+  // Due passate. 0 (schermo, prima dell'inchiostro): la luce addensata, piu' chiara e piu' bianca; dove dietro c'e' la
+  // stanza buia resta appena un velo (0,07: a 0,18 la stanza nera ingrigiva). 1 (moltiplica): la nervatura del margine possibile, il foglio che si volta, il
+  // presente; gli studi B e C aggiungono la linea di riferimento, il filo dei fermi, la temperatura della madreperla
+  const FS_AV = /* glsl */`uniform vec3 uCam, uC, uStudio; uniform vec4 uN; uniform float uR, uKappa, uT, uForza, uPasso;
+varying float vF, vS, vD, vG, vDen, vL; varying vec3 vPos, vNor;
 ${BUIO_GLSL}
-${LUCE_GLSL}
 void main(){
   if (vD < 0.002 || vDen < 0.003) discard;
   vec3 vv = uCam - vPos; float dist = max(length(vv), 1e-4); vv /= dist; vec3 d = -vv;
   float mu = abs(dot(vNor / max(length(vNor), 1e-12), vv));
   float fs = max(fwidth(vS), 1e-4);
   float core = smoothstep(-fs, fs, vS) * (1.0 - smoothstep(1.0 - fs, 1.0 + fs, vS));
-  float x = max(max(-vS, vS - 1.0), 0.0), halo = exp(-0.5 * x * x) * (1.0 - core);
-  float dd = pow(vD, 0.6);
-  float wn = max(0.025, 1.2 * fs);
-  float nerv = exp(-0.5 * vS * vS / (wn * wn)) + exp(-0.5 * (vS - 1.0) * (vS - 1.0) / (wn * wn));
-  float u = (vF - 417.0) / 5.0, fu = max(fwidth(u), 1e-4);                        // un filo ogni fermo (5 fotogrammi)
-  float filo = (1.0 - smoothstep(0.0, 1.5 * fu + 0.02, abs(fract(u + 0.5) - 0.5))) * uStudio.y * core;
+  float x = max(max(-vS, vS - 1.0), 0.0), halo = exp(-0.5 * x * x / 2.25) * (1.0 - core);
+  float wn = max(0.02, 1.1 * fs), n0 = exp(-0.5 * vS * vS / (wn * wn)), n1 = exp(-0.5 * (vS - 1.0) * (vS - 1.0) / (wn * wn));
+  if (core < 0.001 && halo < 0.004 && n1 < 0.004) discard;
+  float dd = pow(vD, 0.6), lam = abs(vL) < 0.5 ? 0.5 : 0.25;
+  float u = (vF - 417.0) / 5.0, fu = max(fwidth(u), 1e-4);
+  float filo = (1.0 - smoothstep(0.0, 1.2 * fu + 0.015, abs(fract(u + 0.5) - 0.5))) * core;
   float ora = mod(uT + 416.0, 10500.0), fN = mod(ora, 1750.0), gN = floor(ora / 1750.0);
-  float act = (abs(vG - gN) < 0.5 ? exp(-0.5 * (vF - fN) * (vF - fN) / 16.0) : 0.0) * vD * (core + 0.5 * halo);
+  float act = abs(vG - gN) < 0.5 ? exp(-0.5 * (vF - fN) * (vF - fN) / 16.0) : 0.0;
   vec3 a = (uCam - uC) / uR; float b = dot(a, d), s = sqrt(max(1.0 + dot(a, a) - b * b, 1e-6));
   float A = uN.w, B = 2.0 * (uN.w * b + dot(uN.xyz, d)), C = uN.w * (dot(a, a) - 1.0) + 2.0 * dot(uN.xyz, a);
-  float att = exp(-uKappa * buio(A, B, C, b, s, dist / uR)) * smoothstep(0.04 * uR, 0.3 * uR, dist);
+  float Lv = buio(A, B, C, b, s, dist / uR);
+  float att = exp(-uKappa * Lv) * smoothstep(0.04 * uR, 0.3 * uR, dist) * lam;
+  float dietro = exp(-uKappa * max(buio(A, B, C, b, s, 1e6) - Lv, 0.0));
+  float graz = clamp(1.0 / max(mu, 0.05), 1.0, 3.0), lontano = smoothstep(2.0 * uR, 9.0 * uR, dist);
   if (uPasso < 0.5) {
-    vec3 tinta = mix(vec3(1.03, 1.035, 1.045), mix(vec3(1.045, 1.035, 1.02), vec3(1.025, 1.035, 1.05), smoothstep(0.2, 0.9, mu)), uStudio.z);
-    float pieno = 1.0 + 0.6 * uStudio.x * (1.0 - abs(2.0 * vS - 1.0)) * core;       // alabastro: piu' denso al cuore
-    float k = uForza * dd * (0.3 * core * pieno + 0.1 * halo) * mix(1.0, 1.5, 1.0 - mu) * (1.0 - 0.3 * filo) + 0.22 * act;
-    vec3 col = min(luceDi(d) * tinta * (1.0 + 0.03 * filo + 0.04 * act), vec3(1.0));
-    gl_FragColor = vec4(col, clamp(k * att, 0.0, 0.9));
+    float V = uForza * (uStudio.x * (core + 0.45 * halo) * dd * (1.0 - 0.3 * lontano) + 0.3 * act * vD * (core + 0.4 * halo));
+    vec3 col = mix(vec3(1.0, 0.99, 0.965), vec3(0.97, 0.985, 1.0), lontano);
+    gl_FragColor = vec4(col * clamp(V * att * mix(0.07, 1.0, dietro), 0.0, 0.9), 1.0);
   } else {
-    float tau = uForza * (2.4 * nerv * sqrt(vD) + 1.2 * (1.0 - mu) * (1.0 - mu) * core * dd);
-    gl_FragColor = vec4(exp(-vec3(0.058, 0.063, 0.071) * min(tau, 3.5) * att), 1.0);
+    float tau = uForza * (uStudio.y * ((abs(vL) < 0.5 ? 0.5 * n1 : 0.0) * sqrt(vD) + max(uStudio.y - 1.0, 0.0) * (0.3 * n0 * sqrt(vD) + 0.12 * filo * dd))
+                        + uStudio.x * 0.03 * (graz - 1.0) * (core + 0.5 * halo) * dd + 0.15 * act * vD * (n1 + 0.5 * core));
+    vec3 ext = mix(vec3(0.86, 1.0, 1.22), vec3(1.0), 0.5 * lontano);
+    ext = mix(ext, ext * mix(vec3(1.06, 1.0, 0.92), vec3(0.95, 1.0, 1.07), smoothstep(0.2, 0.9, mu)), uStudio.z);
+    gl_FragColor = vec4(exp(-ext * min(tau, 2.0) * att), 1.0);
   }
 }`;
+  const SCHERMO = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor };
   const matAv = (p, bl) => mio(new THREE.ShaderMaterial({ uniforms: { ...U, ...UA, uPasso: { value: p } }, vertexShader: VS_AV, fragmentShader: FS_AV, side: THREE.DoubleSide, ...bl }));
-  const VELO = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.NormalBlending };
-  const avA = new THREE.Mesh(gAv, matAv(0, VELO)), avB = new THREE.Mesh(gAv, matAv(1, MOLT));
-  avA.frustumCulled = false; avB.frustumCulled = false; avA.renderOrder = 7; avB.renderOrder = 7.5; SL.add(avA, avB);
+  const avA = new THREE.Mesh(gAv, matAv(0, SCHERMO)), avB = new THREE.Mesh(gAv, matAv(1, MOLT));
+  avA.frustumCulled = false; avB.frustumCulled = false; avA.renderOrder = -5; avB.renderOrder = 7.5; SL.add(avA, avB);
   TU4.avorio = { studio: AVORIO, UA, avA, avB };
 }
 
@@ -1106,6 +1096,11 @@ let graficiPatch = 0;
     Object.assign(m.uniforms, GAIN_U); m.userData.tu4gain = true; m.needsUpdate = true; graficiPatch++;
   });
 }
+// I nomi delle aste di app.js («suono», «acuti»...: «solo nella vista») sono sprite: la piega non li porta con la stanza,
+// e viaggiando nella luce restavano a galleggiare attorno a chi guarda (visto il 18/12 all'alba, «rasente la parete").
+// Stanno coi contatori: si spengono e tornano con loro (in prima(), con vis)
+const NOMI_ASTE = [];
+scene.traverse((o) => { const im = o.isSprite && o.material && o.material.map && o.material.map.image; if (im && im.width === 256 && im.height === 48) NOMI_ASTE.push(o); });
 let filtroGl = '';
 function filtroSito(g) {                                                 // g = luce di fuori (0 dentro, 1 fuori)
   GAIN_U.tu4GG.value = 1 - 0.6 * g;
@@ -1180,9 +1175,11 @@ const bPasso = document.getElementById('t4-passo'), bRientra = document.getEleme
 // Ogni passo: una riga sola, che dice che cosa fa. L'autore, 18/12 notte: via i sottotitoli, via «l'ombra», e nei tasti
 // niente parola «ipersfera». Che lo sia lo fanno capire i passi stessi: il dentro e il fuori che si scambiano, la strada
 // dritta che riporta al punto di partenza. Al passaggio del puntatore, la frase intera.
+// 18/12 all'alba (l'autore: «"esci attraverso il film" e "scambia dentro e fuori" non hanno molto senso teorico»): i nomi
+// approvati con l'anello («Procedi»)
 const TAPPE = {
-  scopri: ['Esci attraverso il film', '', 'Attraversi la parete del film e vedi la stanza da fuori, nella luce. Poi puoi muoverti liberamente.'],
-  rovescia: ['Scambia dentro e fuori', '', 'Un giro intero nella quarta dimensione: a metà la luce è chiusa in una sfera, e il buio la circonda.'],
+  scopri: ['Esci lungo il tuo anello', '', "Ogni punto sta su un anello. Ne percorri metà: attraversi la parete e arrivi fuori, nella luce, dove la stessa relazione ha compiuto un giro intero in più."],
+  rovescia: ['La luce al posto della stanza', '', 'Un giro intero nella quarta dimensione: a metà la luce prende il posto della stanza, e il buio la circonda.'],
   attraversa: ['Vai dritto fino a tornare', '', 'Vai dritto davanti a te: attraversi la stanza e la luce che sta oltre, e rientri dalla parte opposta.'],
 };
 st4.tappa = 'scopri';
@@ -1214,49 +1211,119 @@ function tasti() {
   const frase = gira ? 'Il giro è in corso: tocca per fermarlo dove si trova, e di nuovo per riprenderlo.' : frase0;
   if (tb.textContent !== riga) tb.textContent = riga; if (ti && ti.textContent) ti.textContent = '';
   if (bPasso.title !== frase) bPasso.title = frase;
-  // «un passo indietro» solo quando fa altro da «torna nella stanza»: mentre si esce, o appena usciti, sarebbero la
-  // stessa cosa (l'autore, 18/12 notte: «che differenza c'e' tra indietro e rientra?»)
-  const cima = st4.pila.length ? st4.pila[st4.pila.length - 1].tipo : '';
-  const doppio = m === 'passa' || (m === 'fuori' && !q && !st4.hopf && !st4.ritorno && cima === 'esci');
+  // l'autore, 18/12 notte: «che differenza c'e' tra indietro e rientra? … sono proprio questi gli errori che devi
+  // evitare». Due tasti che portano allo stesso posto non stanno mai insieme: appena usciti (e mentre si esce) riporta
+  // dentro solo «Chiudi l'anello», che rientra dal punto opposto della parete esattamente dove si era; appena rientrati
+  // si riesce solo col tasto grande, che ripercorre lo stesso anello. Altrove «un passo indietro» disfa l'ultimo passo
+  // (il giro nella quarta dimensione, il cammino dritto, un viaggio). Nel cammino non c'e' anello da chiudere
+  const cima = st4.pila.length ? st4.pila[st4.pila.length - 1].tipo : null;
+  const doppio = m === 'passa' || (m === 'dentro' && cima === 'torna') || (m === 'fuori' && !q && !st4.hopf && !st4.ritorno && cima === 'esci');
   bIndietro.classList.toggle('visibile', puoIndietro() && !doppio);
-  bRientra.classList.toggle('visibile', (m === 'fuori' && !st4.ritorno) || (m === 'passa' && st4.dir > 0) || (m === 'torna' && st4.tdir < 0)
-    || (m === 'occhi' && !!o && (o.tipo === 'segui' ? SEGUE.includes(o.fase) : !o.svelto)));
+  // i viaggi partono solo dalla veduta: durante uscita, rientro, giro e cammino i loro tasti si acquietano
+  const transito = m === 'passa' || m === 'torna' || m === 'plana' || m === 'ingresso' || (m === 'occhi' && !(o && o.tipo === 'segui'))
+    || (m === 'fuori' && (!!q || !!st4.hopf || !!st4.ritorno));
+  document.body.classList.toggle('t4-transito', transito);
+  bRientra.classList.toggle('visibile', !!st4.anello && ((m === 'fuori' && !st4.ritorno) || (m === 'passa' && st4.dir > 0 && !st4.dopoPassa) || (m === 'torna' && st4.tdir < 0)
+    || (m === 'occhi' && !!o && o.tipo === 'segui' && SEGUE.includes(o.fase))));
 }
 const qIn = new THREE.Quaternion(), qOut = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
-function esci() {                                                       // dall'ombra: dritti attraverso la parete, poi ci si volta
+// ------------------------------------------------------------------ l'anello di chi guarda: si esce e si rientra
+// 18/12 all'alba, l'autore: «vero difetto di struttura. manca un vero senso (anche teorico) di accesso e uscita tra sfera
+// e ipersfera». Proposta approvata («Procedi. Lavora su tutto al massimo»): si esce e si rientra lungo il proprio anello.
+// Ogni punto dell'ipersfera sta su un anello, la fibra Y -> Y e^{kθ}: la stessa famiglia degli anelli delle frasi (la
+// seconda bobina che gira su se stessa). Nella carta, J(Y) = (z, w, -x, -y) e Y(θ) = cos θ Y + sin θ J(Y).
+// - Uscire: mezzo anello, da Y a -Y, il doppio. E' la stessa relazione con un giro intero in piu' (360 gradi, che la
+//   vista non distingue). Nella carta il doppio sta dall'altra parte del centro, alla distanza inversa: chi e' a meta'
+//   raggio esce a due raggi. Ogni anello passa la parete due volte, in due punti opposti: si esce da quello che si ha
+//   davanti.
+// - Rientrare («Chiudi l'anello»): l'altra meta', che rientra dal punto opposto della parete e riporta esattamente dove si
+//   era, con lo stesso sguardo. Solo il giro doppio (720 gradi) riporta davvero a casa.
+// - «Un passo indietro» ripercorre all'incontrario la stessa meta': esce dalla porta da cui si era entrati.
+// - L'ingresso nel sito e' lo stesso mezzo anello all'incontrario, fatto dall'ipersfera intera (l'elica da π a 2π): chi
+//   entra arriva dal proprio doppio.
+// L'anello percorso resta disegnato nella luce, come quelli delle frasi: porta il fermo che si guardava uscendo, che gira
+// due volte su se stesso lungo l'anello. La meta' percorsa e' piena, l'altra appena accennata finche' non la si percorre.
+// Il doppio di chi sta vicino al centro e' lontanissimo (quello del centro all'infinito): oltre due raggi la strada di chi
+// guarda si piega verso la stanza e si ferma entro 3,2 raggi; l'anello disegnato resta intero.
+const D_ANELLO = 3.2, _yA = new THREE.Vector4(), _gV = new THREE.Vector3(), _gV2 = new THREE.Vector3();
+function sullAnello(an, th, out) {                                        // il punto dell'anello all'angolo th (carta, senza IM)
+  const c = Math.cos(th), s = Math.sin(th) * an.s, Y = an.Y, J = an.J;
+  return out.set(c * Y.x + s * J.x, c * Y.y + s * J.y, c * Y.z + s * J.z, c * Y.w + s * J.w);
+}
+function cartaAnello(an, th, out) {                                       // ... nella scena: la strada di chi guarda
+  sullAnello(an, th, _yA); const d = Math.max(1 - _yA.w, 1e-6);
+  out.set(_yA.x / d, _yA.y / d, _yA.z / d);
+  const l = out.length(); if (l > 2) out.multiplyScalar((2 + (D_ANELLO - 2) * Math.tanh((l - 2) / (D_ANELLO - 2))) / l);
+  return out.multiplyScalar(SR).add(SCw);
+}
+function guardaDolce(p, dir, q) {                                         // guarda verso dir, mai a piombo (il sopra resta sopra)
+  const l = dir.length(); if (l < 1e-6) return q;
+  _gV.copy(dir).multiplyScalar(1 / l); const lim = 0.82, h = Math.hypot(_gV.x, _gV.z);
+  if (Math.abs(_gV.y) > lim) {
+    const k = Math.sqrt(1 - lim * lim);
+    if (h < 1e-6) _gV.set(0, Math.sign(_gV.y) * lim, k); else _gV.set(_gV.x * k / h, Math.sign(_gV.y) * lim, _gV.z * k / h);
+  }
+  return guardaVerso(p, _gV2.copy(p).add(_gV), q);
+}
+function nuovoAnello() {
+  const Y = suS3(camera.position, new THREE.Vector4()), J = new THREE.Vector4(Y.z, Y.w, -Y.x, -Y.y);
+  const an = { Y, J, s: 1, thW: Math.PI / 2, qIn: camera.quaternion.clone(), P0: camera.position.clone(), F: cellaDi(nRel) };
+  // dei due versi, quello che passa la parete davanti a chi guarda (e che parte verso dove guarda)
+  const f = versoDi(camera.quaternion, new THREE.Vector3()), P = camera.position, p1 = new THREE.Vector3(), p2 = new THREE.Vector3();
+  let meglio = -Infinity;
+  for (const s of [1, -1]) {
+    const prova = { Y, J, s }, thW = Math.atan2(-Y.w, s * J.w);         // w(θ) = cos θ Yw + s sin θ Jw = 0, con θ in (0, π)
+    cartaAnello(prova, thW, p1).sub(P); cartaAnello(prova, 0.3, p2).sub(P);
+    const punti = 0.6 * p1.normalize().dot(f) + 0.4 * p2.normalize().dot(f);
+    if (punti > meglio) { meglio = punti; an.s = s; an.thW = thW; }
+  }
+  return an;
+}
+// il disegno: un anello come quelli delle frasi, col fermo dell'uscita; uArco dice fin dove lo si e' percorso
+const FS_MIO = FS_ANELLO.replace('uniform float uR, uLontano, uDens;', 'uniform float uR, uLontano, uDens, uArco, uSegno;')
+  .replace('* uDens;', '* uDens * mix(0.22, 1.0, 1.0 - smoothstep(uArco - 0.006, uArco + 0.006, uSegno > 0.0 ? vUv.x : 1.0 - vUv.x));');
+const U_ANELLO = { uW: { value: 0.055 }, uTau: { value: 1e9 }, uDens: { value: 0 }, uArco: { value: 0 }, uSegno: { value: 1 } };
+const gMio = nastro(1400), mQ = new THREE.InstancedBufferAttribute(new Float32Array(4), 4), mF = new THREE.InstancedBufferAttribute(new Float32Array(1), 1),
+  mT = new THREE.InstancedBufferAttribute(new Float32Array(1), 1);
+gMio.setAttribute('aQ', mQ); gMio.setAttribute('aF', mF); gMio.setAttribute('aT', mT); gMio.instanceCount = 1;
+const MIO = new THREE.Mesh(gMio, mio(new THREE.ShaderMaterial({ uniforms: { ...U, ...U_ATL, ...U_ANELLO }, vertexShader: VS_ANELLO, fragmentShader: FS_MIO,
+  side: THREE.DoubleSide, ...MOLT })));
+MIO.frustumCulled = false; MIO.renderOrder = 5; MIO.visible = false; SL.add(MIO);
+function mostraAnello(an) {
+  const Y = an.Y; mQ.array.set([Y.x, Y.z, Y.y, Y.w]); mQ.needsUpdate = true;   // carta -> relazione (lo stesso scambio di aY)
+  mF.array[0] = an.F; mF.needsUpdate = true; U_ANELLO.uSegno.value = an.s;
+}
+function esci() {
   if (st4.modo !== 'dentro') return;
   st4.P0.copy(camera.position); qIn.copy(camera.quaternion);
-  const u = _a.copy(camera.position).sub(CENTRO); if (u.lengthSq() < 1e-4) versoDi(camera.quaternion, u); u.normalize();
-  st4.u = u.clone(); st4.S.copy(camera.position).addScaledVector(u, raggioParete(camera.position, u));
-  const fd = _b.copy(st4.S).sub(SCw).normalize(), az = Math.atan2(fd.x, fd.z), el = THREE.MathUtils.clamp(0.3 + 0.35 * fd.y, 0.14, 0.5);
-  st4.H = MIRA.clone().add(_c.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(3.1 * SR));
-  // 18/12: a 9 s l'uscita risultava troppo lenta
-  st4.modo = 'passa'; st4.t0 = performance.now(); st4.dur = 6000; st4.pu = 0; st4.dir = 1; camP.copy(camera.position); camQ.copy(camera.quaternion);
+  const an = st4.anello = nuovoAnello(); mostraAnello(an); U_ANELLO.uArco.value = 0;
+  // la veduta d'arrivo: dalla parte del doppio, abbastanza lontano da vedere la stanza intera
+  const A = cartaAnello(an, Math.PI, new THREE.Vector3()), r = A.sub(MIRA), l = Math.max(r.length(), 1e-6);
+  const az = Math.atan2(r.x, r.z), el = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(r.y / l, -1, 1)), -0.35, 0.75), dist = THREE.MathUtils.clamp(l + 0.9 * SR, 2.4 * SR, 3.6 * SR);
+  st4.H = MIRA.clone().add(_c.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(dist));
+  st4.modo = 'passa'; st4.t0 = performance.now(); st4.dur = 7000; st4.pu = 0; st4.dir = 1; camP.copy(camera.position); camQ.copy(camera.quaternion);
   tasti(); attivaModi();
 }
+const TH_A = 0.05, TH_B = 0.8;                                           // l'anello si percorre fra queste frazioni del passo
 function passoPassa(ora, dt) {
-  // il passaggio avanza col tempo; a ritroso («indietro», «rientra») torna indietro dal punto raggiunto, piu' svelto
+  // il passaggio avanza col tempo; a ritroso («un passo indietro») torna dal punto raggiunto, piu' svelto
   st4.pu = THREE.MathUtils.clamp(st4.pu + st4.dir * (st4.dir < 0 ? 1.8 : 1) * dt * 1000 / st4.dur, 0, 1);
-  const u = st4.pu, d = st4.S.distanceTo(st4.P0);
+  const u = st4.pu, an = st4.anello;
   if (st4.dir < 0 && u <= 0) {
     camP.copy(st4.P0); camQ.copy(qIn); O.guarda(st4.P0, _c.copy(st4.P0).add(versoDi(qIn, _b)));
-    st4.modo = 'dentro'; st4.tappa = 'scopri'; st4.dopoPassa = null; tasti(); attivaModi(); return d;
+    st4.modo = 'dentro'; st4.tappa = 'scopri'; st4.dopoPassa = null; daConsegnare(); tasti(); attivaModi(); return;
   }
-  const a = liscio(u / 0.22), b = liscio((u - 0.16) / 0.42), c = liscio((u - 0.42) / 0.58);
-  // 1: ci si volge verso la propria ombra; 2: dritti fino oltre la parete; 3: ci si allontana, voltandosi verso la stanza
-  const P1 = _a.copy(st4.S).addScaledVector(st4.u, 0.12 * SR);
-  camP.copy(st4.P0).lerp(P1, b * b * (1.6 - 0.6 * b));
-  // il terzo tratto parte dal punto raggiunto (non da P1: niente salto) e c ha derivata nulla all'inizio: posizione e
-  // velocita' si raccordano
-  if (c > 0) camP.lerp(st4.H, c).addScaledVector(SU, Math.sin(Math.PI * c) * 0.25 * SR);
-  guardaVerso(st4.P0, _c.copy(st4.P0).add(st4.u), _q1); _q2.copy(qIn).slerp(_q1, a);
-  guardaVerso(camP, MIRA, qOut); camQ.copy(_q2).slerp(qOut, liscio((u - 0.4) / 0.42));   // fuori ci si volta presto
+  // 1: lo sguardo si porta avanti, lungo l'anello; 2: mezzo anello, attraverso la parete; 3: dal doppio alla veduta
+  const th = Math.PI * profilo((u - TH_A) / (TH_B - TH_A), 0.3), c = liscio((u - 0.72) / 0.28);
+  cartaAnello(an, th, _a); camP.copy(_a); if (c > 0) camP.lerp(st4.H, c);
+  cartaAnello(an, th + 0.5, _b); guardaDolce(camP, _b.sub(camP), _q1); _q2.copy(qIn).slerp(_q1, liscio(u / 0.12));
+  guardaVerso(camP, MIRA, qOut); camQ.copy(_q2).slerp(qOut, liscio((th - an.thW - 0.1) / 1.2));   // passata la parete, ci si volta
+  U_ANELLO.uArco.value = th / (2 * Math.PI);
   if (u >= 1 && st4.dir > 0) {
     const r = _d.copy(camP).sub(MIRA), o = st4.orb; o.dist = r.length(); o.az = Math.atan2(r.x, r.z); o.el = Math.asin(r.y / o.dist); o.vaz = o.vel = o.vd = 0;
-    st4.pila.push({ tipo: 'esci', P0: st4.P0.clone(), qIn: qIn.clone(), u: st4.u.clone(), S: st4.S.clone(), H: st4.H.clone(), orb: { az: o.az, el: o.el, dist: o.dist } });
+    st4.pila.push({ tipo: 'esci', P0: st4.P0.clone(), qIn: qIn.clone(), anello: an, H: st4.H.clone(), orb: { az: o.az, el: o.el, dist: o.dist } });
     st4.modo = 'fuori'; st4.inattivo = 0; st4.tappa = 'rovescia'; tasti(); attivaModi();
   }
-  return d;
 }
 function passoFuori(dt) {
   const o = st4.orb, lv = nav.leva, t = nav.tasti, k = 1 - Math.exp(-dt / 0.35);
@@ -1273,35 +1340,81 @@ function passoFuori(dt) {
     const comandi = Math.abs(tx) + Math.abs(ty) + Math.abs(tz) + Math.abs(nav.quota) > 0.02;
     st4.inattivo = comandi || trascina.attivo ? 0 : st4.inattivo + dt;
     const auto = 0.045 * liscio((st4.inattivo - 3) / 3);                // fermi: la stanza gira piano davanti
-    o.vaz += ((-tx * 0.9 + auto) - o.vaz) * k; o.vel += (tz * 0.6 - o.vel) * k; o.vd += (-ty * 0.55 - o.vd) * k;
-    o.az += o.vaz * dt; o.el = THREE.MathUtils.clamp(o.el + o.vel * dt, -1.35, 1.35); o.dist = THREE.MathUtils.clamp(o.dist * Math.exp(o.vd * dt), 1.65 * SR, 9 * SR);
+    // 18/12, all'alba («permettere movimenti in diagonale e inclinazioni»): la ghiera (e le frecce) gira attorno in ogni
+    // direzione, di lato e in alto e in basso, anche insieme; avvicinarsi e allontanarsi e' la rotella, due dita, E e Q
+    o.vaz += ((-tx * 0.9 + auto) - o.vaz) * k; o.vel += (ty * 0.6 - o.vel) * k; o.vd += (-tz * 0.55 - o.vd) * k;
+    o.az += o.vaz * dt; o.el = THREE.MathUtils.clamp(o.el + o.vel * dt, -1.45, 1.45); o.dist = THREE.MathUtils.clamp(o.dist * Math.exp(o.vd * dt), 1.65 * SR, 9 * SR);
   }
   camP.set(Math.sin(o.az) * Math.cos(o.el), Math.sin(o.el), Math.cos(o.az) * Math.cos(o.el)).multiplyScalar(o.dist).add(MIRA);
-  guardaVerso(camP, MIRA, _q1); camQ.slerp(_q1, 1 - Math.exp(-dt / 0.12));
+  // girando ci si inclina verso l'interno della curva, come in volo (al piu' 10 gradi)
+  o.rollo = (o.rollo || 0) + (-0.18 * THREE.MathUtils.clamp(o.vaz, -1, 1) - (o.rollo || 0)) * (1 - Math.exp(-dt / 0.3));
+  guardaVerso(camP, MIRA, _q1); if (Math.abs(o.rollo) > 1e-4) _q1.multiply(_q2.setFromAxisAngle(_d.set(0, 0, 1), o.rollo));
+  camQ.slerp(_q1, 1 - Math.exp(-dt / 0.12));
 }
-function rientra() {                                                    // dal fuori: si torna alla parete e si rientra
-  if (st4.modo !== 'fuori' || st4.ritorno) return;
+// ------------------------------------------------------------------ volare dentro: virate e inclinazioni
+// 18/12, all'alba, l'autore: «la navigazione nella sfera e nell'iper dovrebbe essere molto migliore. permettere movimenti
+// in diagonale e inclinazioni». Dentro, la ghiera di app.js andava avanti e di lato, sempre in piano. Ora avanti e
+// indietro come prima, ma di lato fa virare, e virando ci si piega verso l'interno della curva come in volo; salendo e
+// scendendo con la barra lo sguardo si alza e si abbassa appena. Spinta in diagonale, la ghiera fa curvare il volo.
+// Lo sguardo si porta dove si va: chi segue il film, virando, lo lascia per qualche secondo (come trascinando fuori).
+// app.js resta com'e': la ghiera scrive nav.leva.x, e dentro app.js ora vi legge zero (niente piu' passo di lato:
+// lo fanno ancora A e D); la virata la fa questo file, dopo il volo di app.js e prima del disegno
+const LEVA = { x: 0 };
+{
+  const L = nav.leva; LEVA.x = L.x || 0;
+  Object.defineProperty(L, 'x', { configurable: true, enumerable: true, get() { return st4.modo === 'dentro' ? 0 : LEVA.x; }, set(v) { LEVA.x = v; } });
+}
+const VOLO = { rollo: 0, becco: 0, sosp: false, tLibero: 0 };
+document.getElementById('segui')?.addEventListener('click', () => { if (VOLO.sosp) { VOLO.sosp = false; nav.segui = true; } }, true);
+function viraDentro(dt) {
+  if (dt <= 0) return;
+  const x = THREE.MathUtils.clamp(LEVA.x, -1.5, 1.5), vira = Math.abs(x) > 0.02 && !nav.volo && !nav.giro, ora = performance.now();
+  if (vira) {
+    nav.yawT -= x * 1.2 * dt;
+    if (nav.segui && !VOLO.sosp) { VOLO.sosp = true; nav.segui = false; }
+    VOLO.tLibero = ora + 3500;
+  } else if (VOLO.sosp && ora > VOLO.tLibero) {
+    VOLO.sosp = false; const b = document.getElementById('segui'); if (b && b.classList.contains('attivo')) nav.segui = true;
+  }
+  const rT = vira ? -0.19 * THREE.MathUtils.clamp(x, -1, 1) : 0, bT = 0.07 * THREE.MathUtils.clamp(nav.quota, -1, 1);
+  const k = 1 - Math.exp(-dt / 0.35); VOLO.rollo += (rT - VOLO.rollo) * k; VOLO.becco += (bT - VOLO.becco) * k;
+  if (Math.abs(VOLO.rollo) > 1e-4 || Math.abs(VOLO.becco) > 1e-4) { camera.rotation.z += VOLO.rollo; camera.rotation.x += VOLO.becco; camera.updateMatrixWorld(); }
+}
+// rientrati nella stanza la camera torna al sito, che riprende a seguire il film: per un secondo il punto e lo sguardo
+// d'arrivo si portano dolcemente su quelli del sito, invece di saltarvi (misurato il 18/12: lo sguardo partiva a 2 rad/s)
+function consegna(dt) {
+  const c = st4.consegna; if (!c) return;
+  c.t += dt; const k = liscio(c.t / 1.1);
+  camera.position.lerpVectors(c.P, camera.position, k); _qC.copy(camera.quaternion); camera.quaternion.copy(c.Q).slerp(_qC, k); camera.updateMatrixWorld();
+  if (k >= 1) st4.consegna = null;
+}
+const daConsegnare = () => { st4.consegna = { t: 0, P: camP.clone(), Q: camQ.clone() }; }, _qC = new THREE.Quaternion();
+function rientra() {                                                    // «Chiudi l'anello»: l'altra meta', fino a dove si era
+  if (st4.modo !== 'fuori' || st4.ritorno || !st4.anello) return;
   if (st4.quarta) { st4.quarta.fine = true; st4.dopo = rientra; tasti(); return; }
   if (st4.hopf) { fermaElica(0); st4.hopf.dopo = rientra; tasti(); return; }
   chiudiScheda();
   st4.tappaPrima = st4.tappa; st4.orbPrima = { az: st4.orb.az, el: st4.orb.el, dist: st4.orb.dist };
-  st4.modo = 'torna'; st4.tu = 0; st4.tdir = 1; st4.dur = 7000;
   st4.R0 = camP.clone(); st4.Rq = camQ.clone();
-  const dir = _a.copy(camP).sub(SCw).normalize();
-  st4.Sr = SCw.clone().addScaledVector(dir, SR);
-  st4.Pin = st4.P0.distanceTo(SCw) > 1e-3 && st4.P0.clone().sub(SCw).normalize().dot(dir) > 0.6 ? st4.P0.clone() : SCw.clone().addScaledVector(dir, 0.62 * SR);
+  st4.modo = 'torna'; st4.tu = 0; st4.tdir = 1; st4.dur = durataChiudi(st4.anello, st4.R0);
   tasti();
 }
+function durataChiudi(an, R0) { return 6500 + 700 * Math.min(cartaAnello(an, Math.PI, _c).distanceTo(R0) / SR, 3); }
 function passoTorna(dt) {
-  st4.tu = THREE.MathUtils.clamp(st4.tu + st4.tdir * dt * 1000 / st4.dur, 0, 1);
-  const u = st4.tu, a = liscio(u / 0.55), b = liscio((u - 0.45) / 0.55);
-  const fuoriP = _a.copy(st4.Sr).sub(SCw).multiplyScalar(1.08).add(SCw);
-  camP.copy(st4.R0).lerp(fuoriP, a); if (b > 0) camP.lerp(st4.Pin, b);
-  guardaVerso(camP, SCw, _q1); guardaVerso(st4.Pin, CENTRO, _q2); camQ.copy(st4.Rq).slerp(_q1, liscio(u / 0.3)).slerp(_q2, b);
+  st4.tu = THREE.MathUtils.clamp(st4.tu + st4.tdir * (st4.tdir < 0 ? 1.6 : 1) * dt * 1000 / st4.dur, 0, 1);
+  const u = st4.tu, an = st4.anello;
+  // dalla veduta si torna al doppio (la distanza da colmare si spegne entro un quarto del passo), poi l'altra meta'
+  // dell'anello: attraverso il punto opposto della parete, fino al punto e allo sguardo da cui si era usciti
+  const th = Math.PI * (1 + profilo((u - 0.1) / 0.82, 0.3)), g = 1 - liscio(u / 0.26);
+  const off = _d.copy(st4.R0).sub(cartaAnello(an, Math.PI, _c)).multiplyScalar(g);
+  cartaAnello(an, th, _a); camP.copy(_a).add(off);
+  cartaAnello(an, th + 0.5, _b).add(off); guardaDolce(camP, _b.sub(camP), _q1);
+  camQ.copy(st4.Rq).slerp(_q1, liscio(u / 0.22)).slerp(an.qIn, liscio((u - 0.78) / 0.22));
+  U_ANELLO.uArco.value = th / (2 * Math.PI);
   if (u >= 1 && st4.tdir > 0) {
-    O.guarda(st4.Pin, CENTRO);
-    st4.pila.push({ tipo: 'torna', R0: st4.R0.clone(), Rq: st4.Rq.clone(), Sr: st4.Sr.clone(), Pin: st4.Pin.clone(), orb: { ...st4.orbPrima }, tappa: st4.tappaPrima });
-    st4.modo = 'dentro'; st4.tappa = 'scopri'; tasti(); attivaModi();
+    camP.copy(an.P0); camQ.copy(an.qIn); O.guarda(an.P0, _c.copy(an.P0).add(versoDi(an.qIn, _b)));
+    st4.pila.push({ tipo: 'torna', R0: st4.R0.clone(), Rq: st4.Rq.clone(), anello: an, orb: { ...st4.orbPrima }, tappa: st4.tappaPrima });
+    st4.modo = 'dentro'; st4.tappa = 'scopri'; daConsegnare(); tasti(); attivaModi();
   } else if (u <= 0 && st4.tdir < 0) {                                   // a ritroso: di nuovo fuori, dove si era
     camP.copy(st4.R0); camQ.copy(st4.Rq); Object.assign(st4.orb, st4.orbPrima, { vaz: 0, vel: 0, vd: 0 });
     st4.modo = 'fuori'; st4.inattivo = 0; st4.tappa = st4.tappaPrima || 'rovescia'; tasti(); attivaModi();
@@ -1398,7 +1511,7 @@ function attraversa() {
   const A = Math.hypot(_E.w, F.w), alfa = Math.atan2(F.w, _E.w), x = Math.acos(THREE.MathUtils.clamp(W_ARRIVO / A, -1, 1));
   const pA = alfa + x, pB = alfa + 2 * Math.PI - x, fine = alfa > 0 ? pA : pA + 2 * Math.PI;
   st4.occhi = { tipo: 'cammino', E: _E.clone(), B: _B.clone(), al, IM0: IM.clone(), f4, fase: 'avvio', t: 0, phi: 0, vel: 0, tv: 0, fine, k: 1, svelto: false,
-    tappe: alfa > 0 ? [fine] : [pA, pB, fine], s: 0, dir: 1, P0: camP.clone(), Q0: camQ.clone() };
+    tappe: alfa > 0 ? [fine] : [pA, pB, fine], s: 0, dir: 1, P0: camP.clone(), Q0: camQ.clone(), anello: st4.anello };
   st4.modo = 'occhi'; tasti(); attivaModi();
 }
 function affretta() {                                                    // «rientra» nel cammino: al primo arrivo davanti, svelti
@@ -1478,10 +1591,11 @@ function finisciCammino(avanti) {
   const o = st4.occhi; st4.occhi = null;
   if (avanti) {                                                          // dentro, dalla parte opposta; il cammino resta in pila
     IM.identity(); camP.copy(o.Pfin); camQ.copy(o.qFin);
-    O.guarda(o.Pfin, CENTRO); st4.modo = 'dentro'; st4.tappa = 'scopri';
+    O.guarda(o.Pfin, CENTRO); st4.modo = 'dentro'; st4.tappa = 'scopri'; daConsegnare();
     o.svelto = false; o.k = 1; o.qR = null; st4.pila.push({ tipo: 'cammino', o });
   } else {                                                               // a ritroso, fino alla veduta da cui si era partiti
     IM.copy(o.IM0); camP.copy(o.P0); camQ.copy(o.Q0); st4.modo = 'fuori'; st4.inattivo = 0; st4.tappa = 'attraversa';
+    if (o.anello) { st4.anello = o.anello; mostraAnello(o.anello); U_ANELLO.uArco.value = 0.5; }
   }
   tasti(); attivaModi();
 }
@@ -1522,18 +1636,21 @@ function ortonormalizza(M) {                                             // cont
   for (let j = 0; j < 4; j++) { for (let i = 0; i < j; i++) _col[j].addScaledVector(_col[i], -_col[j].dot(_col[i])); _col[j].normalize(); }
   for (let j = 0; j < 4; j++) { e[j * 4] = _col[j].x; e[j * 4 + 1] = _col[j].y; e[j * 4 + 2] = _col[j].z; e[j * 4 + 3] = _col[j].w; }
 }
-function volgiA(x, y, z, dt, tau) {                                      // dal centro della carta, lo sguardo verso (x, y, z)
+function volgiA(x, y, z, dt, tau, su) {                                  // dal centro della carta, lo sguardo verso (x, y, z)
   const l = Math.hypot(x, y, z); if (l < 0.02) return;
-  _c.set(x / l, y / l, z / l); if (Math.abs(_c.y) > 0.985) return;
-  guardaVerso(SCw, _d.copy(SCw).add(_c), _q2); camQ.slerp(_q2, 1 - Math.exp(-dt / tau));
+  _c.set(x / l, y / l, z / l);
+  if (su) { if (Math.abs(_c.dot(su)) > 0.985) return; _m4.lookAt(SCw, _d.copy(SCw).add(_c), su); _q2.setFromRotationMatrix(_m4); }   // il sopra del viaggio
+  else { if (Math.abs(_c.y) > 0.985) return; guardaVerso(SCw, _d.copy(SCw).add(_c), _q2); }
+  camQ.slerp(_q2, 1 - Math.exp(-dt / tau));
 }
-function seguiFilm() {
+function seguiFilm(via = null) {                                        // via: uno dei quattro viaggi (null: il film)
   if (st4.modo !== 'fuori' || st4.quarta || st4.hopf || st4.ritorno) return;
   chiudiScheda();
   suS3(camP, _E); const al = centratore(_E, _B);
   const Eo = _E.clone().applyMatrix4(_Mt.copy(IM).transpose());
-  st4.occhi = { tipo: 'segui', fase: 'avvio', t: 0, s: 0, E: _E.clone(), B: _B.clone(), al, IM0: IM.clone(), P0: camP.clone(), Q0: camQ.clone(),
+  st4.occhi = { tipo: 'segui', via, fase: 'avvio', t: 0, s: 0, E: _E.clone(), B: _B.clone(), al, IM0: IM.clone(), P0: camP.clone(), Q0: camQ.clone(),
     Eo, Eo0: Eo.clone(), vang: 0, quadri: 0, liberoFino: 0 };
+  if (via) via.inizia(st4.occhi);
   st4.modo = 'occhi'; tasti(); attivaModi();
 }
 function sgancia(poi) {
@@ -1557,7 +1674,7 @@ function passoSegui(dt) {
     piano(o.E, o.B, s * o.al, _G); IM.multiplyMatrices(_G, o.IM0);
     _y.copy(o.E).applyMatrix4(_G); const den = Math.max(1 - _y.w, 1e-4); camP.set(_y.x / den, _y.y / den, _y.z / den).multiplyScalar(SR).add(SCw);
     if (verso > 0) {
-      if (!libero) { _Pt.copy(dietroIlPresente(_Pt)).applyMatrix4(IM); const dd = Math.max(1 - _Pt.w, 1e-4); _a.set(_Pt.x / dd, _Pt.y / dd, _Pt.z / dd).multiplyScalar(SR).add(SCw).sub(camP); volgiA(_a.x, _a.y, _a.z, dt, 0.9); }
+      if (!libero) { (o.via ? o.via.mira(o, _Pt) : dietroIlPresente(_Pt)).applyMatrix4(IM); const dd = Math.max(1 - _Pt.w, 1e-4); _a.set(_Pt.x / dd, _Pt.y / dd, _Pt.z / dd).multiplyScalar(SR).add(SCw).sub(camP); volgiA(_a.x, _a.y, _a.z, dt, 0.9); }
       if (o.t >= 1.6) { o.fase = 'aggancio'; o.vang = 0; }
     } else {
       camQ.copy(o.qR).slerp(o.Q0, THREE.MathUtils.clamp(1 - s / o.sR, 0, 1));
@@ -1570,11 +1687,11 @@ function passoSegui(dt) {
   }
   o.s = 1; camP.copy(SCw);
   if (o.fase === 'cavalca') {                                            // il presente si muove col film: lo si tiene a distanza
-    const T = dietroIlPresente(_Pt), d = Math.acos(_cl(o.Eo.dot(T)));
+    const T = o.via ? o.via.bersaglio(o, _Pt, dt) : dietroIlPresente(_Pt), d = Math.acos(_cl(o.Eo.dot(T)));
     muoviOsservatore(o.Eo, T, Math.min(d * (1 - Math.exp(-dt / 0.28)) + 0.02 * dt, 2.6 * dt));
   } else {                                                               // l'aggancio e lo sgancio: un volo, che parte e si posa piano
-    const T = o.fase === 'aggancio' ? dietroIlPresente(_Pt) : o.Eo0, d = Math.acos(_cl(o.Eo.dot(T)));
-    o.vang += (Math.min(1.5, 0.4 + d) - o.vang) * (1 - Math.exp(-dt / 0.6));
+    const T = o.fase === 'aggancio' ? (o.via ? o.via.bersaglio(o, _Pt, 0) : dietroIlPresente(_Pt)) : o.Eo0, d = Math.acos(_cl(o.Eo.dot(T)));
+    o.vang += (Math.min(o.via && o.fase === 'aggancio' ? o.via.vmax : 1.5, 0.4 + d) - o.vang) * (1 - Math.exp(-dt / 0.6));
     const resto = muoviOsservatore(o.Eo, T, o.vang * Math.min(1, d / 0.5 + 0.08) * dt);
     if (resto < 0.003) {
       if (o.fase === 'aggancio') o.fase = 'cavalca';
@@ -1590,10 +1707,121 @@ function passoSegui(dt) {
   if (++o.quadri % 90 === 0) ortonormalizza(IM);
   // lo sguardo: al fermo di adesso (o, sganciandosi, al punto da cui si era partiti); trascinando si guarda altrove
   if (!libero) {
-    if (o.fase === 'sgancio') _Pt.copy(o.Eo0).applyMatrix4(IM); else puntoRel(nRel, _Pt).applyMatrix4(IM);
-    volgiA(_Pt.x, _Pt.y, _Pt.z, dt, o.fase === 'cavalca' ? 0.7 : 0.5);
+    if (o.fase === 'sgancio') _Pt.copy(o.Eo0).applyMatrix4(IM); else (o.via ? o.via.mira(o, _Pt) : puntoRel(nRel, _Pt)).applyMatrix4(IM);
+    const su = o.via && o.fase !== 'sgancio' ? suCarta4(o.via.su(o, _suO), _suV) : null;
+    volgiA(_Pt.x, _Pt.y, _Pt.z, dt, o.fase === 'cavalca' ? (o.via ? 1.1 : 0.7) : 0.5, su);
   }
 }
+
+// ------------------------------------------------------------------ quattro viaggi nell'ipersfera
+// 18/12 all'alba, l'autore: «proprio come il tasto che dice segui il film nell'iper, sempre nell'iper crea altri 4 tasti
+// con altri percorsi che vanno da soli, come hai fatto nella sfera»; poi: «percorsi per viaggiare attraverso
+// l'ipersfera». Approvati («Procedi»): lungo l'anello del presente, di numero in numero, rasente la parete, verso la Σ
+// seguente. Vanno come «segui il film»: chi guarda entra nell'ipersfera con l'ottica vera (resta al centro della carta e
+// l'ipersfera gli ruota attorno), vola al primo punto del viaggio e lo percorre da solo; lo stesso tasto, o «un passo
+// indietro», lo riporta per la stessa via alla veduta da cui era partito; un altro tasto cambia viaggio senza tornare;
+// trascinando si guarda altrove per qualche secondo. Ogni viaggio segue una strada vera dell'ipersfera:
+// - l'anello del presente: la fibra del fotogramma di adesso, quella che porta i suoi tondi. Ci si viaggia accanto, a
+//   0,2 radianti, dalla parte in cui l'anello si allarga in nastro, un giro intero in 44 s, guardando avanti lungo
+//   l'anello; il presente cambia col film e la strada con lui;
+// - di numero in numero: le sezioni del testo lungo dalla 1 alla 32, ognuna vista da fuori, dalla parte della stanza, a
+//   poco piu' del doppio del suo raggio, sei secondi e mezzo per sezione; la sua cifra e' la prima a comparire;
+// - rasente la parete: appena fuori dalla stanza (w = 0,1), lungo cerchi che girano piano su tutta la parete. Da vicino
+//   la parete di una stanza nell'ipersfera si distende come un piano; il sopra e' dalla parte della luce;
+// - verso la Σ seguente: lungo la fibra del «noi», a fianco del corridoio buio (a 0,32 radianti dal suo asse, girandogli
+//   attorno piano): dalla bocca della stanza ai posti delle Σ successive, dove rallenta, fino al punto piu' lontano della
+//   luce, e di li', per la stessa fibra, di nuovo nella stanza da sotto, attraverso la struttura, e su per il corridoio.
+const _Vp = new THREE.Vector4(), _Vq = new THREE.Vector4(), _Vr = new THREE.Vector4(), _Vs = new THREE.Vector4(), _suO = new THREE.Vector4();
+const _pn = new THREE.Vector3(), _pa = new THREE.Vector3(), _pb = new THREE.Vector3();
+const versoJ = (Y, out) => out.set(Y.z, Y.w, -Y.x, -Y.y);                // lungo l'anello (Y e^{kθ}), nella carta
+const versoW = (Y, out) => out.set(Y.w, -Y.z, Y.y, -Y.x);                // di traverso, nel nastro (Y i), nella carta
+function versoLuce(T, out) {                                             // tangente in T, verso la luce (w che cresce)
+  out.set(-T.w * T.x, -T.w * T.y, -T.w * T.z, 1 - T.w * T.w); const l = out.length();
+  return l > 1e-6 ? out.multiplyScalar(1 / l) : out.set(0, 1, 0, 0);
+}
+const VIA_ANELLO = {
+  vmax: 0.8, D: 0.2,
+  inizia(o) { o.th = 0; },
+  anello(th, out) {                                                      // R(th): l'anello del fotogramma di adesso
+    puntoRel(nRel, _Vp); versoJ(_Vp, _Vq); const c = Math.cos(th), s = Math.sin(th);
+    return out.set(c * _Vp.x + s * _Vq.x, c * _Vp.y + s * _Vq.y, c * _Vp.z + s * _Vq.z, c * _Vp.w + s * _Vq.w);
+  },
+  bersaglio(o, out, dt) {
+    o.th += dt * 2 * Math.PI / 44; this.anello(o.th, _Vr); versoW(_Vr, _Vs);
+    return out.copy(_Vr).multiplyScalar(Math.cos(this.D)).addScaledVector(_Vs, Math.sin(this.D));
+  },
+  mira(o, out) { return this.anello(o.th + 0.6, out); },
+  su(o, out) { this.anello(o.th, _Vr); versoW(_Vr, _Vs); return out.copy(_Vr).multiplyScalar(-Math.sin(this.D)).addScaledVector(_Vs, Math.cos(this.D)); },
+};
+const VIA_NUMERI = {
+  vmax: 0.55, SOSTA: 6.5,
+  inizia(o) { o.lista = SEZ.filter((z) => NUMERO(z) && z.Y).sort((a, b) => +a.id - +b.id); o.k = 0; o.tk = 0; },
+  // la sezione k si guarda dalla parte della precedente, alla sua stessa altezza di luce: la successiva sta oltre, e la
+  // stanza (che coprirebbe la sezione, vista da dentro) resta sotto. Vicino alla parete ci si alza appena verso la luce
+  vista(o, k, out) {
+    const z = o.lista[k], S = z.Y, w = S[3], n = Math.sqrt(Math.max(1 - w * w, 1e-9)), a = Math.min(2.2 * (z.rho || 0.25), 0.9);
+    const g = _Vq.set(-w * S[0] / n, -w * S[1] / n, -w * S[2] / n, n);   // verso la luce (w che cresce)
+    const P = o.lista[(k + o.lista.length - 1) % o.lista.length].Y, ps = P[0] * S[0] + P[1] * S[1] + P[2] * S[2] + P[3] * S[3];
+    const h = _Vr.set(P[0] - ps * S[0], P[1] - ps * S[1], P[2] - ps * S[2], P[3] - ps * S[3]);
+    h.addScaledVector(g, -h.dot(g)); let l = h.length();
+    if (l < 1e-4) { h.set(-S[1], S[0], -S[3], S[2]); h.addScaledVector(g, -h.dot(g)); l = h.length(); }
+    h.multiplyScalar(1 / l);
+    const sb = THREE.MathUtils.clamp((0.12 - Math.cos(a) * w) / (Math.sin(a) * n), 0, 0.8), cb = Math.sqrt(1 - sb * sb);
+    return out.set(S[0], S[1], S[2], S[3]).multiplyScalar(Math.cos(a)).addScaledVector(h, Math.sin(a) * cb).addScaledVector(g, Math.sin(a) * sb);
+  },
+  bersaglio(o, out, dt) {
+    if (!o.lista.length) return out.copy(o.Eo);
+    o.tk += dt;
+    if (o.tk > this.SOSTA) { o.k = (o.k + 1) % o.lista.length; o.tk = 0; o.fase = 'aggancio'; }
+    return this.vista(o, o.k, out);
+  },
+  mira(o, out) { const z = o.lista[o.k]; if (!z) return out.copy(o.Eo); const S = z.Y; return out.set(S[0], S[1], S[2], S[3]); },
+  su(o, out) { return versoLuce(o.Eo, out); },
+};
+const VIA_PARETE = {
+  vmax: 0.6, H: 0.1, GIRO: 60,
+  piano(t) {                                                             // il cerchio della parete su cui si va, al tempo t
+    const be = 0.95 + 0.45 * Math.sin(0.07 * t), ga = 0.045 * t, n = _pn.set(Math.sin(be) * Math.cos(ga), Math.cos(be), Math.sin(be) * Math.sin(ga));
+    const a = _pa.crossVectors(n, SU).normalize(), b = _pb.crossVectors(n, a); return [a, b];
+  },
+  punto(t, ph, h, out) {
+    const [a, b] = this.piano(t), c = Math.cos(ph), s = Math.sin(ph), r = Math.sqrt(1 - h * h);
+    return out.set(r * (c * a.x + s * b.x), r * (c * a.y + s * b.y), r * (c * a.z + s * b.z), h);
+  },
+  inizia(o) {                                                            // si comincia dal punto della parete piu' vicino
+    o.tw = 0; const [a, b] = this.piano(0), E = o.Eo; o.ph = Math.atan2(E.x * b.x + E.y * b.y + E.z * b.z, E.x * a.x + E.y * a.y + E.z * a.z);
+  },
+  bersaglio(o, out, dt) { o.tw += dt; o.ph += dt * 2 * Math.PI / this.GIRO; return this.punto(o.tw, o.ph, this.H, out); },
+  mira(o, out) { return this.punto(o.tw, o.ph + 0.5, -0.25, out); },
+  su(o, out) { return versoLuce(o.Eo, out); },
+};
+const VIA_SIGMA = {
+  vmax: 0.6, D: 0.32,
+  // o.sc: il punto lungo la fibra (o.s e' gia' del volo d'avvio)
+  inizia(o) { o.sc = Math.PI / 2 - 0.25; o.be0 = Math.atan2(o.Eo.z, o.Eo.x); o.be = o.be0; },
+  punto(s, be, out) { const c = Math.cos(this.D), d = Math.sin(this.D); return out.set(d * Math.cos(be), c * Math.sin(s), d * Math.sin(be), -c * Math.cos(s)); },
+  bersaglio(o, out, dt) {
+    const sm = ((o.sc % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    const lento = 1 - 0.65 * Math.exp(-(((sm - SIGMA[0]) / 0.09) ** 2)) - 0.65 * Math.exp(-(((sm - SIGMA[1]) / 0.09) ** 2));   // ai posti delle Σ
+    o.sc += dt * 0.16 * lento; o.be = o.be0 + 0.55 * (o.sc - Math.PI / 2 + 0.25);
+    return this.punto(o.sc, o.be, out);
+  },
+  mira(o, out) { const s = o.sc + 0.5; return out.set(0, Math.sin(s), 0, -Math.cos(s)); },   // l'asse del corridoio, avanti
+  su(o, out) { const c = Math.cos(this.D), d = Math.sin(this.D); return out.set(c * Math.cos(o.be), -d * Math.sin(o.sc), c * Math.sin(o.be), d * Math.cos(o.sc)); },
+};
+function viaggio(via) {                                                  // i tasti di sinistra, fuori
+  const o = st4.occhi;
+  if (o && o.tipo === 'segui') {
+    if (o.via === via) { if (SEGUE.includes(o.fase)) sgancia(); else riaggancia(); return; }
+    o.via = via; if (via) via.inizia(o);
+    if (o.fase === 'cavalca') { o.fase = 'aggancio'; o.vang = Math.min(o.vang, 0.3); }
+    else if (o.fase === 'sgancio' || o.fase === 'ritiro') riaggancia();
+    tasti(); attivaModi(); return;
+  }
+  seguiFilm(via);
+}
+const _suV = new THREE.Vector3(), _su4 = new THREE.Vector4();
+function suCarta4(v4, out) { _su4.copy(v4).applyMatrix4(IM); return out.set(_su4.x, _su4.y, _su4.z).normalize(); }   // tangente all'occhio -> direzione
 
 // ------------------------------------------------------------------ l'elica: l'ipersfera scorre lungo i suoi anelli
 // Fuori, il tasto del giro («elica»): la rotazione che fa scorrere ogni punto lungo la sua fibra, Q -> Q e^{k t}, la
@@ -1639,23 +1867,38 @@ function passoElica(dt) {
 // all'arrivo. Chi chiede al sistema meno movimento entra direttamente.
 // Un giro intero: il flusso di Hopf da π a 2π porta la stanza dalla luce attorno a chi guarda e la fa girare di mezzo
 // giro; chi guarda gira in senso opposto dell'altro mezzo giro e arriva esattamente nello sguardo da cui la stanza parte
-const T_INGRESSO = 2.8, ATTESA_INGRESSO = 0.45, _qIng = new THREE.Quaternion(), _yIng = new THREE.Vector3(0, 1, 0);
+// 18/12 notte, l'autore: «voglio che il giro in cui si entra sia un po' piu' lungo e largo»; all'alba: «fai l'immersione
+// appena entrati nel sito un po' piu' ampia». Ora 5 s (era 2,8) e un'elica vera. Chi guarda parte dal punto piu' lontano
+// della luce (al centro della carta: col flusso a mezzo giro li' c'e' il punto opposto al «noi»), scende girando attorno
+// alla verticale fino a un raggio e mezzo dalla stanza, sotto di lei, mentre lei scende dall'alto e si compone, e risale
+// stringendosi fino al punto d'arrivo, che resta quello del sito. Un giro e un quarto; lo sguardo gira con lui.
+// La strada e' tenuta tutta nella luce fino all'ultimo (misurata: la 63k partiva nel buio per un secondo, perche' l'elica
+// stretta attorno al punto d'arrivo, vicino al pavimento, usciva dalla palla di luce): col flusso all'angolo θ la stanza
+// occupa i punti con sin θ · y + cos θ · w < 0, e l'elica resta sotto il piano orizzontale per tutta la meta' del giro
+const T_INGRESSO = 5.0, ATTESA_INGRESSO = 0.45, GIRI_ING = 1.25, LARGO_ING = 1.5, GIU_ING = 0.7, _qIng = new THREE.Quaternion(), _yIng = new THREE.Vector3(0, 1, 0);
+function posaIngresso(g, p) {                                           // p da 0 (luce) a 1 (nella stanza)
+  const s = Math.sin(Math.PI * p), rho = g.rho * Math.pow(p, 1.5) + LARGO_ING * Math.pow(s, 1.2), y = g.y * p - GIU_ING * s;
+  const dfi = -2 * Math.PI * GIRI_ING * (1 - p), fi = g.fi + dfi;
+  camP.set(Math.sin(fi) * rho, y, Math.cos(fi) * rho).multiplyScalar(SR).add(SCw);
+  camQ.copy(g.Q).premultiply(_qIng.setFromAxisAngle(_yIng, dfi));
+}
 function ingresso() {
-  st4.ing = { t: -ATTESA_INGRESSO, P: camera.position.clone(), Q: camera.quaternion.clone() };
-  camP.copy(st4.ing.P); camQ.copy(st4.ing.Q).premultiply(_qIng.setFromAxisAngle(_yIng, Math.PI)); elicaM(Math.PI, IM);
+  const rel = camera.position.clone().sub(SCw).multiplyScalar(1 / SR);
+  st4.ing = { t: -ATTESA_INGRESSO, P: camera.position.clone(), Q: camera.quaternion.clone(), rho: Math.hypot(rel.x, rel.z), y: rel.y, fi: Math.atan2(rel.x, rel.z) };
+  posaIngresso(st4.ing, 0); elicaM(Math.PI, IM);
   gLuce = 1; sDK = 1; filoK = 1; st4.visIng = 0;                          // si parte nella luce, gia' composta
   st4.modo = 'ingresso'; document.body.classList.add('t4-ingresso'); tasti(); attivaModi();
 }
 function passoIngresso(dt) {
   const g = st4.ing; g.t += dt;
   const x = THREE.MathUtils.clamp(g.t / T_INGRESSO, 0, 1), p = x * x * x * (x * (6 * x - 15) + 10);   // parte e arriva fermo
-  elicaM(Math.PI * (1 + p), IM); camP.copy(g.P); camQ.copy(g.Q).premultiply(_qIng.setFromAxisAngle(_yIng, Math.PI * (1 - p)));
+  elicaM(Math.PI * (1 + p), IM); posaIngresso(g, p);
   if (x >= 1) finisciIngresso();
 }
 function finisciIngresso() {
   const g = st4.ing; st4.ing = null; IM.identity();
   if (g) { camP.copy(g.P); camQ.copy(g.Q); O.guarda(g.P, g.P.clone().add(versoDi(g.Q, new THREE.Vector3()))); }
-  st4.modo = 'dentro'; document.body.classList.remove('t4-ingresso'); tasti(); attivaModi();
+  st4.modo = 'dentro'; document.body.classList.remove('t4-ingresso'); daConsegnare(); tasti(); attivaModi();
   if (AC && gMaestro) { AC.resume().catch(() => {}); gMaestro.gain.cancelScheduledValues(AC.currentTime); gMaestro.gain.setTargetAtTime(1, AC.currentTime, 0.15); }
   video.play().catch((e) => console.warn('tu4: il film non riparte', e));
 }
@@ -1680,16 +1923,16 @@ function disfa() {
   } else if (m === 'fuori' && v.tipo === 'esci') {
     st4.pila.pop(); chiudiScheda();
     // si torna dove si era usciti (girando attorno, mai attraverso la stanza), poi si ripercorre l'uscita all'indietro
-    st4.P0.copy(v.P0); qIn.copy(v.qIn); st4.u = v.u.clone(); st4.S.copy(v.S); st4.H = v.H.clone();
-    st4.ritorno = { ...v.orb, poi: () => { st4.modo = 'passa'; st4.pu = 1; st4.dir = -1; st4.dur = 6000; tasti(); attivaModi(); } };
+    st4.P0.copy(v.P0); qIn.copy(v.qIn); st4.anello = v.anello; mostraAnello(v.anello); st4.H = v.H.clone();
+    st4.ritorno = { ...v.orb, poi: () => { st4.modo = 'passa'; st4.pu = 1; st4.dir = -1; st4.dur = 7000; tasti(); attivaModi(); } };
   } else if (m === 'dentro' && v.tipo === 'cammino') {
     st4.pila.pop(); const o = v.o;
     pianaVerso(o.Pfin, o.qFin, () => { Object.assign(o, { fase: 'arriva', t: 2.8, dir: -1, tv: 0, svelto: false, k: 1, qR: null }); st4.occhi = o; st4.modo = 'occhi'; tasti(); attivaModi(); });
   } else if (m === 'dentro' && v.tipo === 'torna') {
-    st4.pila.pop();
-    pianaVerso(v.Pin, guardaVerso(v.Pin, CENTRO, new THREE.Quaternion()), () => {
-      st4.R0 = v.R0.clone(); st4.Rq = v.Rq.clone(); st4.Sr = v.Sr.clone(); st4.Pin = v.Pin.clone(); st4.orbPrima = v.orb; st4.tappaPrima = v.tappa;
-      st4.modo = 'torna'; st4.tu = 1; st4.tdir = -1; st4.dur = 7000; tasti(); attivaModi();
+    st4.pila.pop(); const an = v.anello;
+    pianaVerso(an.P0, an.qIn, () => {
+      st4.anello = an; mostraAnello(an); st4.R0 = v.R0.clone(); st4.Rq = v.Rq.clone(); st4.orbPrima = v.orb; st4.tappaPrima = v.tappa;
+      st4.modo = 'torna'; st4.tu = 1; st4.tdir = -1; st4.dur = durataChiudi(an, st4.R0); tasti(); attivaModi();
     });
   } else st4.pila.pop();                                                 // una voce che non si puo' piu' ripercorrere da qui
 }
@@ -1717,13 +1960,21 @@ function presenteFuori() {
   const r = p.sub(MIRA), l = Math.max(r.length(), 1e-6);
   st4.verso = { az: Math.atan2(r.x, r.z), el: THREE.MathUtils.clamp(Math.asin(r.y / l), -1.2, 1.2) };
 }
+const SVG0 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">';
+const ICONA_ANELLO_P = `${SVG0}<ellipse cx="12" cy="13.5" rx="9.3" ry="5.2"/><rect x="9" y="5.9" width="6" height="4.6" rx=".9" fill="currentColor" fill-opacity=".16"/></svg>`;
+const ICONA_NUMERI = `${SVG0}<path d="M5 18.5C8 17.6 9 12.6 12 12s4.6-5.2 7-6" stroke-dasharray="1.4 2.6"/><circle cx="5" cy="18.5" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="19" cy="6" r="2.3"/></svg>`;
+const ICONA_PARETE = `${SVG0}<circle cx="12" cy="15.5" r="6"/><path d="M3.4 12.6A9 9 0 0 1 20.6 12.6"/><path d="M20.6 12.6l.3-3.2M20.6 12.6l-3-.9"/></svg>`;
+const ICONA_SIGMA = `${SVG0}<circle cx="8" cy="16" r="5"/><circle cx="18" cy="6" r="2.8"/><path d="M11.7 12.3L15.9 8.1" stroke-dasharray="1.3 1.7"/></svg>`;   // la stanza, e la sfera seguente
 const MODI_FUORI = {
-  segui: { titolo: "segui il film: ti porta dove si trova, nell'ipersfera, fotogramma per fotogramma", icona: ICONA_FILO,
-    fa: () => { const o = st4.occhi; if (o && o.tipo === 'segui') { if (SEGUE.includes(o.fase)) sgancia(); else riaggancia(); } else seguiFilm(); } },
+  segui: { titolo: 'segui il film: ti porta dove si trova la relazione fra le bobine, fotogramma per fotogramma', icona: ICONA_FILO, via: null, fa: () => viaggio(null) },
+  presente: { titolo: "lungo l'anello del presente: accanto all'anello del fotogramma di adesso, per un giro intero", icona: ICONA_ANELLO_P, via: VIA_ANELLO, fa: () => viaggio(VIA_ANELLO) },
+  dentro: { titolo: "di numero in numero: le sezioni del testo lungo, dalla 1 alla 32, una dopo l'altra", icona: ICONA_NUMERI, via: VIA_NUMERI, fa: () => viaggio(VIA_NUMERI) },
+  giro: { titolo: 'rasente la parete: appena fuori dalla stanza, lungo tutta la sua parete', icona: ICONA_PARETE, via: VIA_PARETE, fa: () => viaggio(VIA_PARETE) },
+  voltati: { titolo: 'verso la Σ seguente: lungo il corridoio, ai posti delle sfere successive, e ritorno per la stessa fibra', icona: ICONA_SIGMA, via: VIA_SIGMA, fa: () => viaggio(VIA_SIGMA) },
 };
-// revisione 18/12 (l'autore: «i tasti a sinistra, tolte le due leve, non hanno senso nell'ipersfera»): fuori resta solo
-// «segui il film». «Rientra» era un doppione del tasto in basso, «voltati» e «presente» li fa gia' il trascinamento,
-// l'elica era un secondo moto nella quarta dimensione accanto a «Rovescia» e alla barra. Dentro nulla cambia.
+// revisione 18/12 (l'autore: «i tasti a sinistra, tolte le due leve, non hanno senso nell'ipersfera»): fuori restava
+// solo «segui il film». All'alba l'autore ha chiesto altri quattro percorsi che vanno da soli: i tasti del sito
+// «presente», «dentro», «giro» e «voltati» li portano, fuori, con le loro icone; il mouse resta nascosto. Dentro nulla cambia.
 for (const [id, d] of Object.entries(MODI_FUORI)) {
   const b = document.getElementById(id); if (!b) continue;
   Object.assign(d, { b, t0: b.title, a0: b.getAttribute('aria-label'), html: b.innerHTML });
@@ -1749,10 +2000,10 @@ function attivaModi() {
     const t = fuori ? d.titolo : d.t0; if (d.b.title !== t) { d.b.title = t; d.b.setAttribute('aria-label', fuori ? d.titolo : d.a0); }
     const h = fuori && d.icona ? d.icona : d.html; if (d.b.innerHTML !== h) d.b.innerHTML = h;
   }
-  MODI_FUORI.segui.b && MODI_FUORI.segui.b.classList.toggle('t4-attivo', fuori && !!o && o.tipo === 'segui' && SEGUE.includes(o.fase));
+  for (const d of Object.values(MODI_FUORI)) d.b && d.b.classList.toggle('t4-attivo', fuori && !!o && o.tipo === 'segui' && (o.via || null) === d.via && SEGUE.includes(o.fase));
   const nel = m === 'occhi';
-  if (G_LEVA) { const t = !fuori ? T_LEVA : nel ? 'trascina: avanti e indietro, e la testa che gira' : 'trascina per girare attorno alla stanza, avvicinarti e allontanarti'; if (G_LEVA.title !== t) G_LEVA.title = t; }
-  if (G_QUOTA) { const t = !fuori ? T_QUOTA : "trascina in su o in giù: l'ipersfera ruota nella quarta dimensione"; if (G_QUOTA.title !== t) G_QUOTA.title = t; }
+  if (G_LEVA) { const t = !fuori ? T_LEVA : nel ? 'trascina: avanti e indietro, e la testa che gira' : 'trascina in ogni direzione per girare attorno alla stanza; la rotella, o due dita, avvicina e allontana'; if (G_LEVA.title !== t) G_LEVA.title = t; }
+  if (G_QUOTA) { const t = !fuori ? T_QUOTA : 'trascina in su o in giù: la luce e la stanza ruotano nella quarta dimensione'; if (G_QUOTA.title !== t) G_QUOTA.title = t; }
   document.body.classList.toggle('t4-nella', nel);
 }
 bPasso.addEventListener('click', () => {
@@ -1772,10 +2023,11 @@ bPasso.addEventListener('click', () => {
 bRientra.addEventListener('click', () => {                               // rientrare: sempre possibile, mai in primo piano
   bRientra.blur();
   const o = st4.occhi;
-  if (st4.modo === 'passa') st4.dir = -1;                               // si torna indietro dal punto raggiunto
-  else if (st4.modo === 'torna') st4.tdir = 1;
+  if (st4.modo === 'passa') {                                            // arrivati al doppio si prosegue per l'altra meta'
+    if (st4.dir > 0 && !st4.dopoPassa) { st4.dopoPassa = rientra; if (st4.pu < 0.72) st4.H = cartaAnello(st4.anello, Math.PI, new THREE.Vector3()); }
+  } else if (st4.modo === 'torna') st4.tdir = 1;
   else if (st4.modo === 'fuori') rientra();
-  else if (st4.modo === 'occhi' && o) { if (o.tipo === 'segui') sgancia(rientra); else affretta(); }   // il cammino gia' riporta dentro
+  else if (st4.modo === 'occhi' && o && o.tipo === 'segui') sgancia(rientra);
   tasti();
 });
 bIndietro.addEventListener('click', () => { bIndietro.blur(); indietro(); });
@@ -1984,8 +2236,26 @@ body.fuori #guida .pomo { background: radial-gradient(circle at 38% 34%, rgba(52
 /* fuori il mouse e la casa non hanno senso: si nascondono; gli altri tasti di sinistra diventano dell'ipersfera */
 #t4-passo.gira-ora { opacity: 0.78; }
 #t4-indice .didascalia, #t4-passo .t i { display: none !important; }
-body.fuori #modi button:not(#segui) { display: none; }
-body.fuori #modi { grid-template-columns: 34px; }
+/* telefono in verticale, fuori (urti misurati a 390x844 il 18/12): la ghiera a sinistra, i numeri a destra su 5
+   colonne, la musica sopra la ghiera, il tasto del percorso piu' in alto */
+/* fuori la musica sta subito a sinistra dei numeri, alla loro base: a 800 px di larghezza, al suo posto di dentro, urtava
+   il tasto del percorso (misurato il 18/12; posaMusica) */
+body.t4-indice #musica { position: fixed; right: var(--t4-mus-r, 14px); bottom: var(--t4-mus-b, 14px); left: auto; }
+@media (max-width: 560px) and (orientation: portrait) {
+  body.t4-indice #t4-indice { right: 12px; bottom: 14px; }
+  body.t4-indice #t4-indice ol { grid-template-columns: repeat(5, 24px); gap: 4px; }
+  body.t4-indice #musica { position: fixed; left: 16px; bottom: 140px; right: auto; }
+  body.fuori #t4-percorso { bottom: 232px !important; }
+}
+/* fuori, a sinistra: il film e i quattro viaggi, in una riga sopra la ghiera; il volo col mouse e la casa si nascondono.
+   Accanto alla barra la riga urtava il tasto del percorso (misurato il 18/12 a 1024x768 e 844x390) e, in verticale, i numeri */
+body.fuori #modi button#mouse, body.fuori #modi button#centro { display: none; }
+body.fuori #modi { position: fixed; left: 16px; bottom: 143px; grid-template-columns: repeat(5, 34px); }
+body.fuori.t4-transito #modi button { opacity: 0.35; pointer-events: none; }
+#legenda .col.t4-leg { max-width: 29em; }
+body.fuori #segui { order: 1; } body.fuori #presente { order: 2; } body.fuori #dentro { order: 3; } body.fuori #giro { order: 4; } body.fuori #voltati { order: 5; }
+@media (max-height: 480px) { body.fuori #modi { left: 12px; bottom: 117px; grid-template-columns: repeat(5, 30px); } }
+@media (max-width: 560px) and (orientation: portrait) { body.fuori #modi { bottom: 184px; } }   /* sopra la musica */
 /* l'ingresso: solo transito, nessun comando */
 body.t4-ingresso #guida, body.t4-ingresso #tasti, body.t4-ingresso #t4-percorso, body.t4-ingresso #t4-indice { opacity: 0 !important; pointer-events: none !important; }
 `;
@@ -2277,7 +2547,10 @@ function infografica(z, corpo) {
   fig.append(c, cap); corpo.appendChild(fig);
 }
 function cliccaEtichetta(px, py, giu) {
-  const v = VOCE.r;                                                      // la voce di una cella vicina si tocca come un titolo
+  for (const c of CIFRE) {                                               // una cifra si tocca: si apre la sua pagina
+    const r = c.r; if (c.z && r && c.op > 0.25 && px >= r[0] && px <= r[2] && py >= r[1] && py <= r[3]) { if (giu) apriScheda(c.z.i); return true; }
+  }
+  const v = VOCE.r;
   if (VOCE.z && VOCE.op > 0.3 && v && px >= v[0] && px <= v[2] && py >= v[1] && py <= v[3]) { if (giu) apriScheda(VOCE.z.i); return true; }
   for (const z of SEZ) if (z.r && z.op > 0.3 && px >= z.r[0] && px <= z.r[2] && py >= z.r[1] && py <= z.r[3]) { if (giu) apriScheda(z.i); return true; }
   return false;
@@ -2372,6 +2645,14 @@ const CIT_PROVA = {
   '32': 'Nella stanza, intanto, il film ha detto sei volte le stesse parole.',
 };
 const VOCE = { el: null, z: null, op: 0, r: null, w: 0, h: 0 };
+// 18/12, all'alba, l'autore: «viaggiando a caso per l'iper dovrei riconoscere i numeri anatomici in giro, sennò servono
+// a poco». Prima la cifra era una sola, su sei sezioni di prova, e mai in movimento: viaggiando non si vedeva. Ora ogni
+// sezione numerata ha la sua cifra, incisa dove la sua membrana si vede; ce ne sono piu' insieme (al piu' 5, 3 sul
+// telefono: mai trentaquattro), scelte fra le membrane che si vedono di piu' e piu' al centro. Ognuna e' ancorata a un
+// punto della sua membrana: si muove con la geometria, in parallasse vera, anche mentre si vola, si ruota o si cammina,
+// e cambia posto solo quando quel punto si nasconde. La grandezza e' quella della cella in quel punto della carta, vista
+// a quella profondita'. Toccandola si apre la pagina
+const CIFRE = [], TCIFRE = { t: 0, prev: 0 };
 const CONFINI = [
   { a: '13', b: '31', frase: '«Tu, mi hai ridotto a un tu e quindi a un altro io.»', acc: { '13': 'Tu', '31': 'un tu' } },
   { a: '1', b: '32', frase: '«Si esce dalla stanza per scoprire di non essere mai usciti dall’ipersfera.»', acc: { '1': 'Si esce dalla stanza', '32': 'mai usciti dall’ipersfera' } },
@@ -2421,14 +2702,15 @@ function preparaMembrane(F, FC) {
     for (let k = 0; k < tt.length; k += passo) { const t = tt[k]; for (let r = 0; r < 4; r++) v.push((F[(3 * t) * 4 + r] + F[(3 * t + 1) * 4 + r] + F[(3 * t + 2) * 4 + r]) / 3); }
     SEZ[i].vtx = new Float32Array(v);
   }
-  VOCE.cifra = document.createElement('div'); VOCE.cifra.className = 't4-cifra'; VOCE.cifra.setAttribute('aria-hidden', 'true'); document.body.appendChild(VOCE.cifra);
-  VOCE.el = document.createElement('div'); VOCE.el.className = 't4-voce'; VOCE.el.setAttribute('aria-hidden', 'true'); document.body.appendChild(VOCE.el);
-  Object.assign(VOCE, { cz: null, cop: 0, cx: 0, cy: 0, cpx: 110, tVis: 0 });
+  // la «voce» (titolo e frase sotto la cifra) non c'e' piu': 18/12 notte, l'autore: «togli … i titoli ai numeri che
+  // appaiono nell'ipersfera». Le cifre sono un gruppo: vedi CIFRE
+  for (let k = 0; k < 5; k++) {
+    const el = document.createElement('div'); el.className = 't4-cifra'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el);
+    CIFRE.push({ el, z: null, op: 0, a: [0, 0, 0, 1], px: 0, x: 0, y: 0, r: null, s: 0, nasc: 0, via: false });
+  }
 }
 function spegniMembrane(sm) {
-  if (!VOCE.el) return;
-  VOCE.cop += (0 - VOCE.cop) * sm; VOCE.cifra.style.opacity = VOCE.cop.toFixed(3);
-  VOCE.op += (0 - VOCE.op) * sm; VOCE.el.style.opacity = VOCE.op.toFixed(3); VOCE.r = null;
+  for (const c of CIFRE) { c.op += (0 - c.op) * sm; c.el.style.opacity = c.op.toFixed(3); c.r = null; if (c.op < 0.004) { c.z = null; c.via = false; } }
   for (const c of CONFINI) if (c.el) { c.op += (0 - c.op) * sm; c.el.style.opacity = c.op.toFixed(3); }
 }
 const _w4 = new THREE.Vector3(), _y4 = [0, 0, 0, 0], _px = new Float32Array(2 * 512), GX = 12, GY = 7, _gr = new Uint16Array(GX * GY);
@@ -2461,67 +2743,87 @@ function doveSiVede(z, W, H, nascosto, ingombra, xMin, xMax, cam = camera) {
   const x = ax / m, y = ay / m;
   return { x, y, ampio: Math.min(dx, dy), frac: n / N, fitto: m / N, r: Math.hypot((x - W / 2) / (H / 2), (y - H / 2) / (H / 2)) };
 }
-function membrane(sm, inMoto, chiaro, nascosto, ingombra, tanM, xMin, xMax) {
-  if (!VOCE.el) return;
-  const W = innerWidth, H = innerHeight, quieto = !inMoto && !scheda.classList.contains('aperta'), ora = performance.now();
-  // ogni decimo di secondo: dove si vedono le sei membrane
-  if (ora - VOCE.tVis > 100 || inMoto) {
-    VOCE.tVis = ora;
-    for (const z of SEZ) if (z.prova && z.vtx) z.vis = inMoto ? null : doveSiVede(z, W, H, nascosto, ingombra, xMin, xMax);
+// ancora una cifra al punto della membrana visibile piu' vicino a (x0, y0) sullo schermo
+function ancoraCifra(c, z, x0, y0, W, H) {
+  const v = z.vtx, N = Math.min(v.length / 4, 512); let best = -1, bd = Infinity;
+  for (let k = 0; k < N; k++) {
+    _y4[0] = v[4 * k]; _y4[1] = v[4 * k + 1]; _y4[2] = v[4 * k + 2]; _y4[3] = v[4 * k + 3];
+    if (suCarta(_y4, _w4) < 0.02) continue;
+    _w4.project(camera); if (_w4.z > 1 || _w4.z < -1) continue;
+    const dx = (_w4.x + 1) * W / 2 - x0, dy = (1 - _w4.y) * H / 2 - y0, d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = k; }
   }
-  // la cifra: una sola, della membrana che si vede di piu' e piu' al centro, ne' minuscola ne' sterminata
-  // (la sezione verso cui ci si e' appena volti, o l'ultima letta, ha la precedenza)
-  let best = null, bs = 0.12;
+  if (best < 0) return false;
+  for (let r = 0; r < 4; r++) c.a[r] = v[4 * best + r];
+  return true;
+}
+// ogni 150 ms: quali membrane numerate si vedono, e quali meritano la cifra (chi c'e' resta, per non sfarfallare)
+function scegliCifre(W, H, nascosto, ingombra, xMin, xMax) {
+  const nMax = Math.min(W, H) < 560 ? 3 : 5, cand = [];
   for (const z of SEZ) {
-    const v = z.vis; if (!v) continue;
-    const s = Math.min(1, v.fitto * 5) * (1 - liscio((v.r - 0.35) / 0.75)) * liscio((v.ampio - 22) / 40) * (1 - 0.6 * liscio((v.ampio - 320) / 200))
-      * (z.i === ULTIMA || z.i === corrente ? 2.5 : 1);
-    if (s > bs) { bs = s; best = z; }
+    if (!z.vtx || !NUMERO(z)) { z.vis = null; continue; }
+    const v = doveSiVede(z, W, H, nascosto, ingombra, xMin, xMax); z.vis = v; if (!v) continue;
+    let s = Math.min(1, v.fitto * 5) * (1 - liscio((v.r - 0.5) / 0.8)) * liscio((v.ampio - 8) / 30) * (1 - 0.5 * liscio((v.ampio - 380) / 260));
+    const c = CIFRE.find((q) => q.z === z);
+    if (c && !c.via) s *= 1.7;
+    if (z.i === ULTIMA || z.i === corrente) s *= 1.6;
+    { const o = st4.occhi; if (o && o.via === VIA_NUMERI && o.lista && o.lista[o.k] === z) s = Math.max(s, 0.2) * 3; }
+    if (s > 0.06) cand.push({ z, s, v });
   }
-  bs = Math.min(bs, 1);
-  const C = VOCE.cifra;
-  if (best && best !== VOCE.cz && VOCE.cop < 0.04) { VOCE.cz = best; C.textContent = best.id; VOCE.cx = best.vis.x; VOCE.cy = best.vis.y; VOCE.cpx = 0; VOCE.cl = 0.5 * best.id.length; }
-  let tc = 0;
-  if (VOCE.cz && VOCE.cz === best && quieto) {
-    const v = best.vis, px = THREE.MathUtils.clamp(v.ampio * 0.95, 56, 150), k = VOCE.cpx ? 1 - Math.sqrt(1 - sm) : 1;
-    // la cifra sulla membrana, mai sulla stanza o sulla gola: se ci cade, si scosta quanto basta
-    let tx = v.x, ty = v.y;
-    for (const [a, b] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]]) {
-      const x = v.x + a * px, y = v.y + b * px, q = [x - VOCE.cl * px, y - 0.62 * px, x + VOCE.cl * px, y + 0.55 * px];
-      if (q[0] < xMin + 8 || q[2] > xMax - 8 || q[1] < 10 || q[3] > H - 96 || ingombra(q)) continue;
-      tx = x; ty = y; break;
+  cand.sort((a, b) => b.s - a.s);
+  const tieni = cand.slice(0, nMax);
+  for (const c of CIFRE) {
+    if (!c.z) continue;
+    const k = tieni.find((t) => t.z === c.z);
+    if (k) { c.s = Math.min(1, k.s); if (c.via && c.nasc < 0.9) c.via = false; } else c.via = true;
+  }
+  for (const { z, v, s } of tieni) {
+    if (CIFRE.some((c) => c.z === z)) continue;
+    const c = CIFRE.find((q) => !q.z); if (!c) break;
+    if (!ancoraCifra(c, z, v.x, v.y, W, H)) continue;
+    c.z = z; c.via = false; c.nasc = 0; c.s = Math.min(1, s); c.px = 0; c.op = 0; c.el.textContent = z.id;
+  }
+}
+function membrane(sm, inMoto, chiaro, nascosto, ingombra, tanM, xMin, xMax) {
+  if (!CIFRE.length) return;
+  const W = innerWidth, H = innerHeight, aperta = scheda.classList.contains('aperta'), quieto = !inMoto && !aperta, ora = performance.now();
+  const dtc = Math.min(0.1, Math.max(0, (ora - (TCIFRE.prev || ora)) / 1000)); TCIFRE.prev = ora;
+  if (ora - TCIFRE.t > 150) { TCIFRE.t = ora; scegliCifre(W, H, nascosto, ingombra, xMin, xMax); }
+  // le cifre, ognuna al suo punto: dove la membrana si vede, mai sulla stanza, sulla gola, sui tasti o su un'altra cifra
+  const occupati = [];
+  for (const c of CIFRE) {
+    let t = 0, vis = false;
+    if (c.z && !aperta) {
+      const den = suCarta(c.a, _w4);
+      if (den > 0.02 && !nascosto(_w4, _w4.distanceTo(camera.position))) {
+        const pr = -_mq.copy(_w4).applyMatrix4(camera.matrixWorldInverse).z, r2 = _w4.distanceToSquared(SCw) / (SR * SR);
+        _w4.project(camera);
+        if (pr > 0.05 && _w4.z < 1) {
+          const x = (_w4.x + 1) * W / 2, y = (1 - _w4.y) * H / 2;
+          // la cella in quel punto della carta: raggio angolare rho, che la carta dilata di (1 + r2)/2
+          const px = THREE.MathUtils.clamp(SR * 0.55 * (c.z.rho || 0.3) * (1 + r2) / 2 / pr * (H / 2) / tanM, 28, 150);
+          const pq = c.px ? c.px + (px - c.px) * Math.min(1, sm * 1.5) : px;
+          const hw = 0.34 * c.z.id.length * pq + 6, q = [x - hw, y - 0.62 * pq, x + hw, y + 0.5 * pq];
+          if (q[0] >= xMin + 4 && q[2] <= xMax - 4 && q[1] >= 6 && q[3] <= H - 96 && !ingombra(q)
+              && !occupati.some((m) => q[0] < m[2] && q[2] > m[0] && q[1] < m[3] && q[3] > m[1])) {
+            vis = true; c.x = x; c.y = y; c.px = pq; c.r = q; occupati.push(q);
+          }
+        }
+      }
+      c.nasc = vis ? 0 : c.nasc + dtc;
+      if (c.nasc > 0.9) c.via = true;                                    // il suo punto si e' nascosto: cambiera' posto
+      if (vis && !c.via) t = Math.min(0.92, 0.45 + 0.5 * c.s) * chiaro;
     }
-    VOCE.cx += (tx - VOCE.cx) * k; VOCE.cy += (ty - VOCE.cy) * k; VOCE.cpx = VOCE.cpx ? VOCE.cpx + (px - VOCE.cpx) * k : px;
-    C.style.fontSize = `${VOCE.cpx.toFixed(1)}px`; C.style.transform = `translate3d(${VOCE.cx.toFixed(1)}px, ${VOCE.cy.toFixed(1)}px, 0) translate(-50%, -62%)`;
-    tc = Math.min(0.9, 0.35 + bs) * chiaro;
+    if (!vis) c.r = null;
+    c.op += (t - c.op) * Math.min(1, sm * (t > c.op ? 0.55 : 0.9));
+    if (c.op < 0.004 && (c.via || !c.z)) { c.z = null; c.via = false; c.op = 0; }
+    c.el.style.opacity = c.op.toFixed(3);
+    if (c.z && c.op > 0.004) { c.el.style.fontSize = `${c.px.toFixed(1)}px`; c.el.style.transform = `translate3d(${c.x.toFixed(1)}px, ${c.y.toFixed(1)}px, 0) translate(-50%, -62%)`; }
   }
-  VOCE.cop += (tc - VOCE.cop) * sm * 0.5; C.style.opacity = VOCE.cop.toFixed(3);
-  // la voce: avvicinandosi (la membrana e' grande davanti), sotto la cifra il titolo e una frase della sezione
-  const vz = best && best.vis.ampio > 0.1 * H ? best : null;
-  if (vz && vz !== VOCE.z && VOCE.op < 0.04) {
-    VOCE.z = vz; VOCE.el.textContent = ''; const b = document.createElement('b'); b.textContent = `${vz.id} · ${vz.titolo}`;
-    VOCE.el.append(b, document.createTextNode(CIT_PROVA[vz.id] || '')); VOCE.w = VOCE.el.offsetWidth; VOCE.h = VOCE.el.offsetHeight;
-  }
-  let tv = 0, rv = null;
-  if (VOCE.z && VOCE.z === vz && quieto && VOCE.z === VOCE.cz) {
-    // sotto la cifra; se li' c'e' la stanza o la gola, sopra, poi accanto
-    // (le cifre di Georgia sono antiche: il 3, il 4, il 5 e il 9 scendono sotto il rigo)
-    const w2 = VOCE.w / 2, h2 = VOCE.h / 2;
-    const sotto = 0.62 * VOCE.cpx + h2 + 6, sopra = -0.62 * VOCE.cpx - h2 - 8, lato = VOCE.cl * VOCE.cpx + w2 + 8;
-    for (const [dx, dy] of [[0, sotto], [0, sopra], [lato, 0], [-lato, 0], [0.7 * w2, sotto], [-0.7 * w2, sotto], [0.7 * w2, sopra], [-0.7 * w2, sopra],
-      [lato, sotto], [-lato, sotto], [lato, sopra], [-lato, sopra]]) {
-      const x = Math.min(Math.max(VOCE.cx + dx, xMin + w2 + 8), xMax - w2 - 8), y = Math.min(Math.max(VOCE.cy + dy, h2 + 14), H - h2 - 100);
-      const q = [x - w2, y - h2, x + w2, y + h2], cq = [VOCE.cx - VOCE.cl * VOCE.cpx, VOCE.cy - 0.62 * VOCE.cpx, VOCE.cx + VOCE.cl * VOCE.cpx, VOCE.cy + 0.55 * VOCE.cpx];
-      if (ingombra(q) || (q[0] < cq[2] + 4 && q[2] > cq[0] - 4 && q[1] < cq[3] + 2 && q[3] > cq[1] - 2)) continue;
-      rv = q; VOCE.rv = q; tv = chiaro; VOCE.el.style.transform = `translate3d(${rv[0].toFixed(1)}px, ${rv[1].toFixed(1)}px, 0)`; break;
-    }
-  }
-  VOCE.op += (tv - VOCE.op) * sm * 0.45; VOCE.el.style.opacity = VOCE.op.toFixed(3); VOCE.r = VOCE.op > 0.3 ? rv : null;
   // le frasi sulle facce in comune: dove la faccia si vede (fuori dalla stanza e dalla gola), dal lato del seme piu' vicino,
   // senza coprire la cifra, la voce o l'altra frase
   const messi = [], tocca = (q) => messi.some((m) => q[0] < m[2] + 6 && q[2] > m[0] - 6 && q[1] < m[3] + 4 && q[3] > m[1] - 4);
-  if (VOCE.cop > 0.1) messi.push([VOCE.cx - VOCE.cl * VOCE.cpx, VOCE.cy - 0.62 * VOCE.cpx, VOCE.cx + VOCE.cl * VOCE.cpx, VOCE.cy + 0.55 * VOCE.cpx]);
-  if (VOCE.r) messi.push(VOCE.r);
+  for (const q of occupati) messi.push(q);
   for (const c of CONFINI) {
     if (!c.Y || !c.el || !c.vtx) continue;
     let t = 0;
@@ -2578,18 +2880,25 @@ function mescola(g) {
 {
   const L = document.getElementById('legenda');
   if (L) {
-    const c = document.createElement('div'); c.className = 'col'; c.innerHTML = '<h3>ipersfera</h3>'; L.appendChild(c);
-    for (const [k, t] of [['scopri', 'esci attraverso il film: fuori, nella luce'], ['rovescia', 'scambia dentro e fuori: un giro nella quarta dimensione'], ['attraversa', 'vai dritto fino a tornare: attraverso la stanza e la luce, si rientra dalla parte opposta']]) {
+    const c = document.createElement('div'); c.className = 'col t4-leg'; c.innerHTML = '<h3>ipersfera</h3>'; L.appendChild(c);
+    for (const [k, t] of [['scopri', 'esci lungo il tuo anello: metà anello, attraverso la parete, fino alla luce'], ['rovescia', 'la luce al posto della stanza: un giro intero nella quarta dimensione'], ['attraversa', 'vai dritto fino a tornare: attraverso la stanza e la luce, si rientra dalla parte opposta']]) {
       const i = document.createElement('span'); i.className = 'ic'; i.innerHTML = document.querySelector(`#t4-passo .ic.${k} svg`).outerHTML;
       const s = document.createElement('span'); s.textContent = t; c.append(i, s);
     }
-    const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = 'un tasto in basso, un passo alla volta; accanto, «torna nella stanza» e, quando serve, «un passo indietro»; in basso a destra, i numeri del testo lungo'; c.appendChild(s);
+    const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = 'un tasto in basso, un passo alla volta; accanto, «Chiudi l’anello» riporta dentro per l’altra metà, e «un passo indietro» disfa l’ultimo passo; in basso a destra, i numeri del testo lungo'; c.appendChild(s);
+    // i cinque viaggi, fuori: le icone sono quelle dei tasti
+    const v = document.createElement('div'); v.className = 'col t4-leg'; v.innerHTML = '<h3>viaggi, nella luce</h3>'; L.appendChild(v);
+    for (const [k, t] of [['segui', 'segui il film, fotogramma per fotogramma'], ['presente', 'lungo l’anello del fotogramma di adesso'], ['dentro', 'di numero in numero, dalla 1 alla 32'], ['giro', 'rasente la parete della stanza'], ['voltati', 'verso la Σ seguente, lungo il corridoio']]) {
+      const i = document.createElement('span'); i.className = 'ic'; i.innerHTML = MODI_FUORI[k].icona;
+      const s2 = document.createElement('span'); s2.textContent = t; v.append(i, s2);
+    }
+    const s3 = document.createElement('span'); s3.className = 'chiosa'; s3.textContent = 'in basso a sinistra, fuori; lo stesso tasto riporta alla veduta'; v.appendChild(s3);
   }
   const p = [...document.querySelectorAll('#testo h2')].find((h) => h.textContent.trim() === 'Come si guarda');
   if (p) {
     let ult = p.nextElementSibling; while (ult && ult.nextElementSibling && ult.nextElementSibling.tagName === 'P') ult = ult.nextElementSibling;
     const n = document.createElement('p');
-    n.textContent = "Si può uscire. Il tasto in basso al centro offre un passo alla volta. «Esci attraverso il film» (o la spinta contro la parete) porta dritti attraverso il film, nella luce: di lì si vede la stanza dall'esterno. Si trascina per girarle attorno; la rotella, o due dita, avvicinano e allontanano; la barra verticale, a sinistra, fa ruotare l'ipersfera nella quarta dimensione. «Scambia dentro e fuori» la fa ruotare per un giro intero; toccato mentre gira, lo stesso tasto la ferma dov'è, e toccato di nuovo la riprende. «Vai dritto fino a tornare» fa andare dritti dove si guarda: attraverso la stanza, la luce che sta oltre, finché la stanza torna davanti e vi si rientra, dalla parte opposta a quella da cui si era usciti; lungo il cammino si può guardare attorno trascinando. Accanto al tasto, «torna nella stanza» riporta dentro in ogni momento; «un passo indietro», quando fa altro, rifà all'incontrario l'ultimo passo. Fuori, a sinistra, accanto alla ghiera e alla barra resta un solo tasto: porta dentro l'ipersfera, nel punto in cui si trova il film, e lo segue fotogramma per fotogramma; toccato di nuovo, riporta alla veduta da cui si era partiti. In basso a destra i tasti di dentro lasciano il posto ai numeri delle sezioni del testo lungo; resta solo la musica. Ogni sezione è una cella dell'ipersfera: toccandone il numero ci si volge verso di lei e la sua pagina si apre.";
+    n.textContent = "Si può uscire. Il tasto in basso al centro offre un passo alla volta. «Esci lungo il tuo anello»: anche chi guarda sta su un anello, e il passo ne percorre metà, attraverso la parete che ha davanti, fino alla luce, nel punto in cui la stessa posizione delle immagini ha compiuto un giro intero in più; di lì si vede la stanza dall'esterno. Fuori si trascina, in ogni direzione, per girarle attorno; la rotella, o due dita, avvicinano e allontanano; la barra verticale, a sinistra, fa ruotare la luce e la stanza nella quarta dimensione. «La luce al posto della stanza» le fa ruotare per un giro intero: a metà la luce è raccolta dove stava la stanza, e il buio la circonda; toccato mentre gira, lo stesso tasto le ferma dove sono, e toccato di nuovo riprende. «Vai dritto fino a tornare» fa andare dritti dove si guarda: attraverso la stanza, la luce che sta oltre, finché la stanza torna davanti e vi si rientra, dalla parte opposta a quella da cui si era usciti; lungo il cammino si può guardare attorno trascinando. Accanto al tasto, «Chiudi l'anello» percorre l'altra metà dell'anello: si rientra dal punto opposto della parete, esattamente dove si era, con lo stesso sguardo. «Un passo indietro», quando c'è, rifà all'incontrario l'ultimo passo. Fuori, a sinistra, accanto alla ghiera e alla barra, cinque tasti fanno viaggiare da soli: seguendo il film fotogramma per fotogramma; lungo l'anello del fotogramma di adesso; di sezione in sezione, dalla prima all'ultima; rasente la parete della stanza; lungo il corridoio di buio, fino ai posti delle sfere successive, e di nuovo nella stanza. Toccato di nuovo, lo stesso tasto riporta alla veduta da cui si era partiti; un altro cambia viaggio senza tornare; trascinando si guarda altrove per qualche secondo. In basso a destra i tasti di dentro lasciano il posto ai numeri delle sezioni del testo lungo; resta solo la musica. Ogni sezione è una cella dell'ipersfera: i numeri affiorano avvicinandosi, e toccandone uno, lì o in basso a destra, ci si volge verso di lei e la sua pagina si apre.";
     ult.after(n);
   }
 }
@@ -2622,6 +2931,13 @@ function memoriaSoglia(w, dt) {
   for (const c of ['kL', 'kF', 'kM', 'kA']) u[c].value = base[c] + (chiaro[c] - base[c]) * k;
   TU4.soglia = k;
 }
+function posaMusica() {                                                 // fuori: a sinistra dei numeri (offset: senza la transizione)
+  const I = document.getElementById('t4-indice'), P = document.getElementById('t4-passo'); if (!I) return;
+  const sx = I.offsetLeft, destra = P ? P.getBoundingClientRect().right : 0, B = document.body.style;
+  if (sx - 8 - 34 >= destra + 12) { B.setProperty('--t4-mus-r', `${Math.round(innerWidth - sx + 8)}px`); B.setProperty('--t4-mus-b', `${Math.round(innerHeight - I.offsetTop - I.offsetHeight)}px`); }
+  else { B.setProperty('--t4-mus-r', `${Math.round(innerWidth - sx - I.offsetWidth)}px`); B.setProperty('--t4-mus-b', `${Math.round(innerHeight - I.offsetTop + 8)}px`); }   // non c'e' posto: sopra i numeri
+}
+addEventListener('resize', () => { if (document.body.classList.contains('t4-indice')) posaMusica(); });
 let filoK = 1, sDK = 0;
 function prima() {
   const ora = performance.now(), dt = Math.min(0.1, Math.max(0, (ora - ultimo) / 1000)); ultimo = ora;
@@ -2631,6 +2947,7 @@ function prima() {
   // nel quadro in cui si rientra il sito ha gia' messo la sua camera (quella di prima dell'uscita): si tiene la nostra,
   // che coincide con quella che il sito usera' dal quadro dopo (O.guarda)
   const eraFuori = st4.modo !== 'dentro';
+  if (eraFuori && st4.consegna) st4.consegna = null;
   if (st4.modo === 'passa') { passoPassa(ora, dt); if (st4.modo === 'fuori' && st4.dopoPassa) { const f = st4.dopoPassa; st4.dopoPassa = null; f(); } }
   else if (st4.modo === 'fuori') {
     if (st4.verso && st4.ritorno) st4.verso = null;
@@ -2644,6 +2961,7 @@ function prima() {
   else if (st4.modo === 'occhi') passoAttraversa(dt);
   else if (st4.modo === 'plana') passoPlana(dt);
   else if (st4.modo === 'ingresso') passoIngresso(dt);
+  else if (st4.modo === 'dentro') { viraDentro(dt); consegna(dt); }
   { const q = st4.quarta, o = st4.occhi, h = st4.hopf;                   // i tasti seguono lo stato, anche quando cambia da se'
     const k = [st4.modo, st4.tappa, st4.dir, st4.tdir, !!st4.ritorno, st4.pila.length, q ? `${q.dir}${q.fine}${Math.sign(q.phi)}` : '-',
       o ? `${o.tipo}${o.fase}${o.dir}${o.svelto}` : '-', h ? h.ferma : '-'].join('|');
@@ -2654,7 +2972,7 @@ function prima() {
   // fuori i numeri del testo lungo stanno in basso a destra, al posto dei tasti di dentro (resta la musica): il quadro
   // non si sposta piu' (lo spostava il pannello che prima occupava tutta la destra)
   const conIndice = st4.modo === 'fuori', B0 = document.body;
-  if (B0.classList.contains('t4-indice') !== conIndice) B0.classList.toggle('t4-indice', conIndice);
+  if (B0.classList.contains('t4-indice') !== conIndice) { B0.classList.toggle('t4-indice', conIndice); if (conIndice) posaMusica(); }
   if (camera.view && camera.view.enabled) camera.clearViewOffset();
   if (st4.modo !== 'dentro' || eraFuori) {
     camera.position.copy(camP); camera.quaternion.copy(camQ);
@@ -2677,11 +2995,16 @@ function prima() {
   pelle(dt); filtroSito(gLuce * (PELLE ? PELLE.k : 1));     // non durante la rotazione e il cammino: brucerebbe il film
   // contatori e frase: fuori non servono (la stanza si guarda da fuori); si spengono con la luce, non per scatto.
   // All'ingresso compaiono solo a stanza composta, per gradi, quando partono il film e la musica
-  const B = document.body, vis0 = 1 - liscio(gLuce / 0.35);
+  // 18/12 all'alba: viaggiando (anche nel buio della stanza, attraversandola) i contatori e la frase restano spenti, come
+  // i loro tasti: tornano, sfumando, solo nella stanza
+  const visT = st4.modo === 'occhi' ? 0 : 1 - liscio(gLuce / 0.35);
+  st4.visS = st4.visS == null ? visT : st4.visS + (visT - st4.visS) * (dt > 0 ? 1 - Math.exp(-dt / 0.45) : 1);
+  const B = document.body, vis0 = st4.visS;
   if (st4.modo === 'ingresso') st4.visIng = 0; else if (st4.visIng != null) { st4.visIng += (1 - st4.visIng) * (1 - Math.exp(-dt / 0.7)); if (st4.visIng > 0.995) st4.visIng = null; }
   const vis = st4.visIng != null ? Math.min(vis0, st4.visIng) : vis0, v = vis.toFixed(3);   // via prima che la luce li ingrigisca
   B.classList.toggle('t4v', gLuce > 0.001); if (B.style.getPropertyValue('--t4v') !== v) B.style.setProperty('--t4v', v);
   U_FR.tu4V.value = vis;
+  for (const sp of NOMI_ASTE) sp.visible = vis > 0.04;
   mescola(gLuce);
   // la relazione adesso: anello vivo e punto
   const X = qRel(nRel, _q), c = cellaDi(nRel);
@@ -2699,6 +3022,7 @@ function prima() {
   // nel buio della stanza vista da fuori il fermo e' sommesso: non deve bruciare la struttura ne' i fotogrammi delle pareti
   puntoL.visible = den > 0.01 && !buio; puntoS.material.uniforms.uK.value = buio && den > 0.01 ? (cavalca ? 0.75 : 0.3) * sDentro : 0;
   tessi(nRel);
+  MIO.visible = !!st4.anello && sDentro > 0; U_ANELLO.uDens.value = 0.85 * sDentro;
   GRIGLIA.S.uniforms.uK.value = 0.05 * sDentro; TRAMA.S.uniforms.uK.value = 0.09 * sDentro;
   SIGMA_D.S.uniforms.uK.value = 0.8 * sDentro; PELL.S.material.uniforms.uK.value = 0.4 * sDentro;
   if (RAMI) { RAMI.mat.uniforms.uK.value = sDentro; RAMI.mS.visible = RAMI.mC.visible = sDentro > 0; if (sDentro > 0) RAMI.segui(O.nodiData); }
