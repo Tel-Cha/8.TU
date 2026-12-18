@@ -166,6 +166,9 @@ const sfondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mio(new THREE.Shade
       // l'occhio non scende sotto -0,22 con la luce accesa)
       float wOcchio = C / (1.0 + dot(a, a)), ex = mix(14.0, 1.0, smoothstep(-0.6, -0.2, wOcchio));
       gl_FragColor = vec4(scotopica(uLuce * min(vec3(1.0), glow * ex * exp(-uKappa * L * tinta)), smoothstep(1.5, 8.0, ex)) * uG, 1.0);
+      // 250 («stesso universo»): vista dalla luce, la stanza non e' un vuoto nero ma l'inchiostro piu' denso della stessa
+      // carta: il suo cuore e' bistro, non zero. Da dentro non cambia nulla
+      gl_FragColor.rgb = max(gl_FragColor.rgb, vec3(0.056, 0.045, 0.036) * smoothstep(0.0, 0.2, wOcchio) * uG);
     }`,
 })));
 sfondo.frustumCulled = false; sfondo.renderOrder = -10; SL.add(sfondo);
@@ -304,7 +307,7 @@ void main(){
   // ?campo=0 lo toglie (confronto). Provato e scartato: un rilievo calcolato sullo schermo (al bordo della stanza faceva raggi)
   // 18/12 mattina, l'autore: «le forme del possibile non dovevano stare anche sullo sfondo avorio?». Il campo era un velo
   // liscio, senza forme. Ora la carta ha i suoi strati: tre fogli traslucidi avvolgono la piega a distanze fisse in S3
-  // (6, 13 e 22 gradi: i gusci della distanza dalla piega, la stessa che fa il campo). Un foglio traslucido visto di
+  // (9, 24 e 48 gradi: i gusci della distanza dalla piega, la stessa che fa il campo). Un foglio traslucido visto di
   // fronte vela appena; visto di taglio, dove lo sguardo lo rasenta, si addensa in un bordo netto: sono le nervature
   // (§11 del brief: «nervature secondarie che seguano realmente la superficie calcolata»; §2: «strati traslucidi»,
   // «curvature che proseguono oltre l'inquadratura»). Per ogni direzione basta un numero, la distanza piu' corta fra lo
@@ -315,21 +318,30 @@ void main(){
   // Il campo liscio scende da 0,12 a 0,09: le masse larghe restano entro il 15% anche dove i fogli si sommano.
   let campo = null;
   if (new URLSearchParams(location.search).get('campo') !== '0') {
-    const dat = new Uint8Array(133 * 4); for (let i = 0; i < 133; i++) { dat[4 * i] = Math.round(255 * dAv(417 + i)); dat[4 * i + 3] = 255; }
+    // la caduta del 505 (da 0,92 a 0,12 in un fotogramma: meno di un grado di fase) cadeva fra i vertici della griglia e
+    // faceva un bordo dentellato: per il campo la si distende su cinque fotogrammi (dal 425; prima, i valori restano quelli
+    // della serie: zero fino al 421, 0,36 al 422). Resta riconoscibile
+    const dS = (f) => { if (f < 425) return dAv(f); let s = 0, n = 0; for (let j = f - 2; j <= f + 2; j++) if (j >= 422 && j <= 549) { s += dAv(j); n++; } return s / n; };
+    const dat = new Uint8Array(133 * 4); for (let i = 0; i < 133; i++) { dat[4 * i] = Math.round(255 * dS(417 + i)); dat[4 * i + 3] = 255; }
     const tex = new THREE.DataTexture(dat, 133, 1, THREE.RGBAFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
     const sig = 20 * Math.PI / 180, forme = new URLSearchParams(location.search).get('forme') !== '0';
     const UC = { uIM: U.uIM, uN: U.uN, uC: U.uC, uR: U.uR, uKappa: U.uKappa, uCam: U.uCam, uInvPV: U.uInvPV, uG: U.uG, uLuce: U.uLuce,
       uQg: { value: QG }, uTh0: { value: TH }, uDt: { value: tex }, uSig: { value: sig }, uAmaxV: { value: UA.uAmax.value },
       uKt: { value: forme ? 0.09 : 0.12 }, uCosCut: { value: Math.max(0, Math.cos(3 * sig + UA.uAmax.value)) }, uCaldo: { value: new THREE.Vector3(0.66, 0.62, 0.55) },
-      uRf: { value: new THREE.Vector3(0.105, 0.225, 0.385) }, uAf: { value: forme ? new THREE.Vector3(0.028, 0.019, 0.013) : new THREE.Vector3() }, uCapF: { value: 8 },
-      // le pieghe dei sei giri stanno in due gruppi di tre, a 4 gradi l'una dall'altra (50 fra i gruppi): ogni giro ha i
-      // suoi fogli, e i giri vicini se ne dividono l'inchiostro
-      uPg: { value: QG.map((a) => 1 / QG.filter((b2) => Math.acos(Math.min(1, Math.abs(a.dot(b2)))) < 10 * Math.PI / 180).length) } };
+      // tre fogli a 9, 24 e 48 gradi dalla piega: l'ultimo avvolge mezzo cielo (v65: 6, 13 e 22 gradi, nella veduta intera
+      // coperti dalle reti: −0,6% in media; ora −3,7%, i bordi fino a −20%)
+      uRf: { value: new THREE.Vector3(0.16, 0.42, 0.84) }, uAf: { value: forme ? new THREE.Vector3(0.06, 0.045, 0.035) : new THREE.Vector3() }, uCapF: { value: 6 },
+      // le pieghe dei sei giri stanno in due gruppi di tre, a 2-4 gradi l'una dall'altra; fra i gruppi almeno 58 gradi (allo
+      // stesso fotogramma 127: non sono antipodi, ne distano 50). I fogli sono i gusci dell'unione: il raccordo uKu (4,6
+      // gradi) fonde in un solo involucro i tre giri di un gruppo; i fogli a 9 e 24 gradi restano due, uno per gruppo,
+      // quello a 48 li avvolge entrambi (si fondono da circa 30 gradi in su).
+      // Il colore: la carta piu' spessa trattiene un poco piu' di blu (uKc)
+      uKu: { value: 0.08 }, uDbg: { value: 0 }, uKc: { value: new THREE.Vector3(0.9, 1.0, 1.12) } };
     const VS_C = /* glsl */`#define NPASSI 20
 uniform mat4 uIM, uInvPV; uniform vec3 uCam, uC, uLuce, uCaldo; uniform vec4 uN; uniform float uR, uKappa, uG;
 uniform vec4 uQg[6]; uniform float uTh0[6]; uniform sampler2D uDt; uniform float uSig, uAmaxV, uKt, uCosCut;
-uniform float uPg[6];
-varying float vT; varying vec3 vS, vB0, vB1, vW0, vW1;
+uniform float uKu;
+varying float vT; varying vec3 vS; varying vec4 vB4, vW4;
 vec4 qm(vec4 a, vec4 b){ return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
 vec4 aY(vec4 X){ return vec4(X.x, X.z, X.y, X.w); }
 ${BUIO_GLSL}
@@ -354,10 +366,35 @@ float q2g(vec4 Y, int g, out float dv){
 // il raggio dello sguardo, in passi uguali nella metrica di S3 (u), per la ricerca fine della distanza minima
 vec3 rA, rD; float rS, rB, rG0, bA, bB, bC;
 vec4 sulRaggio(float u, out float t){ t = rS * tan(0.5 * rS * u + rG0) - rB; vec3 p = rA + t * rD; float r2 = dot(p, p); return vec4(2.0 * p, r2 - 1.0) / (r2 + 1.0); }
-float q2gIn(float u, int g, out float wq){         // al punto u: distanza^2 dalla piega del giro g (nel buio: lontanissima)
-  float t, dv; vec4 X4 = sulRaggio(u, t); float q2 = q2g(aY(X4 * uIM), g, dv);
-  wq = dv * exp(-uKappa * buio(bA, bB, bC, rB, rS, t));
-  return dot(uN, X4) > 0.05 ? q2 : 100.0;
+// l'unione morbida delle sei pieghe vista da Y: la distanza dalla piu' vicina, con un raccordo di uKu dove due si
+// equivalgono (i gusci di due pieghe vicine si fondono in uno); dv e' il d(f) pesato allo stesso modo
+float bUnione(vec4 Y, out float dv){
+  float m = 10.0, S = 0.0, D = 0.0;
+  for (int g = 0; g < 6; g++) {
+    float dg; float bg = sqrt(q2g(Y, g, dg));
+    if (bg < m) { float e = exp((bg - m) / uKu); S = S * e + 1.0; D = D * e + dg; m = bg; }
+    else { float e = exp((m - bg) / uKu); S += e; D += e * dg; }
+  }
+  dv = D / max(S, 1e-6);
+  return m - uKu * log(max(S, 1.0));
+}
+float bIn(float u, out float wq){                  // al punto u del raggio: la distanza dall'unione e il peso (sfuma verso il buio)
+  float t, dv; vec4 X4 = sulRaggio(u, t); float bu = bUnione(aY(X4 * uIM), dv);
+  wq = dv * exp(-uKappa * buio(bA, bB, bC, rB, rS, t)) * smoothstep(-0.05, 0.15, dot(uN, X4));
+  return bu;
+}
+// la distanza minima vera di un passaggio: parabola sui campioni vicini (in b^2), poi un'altra a un quarto di passo, e il
+// migliore dei punti provati (col solo campione i bordi dei fogli facevano scalini dove il campione minimo cambiava)
+float rifinisci(float u0, float ql, float q0, float qr, float w0, float du, float Ut, out float wb){
+  if (ql > 80.0) ql = qr; if (qr > 80.0) qr = ql;  // un vicino oltre il taglio (b = 10): parabola simmetrica
+  float den = ql - 2.0 * q0 + qr, ua = clamp(u0 + (den > 1e-7 ? clamp(0.5 * du * (ql - qr) / den, -du, du) : 0.0), 0.0, Ut);
+  float h = 0.25 * du, wa, wl, wr, wc;
+  float fa = bIn(ua, wa), fl = bIn(max(ua - h, 0.0), wl), fr = bIn(min(ua + h, Ut), wr);
+  float qa = fa * fa, qL = fl * fl, qR = fr * fr, den2 = qL - 2.0 * qa + qR;
+  float uc = clamp(ua + (den2 > 1e-9 ? clamp(0.5 * h * (qL - qR) / den2, -h, h) : 0.0), 0.0, Ut), fc = bIn(uc, wc);
+  float fb = sqrt(q0); wb = w0;                    // il campione di partenza resta in gara
+  if (fa < fb) { fb = fa; wb = wa; } if (fl < fb) { fb = fl; wb = wl; } if (fr < fb) { fb = fr; wb = wr; } if (fc < fb) { fb = fc; wb = wc; }
+  return fb;
 }
 void main(){
   gl_Position = vec4(position.xy, 0.0, 1.0);
@@ -367,44 +404,82 @@ void main(){
   float A = uN.w, B = 2.0 * (uN.w * b + dot(uN.xyz, d)), C = uN.w * (dot(a, a) - 1.0) + 2.0 * dot(uN.xyz, a);
   float g0 = atan(b / s), Ut = (2.0 / s) * (1.5707963 - g0), Ltot = buio(A, B, C, b, s, 1e6);
   rA = a; rD = d; rS = s; rB = b; rG0 = g0; bA = A; bB = B; bC = C;
-  float tau = 0.0, sc = 0.0; float qg[6]; float ug[6]; float bg[6]; float wg[6];
-  for (int g = 0; g < 6; g++) { qg[g] = 100.0; ug[g] = -1.0; bg[g] = 10.0; wg[g] = 0.0; }
-  for (int k = 0; k < NPASSI; k++) {               // passi uguali nella metrica di S3, dall'occhio all'infinito della carta
-    float u = (float(k) + 0.5) / float(NPASSI) * Ut, t; vec4 X4 = sulRaggio(u, t);
-    float lum = smoothstep(-0.05, 0.15, dot(uN, X4)); if (lum <= 0.0) continue;
-    vec4 Y = aY(X4 * uIM); float rh = 0.0; bool chiaro = dot(uN, X4) > 0.05;
-    for (int g = 0; g < 6; g++) {
-      float dv; float q2 = q2g(Y, g, dv);
-      rh += dv * exp(-0.5 * q2 / (uSig * uSig));
-      if (chiaro && q2 < qg[g]) { qg[g] = q2; ug[g] = u; }   // per ogni giro, il campione piu' vicino alla sua piega
-    }
-    float Lt = buio(A, B, C, b, s, t), at = exp(-uKappa * Lt);
-    tau += rh * lum * at; sc += rh * lum * at * exp(-uKappa * max(Ltot - Lt, 0.0));
-  }
-  // poi, per ogni giro, la sezione aurea attorno a quel campione: la distanza minima vera (col solo campione, o con la
-  // parabola, i bordi dei fogli facevano scalini dove il campione minimo passava al vicino)
   float du = Ut / float(NPASSI);
-  for (int g = 0; g < 6; g++) {
-    if (ug[g] < 0.0) continue;
-    float uL = max(ug[g] - du, 0.0), uH = min(ug[g] + du, Ut), x1 = uH - 0.618034 * (uH - uL), x2 = uL + 0.618034 * (uH - uL), w1, w2, w0;
-    float f1 = q2gIn(x1, g, w1), f2 = q2gIn(x2, g, w2);
-    for (int i = 0; i < 7; i++) {
-      if (f1 < f2) { uH = x2; x2 = x1; f2 = f1; w2 = w1; x1 = uH - 0.618034 * (uH - uL); f1 = q2gIn(x1, g, w1); }
-      else { uL = x1; x1 = x2; f1 = f2; w1 = w2; x2 = uL + 0.618034 * (uH - uL); f2 = q2gIn(x2, g, w2); }
+  // i fogli sono i gusci della distanza dall'unione delle pieghe: vicino alle pieghe ce ne sono due (i due gruppi di giri),
+  // da circa 30 gradi in su uno solo che le avvolge entrambe. Lo sguardo, lungo il suo cerchio di S3, puo' passare
+  // accanto all'unione due volte: si tengono i due passaggi piu' vicini (i due minimi locali), ognuno coi suoi fogli; col
+  // solo minimo, dove i due passaggi si equivalevano, la distanza saltava dall'uno all'altro e i fogli facevano gradini
+  float tau = 0.0, sc = 0.0; float qs[NPASSI]; float ws[NPASSI];
+  for (int k = 0; k < NPASSI; k++) {               // passi uguali nella metrica di S3, dall'occhio all'infinito della carta
+    float u = (float(k) + 0.5) * du, t; vec4 X4 = sulRaggio(u, t);
+    float lum = smoothstep(-0.05, 0.15, dot(uN, X4));
+    vec4 Y = aY(X4 * uIM); float rh = 0.0, m = 10.0, S = 0.0, D = 0.0;
+    for (int g = 0; g < 6; g++) {
+      float dv; float q2 = q2g(Y, g, dv), bg = sqrt(q2);
+      rh += dv * exp(-0.5 * q2 / (uSig * uSig));
+      if (bg < m) { float e = exp((bg - m) / uKu); S = S * e + 1.0; D = D * e + dv; m = bg; } else { float e = exp((m - bg) / uKu); S += e; D += e * dv; }
     }
-    float qb = q2gIn(ug[g], g, w0), wb = w0;
-    if (f1 < qb) { qb = f1; wb = w1; } if (f2 < qb) { qb = f2; wb = w2; }
-    bg[g] = sqrt(max(qb, 0.0)); wg[g] = wb * uPg[g] * uG;
+    float bu = m - uKu * log(max(S, 1.0)); qs[k] = bu * bu; ws[k] = 0.0;
+    if (lum > 0.0) {
+      float Lt = buio(A, B, C, b, s, t), at = exp(-uKappa * Lt);
+      tau += rh * lum * at; sc += rh * lum * at * exp(-uKappa * max(Ltot - Lt, 0.0)); ws[k] = D / max(S, 1e-6) * at * lum;
+    }
   }
-  vB0 = vec3(bg[0], bg[1], bg[2]); vB1 = vec3(bg[3], bg[4], bg[5]); vW0 = vec3(wg[0], wg[1], wg[2]); vW1 = vec3(wg[3], wg[4], wg[5]);
+  // i minimi locali della distanza lungo il raggio (anche ai capi), ognuno con la profondita' della sua conca: quanto la
+  // distanza risale dal minimo fino al piu' basso dei due crinali che lo separano dai minimi vicini (dalla parte di un
+  // capo del raggio la conca non si svuota). Le increspature poco profonde, che coi campioni si accendono e si spengono da
+  // un vertice all'altro, non rubano piu' il posto al secondo passaggio vero: prima facevano strisce e blocchi
+  float lmx[NPASSI]; float dep[NPASSI];
+  float qPrev = 1e4, corsa = -1.0, nmin = 0.0; int ult = -1;
+  for (int k = 0; k < NPASSI; k++) {
+    float qn = k < NPASSI - 1 ? qs[k + 1 < NPASSI ? k + 1 : k] : 1e4;
+    lmx[k] = -1.0; dep[k] = -1.0;
+    if (qs[k] < qPrev && qs[k] <= qn) {
+      nmin += 1.0;
+      if (ult >= 0) dep[ult] = sqrt(min(lmx[ult], corsa)) - sqrt(qs[ult]);
+      lmx[k] = ult < 0 ? 1e4 : corsa; ult = k; corsa = -1.0;
+    } else corsa = max(corsa, qs[k]);
+    qPrev = qs[k];
+  }
+  if (ult >= 0) dep[ult] = sqrt(lmx[ult]) - sqrt(qs[ult]);
+  // lo sguardo puo' passare accanto a ciascuno dei due gruppi di pieghe due volte: fino a quattro conche vere. Si tengono
+  // tutte: il minimo piu' basso e, fra gli altri, le tre conche piu' profonde. Ognuna sfuma se si appiattisce (sta per
+  // sparire); la terza anche se una quarta le contende il posto: lo scambio avviene a peso nullo. Con due soli posti,
+  // dove il minimo piu' basso passava da una conca all'altra, una conca vera usciva di colpo (gradini lungo i triangoli)
+  int k1 = -1, ka = -1, kb = -1, kc = -1; float c1m = 1e4, da = -1.0, db = -1.0, dc = -1.0, d4 = -1.0;
+  for (int k = 0; k < NPASSI; k++) if (lmx[k] > -0.5 && qs[k] < c1m) { c1m = qs[k]; k1 = k; }
+  for (int k = 0; k < NPASSI; k++) if (lmx[k] > -0.5 && k != k1) {
+    float dk = dep[k];
+    if (dk > da) { d4 = dc; dc = db; kc = kb; db = da; kb = ka; da = dk; ka = k; }
+    else if (dk > db) { d4 = dc; dc = db; kc = kb; db = dk; kb = k; }
+    else if (dk > dc) { d4 = dc; dc = dk; kc = k; }
+    else d4 = max(d4, dk);
+  }
+  int kk[4]; kk[0] = k1; kk[1] = ka; kk[2] = kb; kk[3] = kc;
+  float sf[4]; sf[0] = 1.0; sf[1] = smoothstep(0.02, 0.1, da); sf[2] = smoothstep(0.02, 0.1, db);
+  sf[3] = smoothstep(0.02, 0.1, dc) * smoothstep(0.0, 0.06, dc - d4);
+  float pb[4]; float pw[4];
+  for (int i = 0; i < 4; i++) {
+    int ki = kk[i]; pb[i] = 10.0; pw[i] = 0.0;
+    if (ki >= 0) {
+      float ql = ki > 0 ? qs[ki > 0 ? ki - 1 : 0] : 1e4, qr = ki < NPASSI - 1 ? qs[ki < NPASSI - 1 ? ki + 1 : ki] : 1e4, wb;
+      pb[i] = rifinisci((float(ki) + 0.5) * du, ql, qs[ki], qr, ws[ki], du, Ut, wb); pw[i] = wb * sf[i];
+    }
+  }
+  // in ordine di distanza, non di passaggio: dove due passaggi si scambiano il posto i quattro valori restano continui da
+  // un vertice all'altro (a distanze quasi uguali i pesi si mediano)
+  for (int s = 0; s < 3; s++) for (int i = 0; i < 3; i++) if (pb[i] > pb[i + 1]) {
+    float t1 = pb[i]; pb[i] = pb[i + 1]; pb[i + 1] = t1; float t2 = pw[i]; pw[i] = pw[i + 1]; pw[i + 1] = t2; }
+  for (int i = 0; i < 3; i++) { float e = 1.0 - smoothstep(0.0, 0.03, pb[i + 1] - pb[i]), m = 0.5 * (pw[i] + pw[i + 1]); pw[i] = mix(pw[i], m, e); pw[i + 1] = mix(pw[i + 1], m, e); }
+  vB4 = vec4(pb[0], pb[1], pb[2], pb[3]); vW4 = vec4(pw[0], pw[1], pw[2], pw[3]) * uG;
   vT = mix(1.0, exp(-uKt * tau * du), uG);
-  vS = (1.0 - exp(-uKt * sc * du)) * uLuce * uCaldo * uG;
+  vS = (1.0 - exp(-uKt * sc * du)) * uCaldo * uG;  // fattore sul fondo: nella luce come prima (fondo = LUCE), sul nero nulla
 }`;
     // il foglio di raggio r, attraversato dallo sguardo che passa a distanza b dalla piega: dentro, r / sqrt(r^2 - b^2) (1 di
-    // fronte, cresce verso il bordo); il bordo non e' piu' denso di uCapF volte il velo, ne' piu' sottile di un pixel. Ogni
-    // giro ha i suoi fogli: i tre giri di ciascun gruppo (pieghe a 4 gradi l'una dall'altra) si dividono l'inchiostro (uPg)
-    const FS_C = /* glsl */`uniform vec3 uRf, uAf; uniform float uCapF;
-varying float vT; varying vec3 vS, vB0, vB1, vW0, vW1;
+    // fronte, cresce verso il bordo); il bordo non e' piu' denso di uCapF volte il velo, ne' piu' sottile di un pixel. Due
+    // passaggi dello sguardo, ognuno coi suoi tre fogli
+    const FS_C = /* glsl */`uniform vec3 uRf, uAf, uKc; uniform float uCapF, uDbg;
+varying float vT; varying vec3 vS; varying vec4 vB4, vW4;
 float foglio(float b, float r, float fw){
   float cap = min(uCapF, sqrt(r / (2.0 * fw)));
   if (b < r) return min(r / sqrt(max(r * r - b * b, 1e-12)), cap);
@@ -415,14 +490,20 @@ float fogli(float b, float w){
   return w * (uAf.x * foglio(b, uRf.x, fw) + uAf.y * foglio(b, uRf.y, fw) + uAf.z * foglio(b, uRf.z, fw));
 }
 void main(){
-  float tau = fogli(vB0.x, vW0.x) + fogli(vB0.y, vW0.y) + fogli(vB0.z, vW0.z) + fogli(vB1.x, vW1.x) + fogli(vB1.y, vW1.y) + fogli(vB1.z, vW1.z);
-  gl_FragColor = vec4(vS, vT * exp(-tau));
+  float tau = fogli(vB4.x, vW4.x) + fogli(vB4.y, vW4.y) + fogli(vB4.z, vW4.z) + fogli(vB4.w, vW4.w);
+  // la carta che si addensa trattiene un poco piu' di blu che di rosso: si scalda invece di ingrigire (§13 del brief:
+  // mai grigio digitale). Il fondo e' moltiplicato canale per canale (rgb + alfa); il bagliore caldo e' un fattore anch'esso
+  vec3 F = exp((log(max(vT, 1e-4)) - tau) * uKc) + vS; float a = min(1.0, min(F.r, min(F.g, F.b)));
+  gl_FragColor = vec4(F - a, a);
+  if (uDbg > 0.5) gl_FragColor = vec4(fract(vB4.x * 12.0) * step(vB4.x, 0.95), fract(min(vB4.y, 3.0) * 12.0) * 0.7 * step(vB4.y, 0.95), clamp(vW4.x, 0.0, 1.0), 0.0);
+  if (uDbg > 1.5) gl_FragColor = vec4(vec3(clamp(1.0 - 5.0 * (1.0 - exp(-tau)), 0.0, 1.0)), 0.0);  // controllo: solo i fogli, x5
 }`;
-    // dst * vT + vS: la carta trattiene un poco di luce e ne rende una parte, piu' calda; l'alfa della tela resta
+    // dst * (src.rgb + src.a): la carta trattiene un poco di luce, piu' blu che rosso, e ne rende una parte, piu' calda;
+    // l'alfa della tela resta. Il campo e' disegnato subito dopo il fondo (avorio nella luce, nero nella stanza)
     campo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 128, 80), mio(new THREE.ShaderMaterial({ uniforms: UC, vertexShader: VS_C,
       fragmentShader: FS_C,
       depthWrite: false, depthTest: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
-      blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })));
+      blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })));
     campo.frustumCulled = false; campo.renderOrder = -9; SL.add(campo);
   }
   TU4.avorio = { studio: AVORIO, UA, avA, avB, campo };
@@ -527,6 +608,7 @@ const VS_CERCHIO = /* glsl */`${GLC}
 attribute vec2 st; attribute vec4 c4, a4, b4, col, par;
 uniform float uT, uNT, uPx, uTauF, uLontano, uFilm, uAdd, uMondo, uAlone, uSegno; uniform vec2 uOnda, uProf;
 varying vec4 vCol, vPar; varying float vS, vSide, vW0, vY0, vRho0, vOk, vAge, vFade, vOnda, vFase, vSeme, vAria, vSott, vBer, vLuce, vVic;
+varying vec3 vPs;
 vec4 cerchio(float s){ float t = 6.2831853 * s; return normalize(c4 + a4 * cos(t) + b4 * sin(t)); }
 vec3 puntoC(float s){ float dd; return carta(uIM * cerchio(s), dd); }
 void main(){
@@ -540,7 +622,7 @@ void main(){
   float asp = projectionMatrix[1][1] / projectionMatrix[0][0];
   vec2 d = (cB.xy / cB.w - cA.xy / cA.w) * vec2(asp, 1.0); float l = length(d); d = l > 1e-9 ? d / l : vec2(1.0, 0.0);
   float dO = (par.w - 2.0 - uOnda.x) / 0.24; vOnda = par.w > 1.5 ? uOnda.y * exp(-dO * dO) : 0.0;   // l'onda di un colpo
-  vS = st.x; vSide = st.y; vCol = col; vPar = par; vFade = exp(-max(length(P - uC) - 2.0 * uR, 0.0) / uLontano);
+  vS = st.x; vSide = st.y; vCol = col; vPar = par; vFade = exp(-max(length(P - uC) - 2.0 * uR, 0.0) / uLontano); vPs = P;
   vFase = 0.0; vSeme = 0.0; vAria = 0.0; vSott = 1.0; vBer = 1.0; vLuce = dot(vec2(-d.y, d.x), vec2(-0.5524, 0.8336)); vVic = 1.0;
   if (uMondo > 0.0 && uAdd < 0.5) {
     // il tratto ha un corpo nella scena (largo uMondo), non sul vetro dello schermo: vicino e' grande, lontano sottile.
@@ -578,11 +660,24 @@ void main(){
 }`;
 const FS_CERCHIO = /* glsl */`uniform float uLato, uAdd, uK, uRhoMax, uOra, uFilm, uIni, uMondo, uAlone, uSegno, uDentro; uniform sampler2D uAtl;
 varying vec4 vCol, vPar; varying float vS, vSide, vW0, vY0, vRho0, vOk, vAge, vFade, vOnda, vFase, vSeme, vAria, vSott, vBer, vLuce, vVic;
+varying vec3 vPs; uniform vec3 uC; uniform float uR, uDavanti;
 ${NEGATIVO}
+float rumH(float n){ return fract(sin(n * 127.1 + 0.37) * 43758.5453); }
+float rum(float x){ float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return 2.0 * mix(rumH(i), rumH(i + 1.0), f) - 1.0; }   // rumore liscio in [-1, 1]
+// 250 («dentro e fuori come stesso universo»): una linea della luce che passa davanti alla stanza vi spariva (inchiostro
+// sul nero), e la stanza restava un buco nella trama. Ora, dove la stanza le fa da fondo, la stessa linea e' luce, come le
+// linee di dentro: la trama del fuori continua sopra il buio. Quanto: lo spessore di stanza che le sta dietro
+float davanti(vec3 P){
+  vec3 rd = P - cameraPosition; float dv = length(rd); rd /= max(dv, 1e-4);
+  vec3 oc = cameraPosition - uC; float bb = dot(oc, rd), cc = dot(oc, oc) - uR * uR, hh = bb * bb - cc;
+  if (cc <= 0.0 || hh <= 0.0 || dv > -bb - sqrt(hh)) return 0.0;
+  return smoothstep(0.08 * uR, 0.5 * uR, sqrt(hh));
+}
 void main(){
   if (vOk < 0.5) discard;
   if (uLato > 0.5 && vW0 < 0.0) discard;
-  if (uLato < -0.5 && vW0 > 0.0) discard;
+  float lumeF = 1.0;
+  if (uLato < -0.5 && vW0 > 0.0) { lumeF = uAdd > 0.5 && uFilm < 0.5 && uAlone < 1.01 ? 0.7 * uDavanti * davanti(vPs) : 0.0; if (lumeF < 0.01) discard; }
   float a = vCol.a, o = vOnda; vec3 tinta = vCol.rgb;      // griglia: l'onda di un colpo corre dal «noi» al «solo»
   tinta = mix(tinta, uAdd > 0.5 ? vec3(1.0, 0.97, 0.94) : vec3(0.1, 0.07, 0.05), min(1.0, 1.5 * o));
   if (vPar.w > 0.5 && vPar.w < 1.5) {                         // corridoio: solo il tratto fra la parete e le Σ successive
@@ -604,19 +699,26 @@ void main(){
       // le linee rosse e blu: stesso asse, stessa curva, stesso colore. Nello spessore, un fascio di fibre sottilissime
       // che si separano, si addensano e si sfiorano, con piccoli rigonfiamenti (come i bottoni lungo un assone). Nessuna
       // fibra esce dal tratto. Il fascio ha un lato in luce e uno in ombra (luce dall'alto a sinistra): ha volume.
+      // 250 («da vicino sembra ancora un'incisione tecnica»): le fibre ondeggiavano su seni regolari, a passo fisso, come
+      // le righe di una macchina da incisione. Ora vagano su un rumore liscio lungo il tratto: il fascio si stringe e si
+      // allarga tutto insieme, ogni fibra ha il suo spessore, affiora e si perde nello spessore, i bottoni cadono dove
+      // capita. Stesso asse, stessa curva, stesso colore; nessuna fibra esce dal tratto, nessun ramo
       float px = max(vBer, 0.8), kov = clamp(px / 9.0, 0.22, 1.0);
-      float sp = mix(0.24, 0.94, smoothstep(0.2, 0.85, 0.65 * (0.5 + 0.5 * sin(6.2831853 * (5.0 * vS + vSeme)))
-                                                     + 0.35 * (0.5 + 0.5 * sin(6.2831853 * (11.0 * vS + 2.3 * vSeme)))));
+      // (le frequenze sono per giro intero del cerchio: da vicino se ne vede un tratto breve, e prima le fibre vi
+      // correvano diritte e parallele, a binario)
+      float sp = mix(0.24, 0.94, smoothstep(-0.55, 0.75, 0.7 * rum(14.0 * vS + 31.0 * vSeme) + 0.3 * rum(37.0 * vS + 17.0 * vSeme)));
+      float st = 0.5 + 0.5 * rum(9.0 * vS + 5.0 * vSeme);                                     // il fascio respira
       vec3 ink = mix(vec3(1.0), mix(tinta, vec3(1.0), 0.55), 0.14 * (1.0 - smoothstep(sp, sp + 0.12, lat)));   // la guaina
       for (int i = 0; i < 9; i++) {
         float fi = float(i), h = fract(sin(fi * 91.17 + vSeme * 317.3) * 43758.5453), h2 = fract(h * 13.37 + 0.21), h3 = fract(h * 7.11 + 0.63);
-        float y = clamp((-1.0 + 2.0 * (fi + 0.5 + 0.35 * (h - 0.5)) / 9.0) * sp
-                        + sp * (0.22 * sin(6.2831853 * (floor(6.0 + 10.0 * h) * vS + h2)) + 0.1 * sin(6.2831853 * (floor(17.0 + 20.0 * h2) * vS + h3))), -0.95, 0.95);
-        float bot = smoothstep(0.94, 0.995, sin(6.2831853 * (floor(28.0 + 46.0 * h3) * vS + h)));
-        float sig = (0.5 + 0.3 * h2) * (1.0 + 1.2 * bot) / px;
-        float ai = exp(-0.5 * pow((vSide - y) / sig, 2.0)) * (0.3 + 0.7 * (0.5 + 0.5 * sin(6.2831853 * (floor(2.0 + 4.0 * h2) * vS + h3))));
+        float y = clamp((-1.0 + 2.0 * (fi + 0.5 + 0.8 * (h - 0.5)) / 9.0) * sp * st
+                        + sp * (0.5 * rum((28.0 + 30.0 * h) * vS + 37.0 * h) + 0.12 * rum((110.0 + 60.0 * h2) * vS + 91.0 * h2)), -0.95, 0.95);
+        float bot = h > 0.35 ? smoothstep(0.72, 0.96, rum((150.0 + 90.0 * h3) * vS + 7.0 * h)) : 0.0;
+        float sig = (0.3 + 0.6 * h2 * h2) * (1.0 + 1.1 * bot) / px;
+        float ai = exp(-0.5 * pow((vSide - y) / sig, 2.0)) * smoothstep(-0.45, 0.55, rum((10.0 + 12.0 * h3) * vS + 53.0 * h3))
+                   * (0.6 + 0.4 * rum((60.0 + 40.0 * h2) * vS + 3.0 * h));                   // la pressione cambia lungo la fibra
         ai = clamp(ai * (0.85 + 0.4 * bot) * kov, 0.0, 1.0);
-        ink *= mix(vec3(1.0), mix(mix(tinta, vec3(1.0), 0.3), tinta * 0.4, 0.5 - 0.5 * y * vLuce), ai);
+        ink *= mix(vec3(1.0), mix(mix(tinta, vec3(1.0), 0.3), tinta * (0.3 + 0.25 * h2), 0.5 - 0.5 * y * vLuce), ai);
       }
       af = clamp(al * 3.4, 0.0, 1.0) * mix(1.0, 0.1, vAria) * vSott;
       col = mix(ink, vec3(dot(ink, vec3(0.3333))), 0.55 * vAria);
@@ -653,7 +755,7 @@ void main(){
   if (vPar.x > 0.5) { float q = fract(vS * vPar.x); aa *= 1.0 - smoothstep(0.42, 0.52, q) + smoothstep(0.92, 1.0, q); }
   // revisione 18/12: nel buio l'onda di un colpo si spegne con tutto il resto (uDentro). Prima restava piena finche' uK
   // non era zero: all'arrivo dell'ingresso, col tuono del primo «Tu», la griglia lampeggiava bianca dentro la stanza
-  a = clamp(a * aa * vAge * vFade * uK + (uK > 0.0 ? 0.85 * o * aa * vFade * (uAdd > 0.5 ? uDentro : 1.0) : 0.0), 0.0, 1.0);
+  a = clamp(a * aa * vAge * vFade * uK + (uK > 0.0 ? 0.85 * o * aa * vFade * (uAdd > 0.5 ? uDentro : 1.0) : 0.0), 0.0, 1.0) * lumeF;
   if (a < 0.003) discard;
   // nel buio la stessa linea e' luce: il colore d'inchiostro torna al colore del film da cui era stato scurito
   gl_FragColor = uAdd > 0.5 ? vec4((vec3(1.0) - (vec3(1.0) - tinta) / 2.5) * a, 1.0) : vec4(mix(vec3(1.0), tinta, a), 1.0);
@@ -669,7 +771,7 @@ function mettiCerchio(g, i, c, a, b, col, par) {
 }
 const tocca = (g) => { for (const k of ['c4', 'a4', 'b4', 'col', 'par']) g.attributes[k].needsUpdate = true; };
 function matCerchio(add, lato, k, extra = {}) {
-  const u = { ...U, ...U_ATL, uFilm: { value: 0 }, uIni: { value: INIZIO }, uMondo: { value: 0 }, uAlone: { value: 1 }, uSegno: { value: 0 }, uLato: { value: lato }, uAdd: { value: add ? 1 : 0 }, uK: { value: k }, uRhoMax: { value: 4 }, uTauF: { value: 600 }, ...extra };
+  const u = { ...U, ...U_ATL, uFilm: { value: 0 }, uIni: { value: INIZIO }, uMondo: { value: 0 }, uAlone: { value: 1 }, uSegno: { value: 0 }, uLato: { value: lato }, uAdd: { value: add ? 1 : 0 }, uK: { value: k }, uRhoMax: { value: 4 }, uTauF: { value: 600 }, uDavanti: { value: 1 }, ...extra };
   return mio(new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS_CERCHIO, fragmentShader: FS_CERCHIO, side: THREE.DoubleSide, ...(add ? SOMMA : MOLT) }));
 }
 function doppio(g, kL, kS, ordine, extra = {}, latoL = 1, latoS = -1) {  // lo stesso insieme: inchiostro nella luce, luce nel buio
@@ -1084,25 +1186,59 @@ function onda() {
 const SEZ = SEZJ.sezioni.map((s, i) => ({ ...s, i, op: 0, r: null }));
 // la memoria della lettura (18/12 notte): una sezione letta lascia sulla sua membrana un poco d'inchiostro in piu'
 const LETTI = new Float32Array(SEZ.length);
-const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -1 }, uLetti: { value: LETTI } }, side: THREE.DoubleSide, ...MOLT,
-  vertexShader: `${GLC} attribute vec4 aX4; attribute vec2 aC; uniform float uLetti[${SEZ.length}]; varying vec2 vC; varying vec3 vP; varying float vDen, vLetto; varying vec4 vX4;
-    float letto(float c){ int i = int(c + 0.5); return (c < -0.5 || i >= ${SEZ.length}) ? 0.0 : uLetti[i]; }
+// 250 («piu' carne ai volumi blu»; «ancora troppo piatti e invasivi»): ogni faccia era una lastra di tono uniforme, e
+// la cella una schiuma di vetri. Ora ogni cella e' un corpo arrotondato: la sua normale e' quella del minimo morbido delle
+// sue pareti (le bisettrici x.(S_c - S_k) + A_c - A_k = 0 e la parete w = 0), che si piega dolcemente verso gli spigoli.
+// Su ogni faccia si modella la cella in cui lo sguardo entra (la si vede da fuori): chiaroscuro continuo da una faccia
+// all'altra, ombra e tratteggio sul lato lontano dalla luce, il contorno del corpo dove la sua superficie volta. Provato e
+// scartato: lo spessore attraversato come volume (le celle riempiono S3: anche pesato per cella dava un velo lilla, -22%)
+const NSEZ = SEZ.length;
+const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -1 }, uLetti: { value: LETTI },
+    uSemi: { value: Array.from({ length: NSEZ }, () => new THREE.Vector4(0, 0, 0, 1)) }, uPesi: { value: new Float32Array(NSEZ) },
+    uDens: { value: new Float32Array(NSEZ).fill(0.5) }, uTondo: { value: 0.1 }, uCorpo: { value: 0.3 }, uOmbra: { value: new THREE.Vector2(0.55, -0.35) } },
+  side: THREE.DoubleSide, ...MOLT,
+  vertexShader: `${GLC} attribute vec4 aX4; attribute vec2 aC; uniform float uLetti[${NSEZ}]; uniform vec4 uSemi[${NSEZ}]; uniform float uPesi[${NSEZ}], uDens[${NSEZ}], uTondo;
+    varying vec2 vC; varying vec3 vP, vN; varying float vDen, vLetto, vCorpo; varying vec4 vX4;
+    float letto(float c){ int i = int(c + 0.5); return (c < -0.5 || i >= ${NSEZ}) ? 0.0 : uLetti[i]; }
+    vec3 inScena(vec4 X, vec4 t){ vec4 Y = uIM * X, T = uIM * t; float den = max(1.0 - Y.w, 2e-4); return (T.xyz + Y.xyz * (T.w / den)) / den; }
     void main(){ float den; vP = carta(uIM * aX4, den); vDen = den; vC = aC; vX4 = aX4; vLetto = max(letto(aC.x), letto(aC.y));
+      vN = vec3(0.0); vCorpo = 0.0;
+      int ci = int(aC.x + 0.5), cj = int(aC.y + 0.5);
+      if (ci >= 0 && cj >= 0 && ci < ${NSEZ} && cj < ${NSEZ}) {
+        vec4 X = aX4, D = uSemi[ci] - uSemi[cj]; D -= dot(D, X) * X;
+        int c = dot(inScena(X, D), vP - cameraPosition) > 0.0 ? ci : cj;      // la cella dietro la faccia
+        vec4 Sc = uSemi[c]; float Ac = uPesi[c], g[${NSEZ}], m = X.w;
+        for (int k = 0; k < ${NSEZ}; k++) { g[k] = k == c ? 1e3 : dot(X, Sc - uSemi[k]) + Ac - uPesi[k]; m = min(m, g[k]); }
+        vec4 G = exp((m - X.w) / uTondo) * vec4(0.0, 0.0, 0.0, 1.0);
+        for (int k = 0; k < ${NSEZ}; k++) if (k != c) G += exp((m - g[k]) / uTondo) * (Sc - uSemi[k]);
+        G -= dot(G, X) * X;
+        vN = -normalize(inScena(X, G));                                        // fuori dal corpo
+        vCorpo = uDens[c] * (1.0 + 0.6 * letto(float(c)));
+      }
       gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }`,
   // i volumi blu come in una tavola anatomica a penna: chiaroscuro (luce dall'alto a sinistra), tratteggio che segue la
   // forma della cella (curve di livello nelle sue coordinate: e' legato alla materia, non allo schermo), piu' fitto e
   // incrociato nell'ombra, contorni blu. Restano trasparenti: si vede cio' che sta dietro.
-  fragmentShader: `uniform float cor; uniform vec3 uC; uniform float uR, uLontano; varying vec2 vC; varying vec3 vP; varying float vDen, vLetto; varying vec4 vX4;
-    float tratti(float h, float u){                     // linee a h intero, spezzate in tratti brevi e sfalsati lungo u
-      float w = max(fwidth(h), 1e-5), i = floor(h + 0.5), l = 1.0 - smoothstep(0.3 * w, 1.0 * w, abs(h - i));
-      float s = fract(u + fract(sin(i * 12.9898) * 43758.5453));
-      return l * smoothstep(0.0, 0.06, s) * (1.0 - smoothstep(0.66, 0.8, s)) * (1.0 - smoothstep(0.12, 0.25, w)); }
+  fragmentShader: `uniform float cor; uniform vec3 uC; uniform vec2 uOmbra; uniform float uR, uLontano, uCorpo; varying vec2 vC; varying vec3 vP, vN; varying float vDen, vLetto, vCorpo; varying vec4 vX4;
+    // 250: i tratti non sono piu' trattini uguali da tavola tecnica: ogni tratto e' tirato a mano, entra e esce sottile
+    // (pressione della penna), e la sua lunghezza (f) cresce nell'ombra
+    float tratti(float h, float u, float f){             // linee a h intero, spezzate in tratti sfalsati lungo u
+      float w = max(fwidth(h), 1e-5), i = floor(h + 0.5), r = fract(sin(i * 12.9898) * 43758.5453);
+      float s = fract(u + r), t = clamp(s / f, 0.0, 1.0), p = sin(3.14159 * t) * step(s, f);
+      float l = 1.0 - smoothstep((0.15 + 0.25 * p) * w, (0.55 + 0.6 * p) * w, abs(h - i));
+      return l * pow(p, 0.6) * (0.75 + 0.25 * fract(r * 7.13)) * (1.0 - smoothstep(0.12, 0.25, w)); }
+    float tratti(float h, float u){ return tratti(h, u, 0.72); }
     void main(){ if (vDen < 0.004) discard;
       vec3 n = normalize(cross(dFdx(vP), dFdy(vP))), v = normalize(cameraPosition - vP); if (dot(n, v) < 0.0) n = -n;
       float gz = 1.0 - dot(n, v), fr = pow(gz, 2.2), tg = smoothstep(0.68, 0.96, gz), sel = (abs(vC.x - cor) < 0.5 || abs(vC.y - cor) < 0.5) ? 1.0 : 0.0;
-      float tono = 1.0 - clamp(dot(normalize((viewMatrix * vec4(n, 0.0)).xyz), vec3(-0.4848, 0.6681, 0.5645)), 0.0, 1.0);
+      // il corpo arrotondato della cella (vN): ombra dal lato lontano dalla luce, giro dove la superficie volta
+      vec3 nr = length(vN) > 0.01 ? normalize(vN) : n;
+      float lr = dot(normalize((viewMatrix * vec4(nr, 0.0)).xyz), vec3(-0.4848, 0.6681, 0.5645));
+      // l'ombra si spegne dove il corpo volta (cosi' fra una cella e l'altra non resta uno scalino di tono: il confine lo
+      // disegnano gli spigoli e il contorno a tratti)
+      float tono = 1.0 - clamp(lr, 0.0, 1.0), ombra = smoothstep(uOmbra.x, uOmbra.y, lr) * smoothstep(0.05, 0.6, abs(dot(nr, v)));
       float h1 = dot(vX4, vec4(0.43, 0.61, -0.37, 0.55)) * 120.0, h2 = dot(vX4, vec4(-0.52, 0.18, 0.66, 0.5)) * 120.0;
-      float tr = tratti(h1, 0.16 * h2) * smoothstep(0.5, 0.8, tono) + 0.6 * tratti(h2, 0.16 * h1) * smoothstep(0.82, 0.97, tono);
+      float tr = tratti(h1, 0.16 * h2, 0.4 + 0.45 * ombra) * smoothstep(0.5, 0.8, tono) + 0.6 * tratti(h2, 0.16 * h1, 0.5) * smoothstep(0.82, 0.97, tono);
       vec3 b = vec3(${B0c.map((x) => Math.max(0, 1 - (1 - x) * 2.2).toFixed(4)).join(', ')});           // i contorni blu
       // 18/12 («volumi blu ancora troppo piatti e invasivi»): le celle vicine a chi guarda si sciolgono prima (erano le
       // grandi lastre ai lati), e quelle che stanno davanti alla stanza la lasciano vedere
@@ -1121,7 +1257,9 @@ const FACCE_M = mio(new THREE.ShaderMaterial({ uniforms: { ...U, cor: { value: -
       float tc = tratti(h1 * 1.7, 0.22 * h2), tl = tratti(h2 * 0.8, 0.16 * h1);
       // revisione 18/12 («volumi blu piatti di taglio»): dove la faccia e' vista quasi di taglio (tg) la campitura
       // uniforme si ritira e resta il tratteggio che segue la cella, piu' carico: una membrana che si volta, non una fascia
-      vec3 c = mix(vec3(1.0), mix(b, vec3(1.0), 0.45), (0.01 + 0.16 * tono * tono * (0.35 + 0.65 * fr) * (1.0 - 0.7 * tg) + 0.035 * vLetto) * k)  // il corpo
+      // la carne: il corpo pesa nell'ombra e dove volta, piu' denso nelle sezioni con piu' testo; il lato in luce resta carta
+      float carne = (uCorpo * (0.45 + 0.55 * vCorpo) * ombra * (1.0 - 0.7 * tg) + 0.035 * vLetto) * k;
+      vec3 c = mix(vec3(1.0), mix(b, vec3(1.0), 0.35), carne)                                                        // la carne
              * mix(vec3(1.0), b * 0.82, (0.13 * (1.0 - 0.9 * tg) + 0.34 * tc * (1.0 + 0.8 * tg)) * pow(fr, 2.4) * k)   // il contorno, a tratti
              * mix(vec3(1.0), b * 0.5, clamp(0.24 * tr, 0.0, 0.3) * k)                // il tratteggio, solo nell'ombra
              * mix(vec3(1.0), b * 0.55, 0.12 * vLetto * tl * k)                       // la memoria della lettura
@@ -1159,8 +1297,11 @@ let CELLE = null;
   const lun = SEZ.map((z) => (z.blocchi || []).reduce((t, b) => t + String(b.x || '').length, 0) + 1);
   const wk = new Worker(new URL('./tu4_celle.js', import.meta.url), { type: 'module' });
   wk.onmessage = (ev) => {
-    const { S, F, FC, SG, ms } = ev.data;
+    const { S, A, F, FC, SG, ms } = ev.data;
     SEZ.forEach((z, i) => { z.Y = S[i]; Object.assign(z, etichetta(/^\d+$/.test(z.id) ? `${z.id} · ${z.titolo}` : z.titolo)); });
+    S.forEach((v, i) => FACCE_M.uniforms.uSemi.value[i].set(v[0], v[1], v[2], v[3])); FACCE_M.uniforms.uPesi.value.set(A);
+    { const ll = lun.map(Math.log), a = Math.min(...ll), z = Math.max(...ll);
+      FACCE_M.uniforms.uDens.value.set(ll.map((x) => (z > a ? (x - a) / (z - a) : 1))); }
     { const nv = F.length / 4, aC = new Float32Array(nv * 2);
       for (let t = 0; t < FC.length / 2; t++) for (let k = 0; k < 3; k++) { aC[(3 * t + k) * 2] = FC[2 * t]; aC[(3 * t + k) * 2 + 1] = FC[2 * t + 1]; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
@@ -1505,7 +1646,7 @@ function passoPassa(ora, dt) {
   if (u >= 1 && st4.dir > 0) {
     const r = _d.copy(camP).sub(MIRA), o = st4.orb; o.dist = r.length(); o.az = Math.atan2(r.x, r.z); o.el = Math.asin(r.y / o.dist); o.vaz = o.vel = o.vd = 0;
     st4.pila.push({ tipo: 'esci', P0: st4.P0.clone(), qIn: qIn.clone(), anello: an, H: st4.H.clone(), orb: { az: o.az, el: o.el, dist: o.dist } });
-    st4.modo = 'fuori'; st4.inattivo = 0; st4.tappa = 'rovescia'; tasti(); attivaModi();
+    st4.modo = 'fuori'; st4.inattivo = 0; st4.inMano = false; st4.tappa = 'rovescia'; tasti(); attivaModi();
   }
 }
 function passoFuori(dt) {
@@ -1522,7 +1663,10 @@ function passoFuori(dt) {
     const tz = (t.has('KeyE') ? 1 : 0) - (t.has('KeyQ') ? 1 : 0);
     const comandi = Math.abs(tx) + Math.abs(ty) + Math.abs(tz) + Math.abs(nav.quota) > 0.02;
     st4.inattivo = comandi || trascina.attivo ? 0 : st4.inattivo + dt;
-    const auto = 0.045 * liscio((st4.inattivo - 3) / 3);                // fermi: la stanza gira piano davanti
+    // fermi: la stanza gira piano davanti. Ma solo finche' chi guarda non ha preso in mano la veduta: dopo un «Fermati qui»
+    // o un primo gesto la veduta resta dove l'ha lasciata (246: «potermi fermare dove voglio»)
+    if (comandi || trascina.attivo) st4.inMano = true;
+    const auto = st4.inMano ? 0 : 0.045 * liscio((st4.inattivo - 3) / 3);
     // 18/12, all'alba («permettere movimenti in diagonale e inclinazioni»): la ghiera (e le frecce) gira attorno in ogni
     // direzione, di lato e in alto e in basso, anche insieme; avvicinarsi e allontanarsi e' la rotella, due dita, E e Q
     o.vaz += ((-tx * 0.9 + auto) - o.vaz) * k; o.vel += (ty * 0.6 - o.vel) * k; o.vd += (-tz * 0.55 - o.vd) * k;
@@ -2054,7 +2198,7 @@ function entraFermo(o) {
   o.Eo.copy(C0).applyMatrix4(_Mt.copy(IM).transpose()).normalize();
 }
 function fermaQui() {
-  const m = st4.modo, o = st4.occhi, q = st4.quarta;
+  const m = st4.modo, o = st4.occhi, q = st4.quarta; st4.inMano = true;
   if (m === 'passa' && st4.dir !== 0) { st4.dir = 0; st4.sguardo = st4.sguardo || new THREE.Quaternion(); }
   else if (m === 'torna' && st4.tdir !== 0) { st4.tdir = 0; st4.sguardo = st4.sguardo || new THREE.Quaternion(); }
   else if (m === 'fuori' && q && !q.fine) { q.dir = 0; q.v = 0; q.mano = 0; }
@@ -2575,6 +2719,29 @@ body.t4-indice #tasti.quieto ~ #t4-indice { opacity: 0.62; }   /* fermi, i numer
 #t4-lettura .coda { height: 0; }
 @media (max-width: 760px) { #t4-lettura .pagina { padding: 7vh 20px 12vh; font-size: 16px; } #t4-lettura .cifra { font-size: 88px; } #t4-lettura h2 { font-size: 25px; }
   #t4-lettura .cerniera .margine { left: -1.6em; font-size: 11px; } }
+/* 250 e brief 224 §15 («le membrane dei testi sono il luogo in cui la luce dell'ipersfera acquista una consistenza
+   sufficiente per diventare pagina»): nella luce la pagina non e' piu' un foglio nero calato sulla carta, ma la stessa
+   carta condensata, traslucida: lascia intravedere, sfocato, il luogo da cui si e' aperta (lo sguardo si volge alla sua
+   cella), e attraversando una frontiera la filigrana prosegue e si trasforma con lo sguardo. Inchiostro per il testo */
+body.fuori #t4-lettura { background: rgba(243, 237, 225, 0.87); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+body.fuori #t4-lettura .pagina { color: #2b241c; }
+body.fuori #t4-lettura h2, body.fuori #t4-lettura h3 { color: #1b1611; }
+body.fuori #t4-lettura .parte, body.fuori #t4-lettura .fonte, body.fuori #t4-lettura .accanto, body.fuori #t4-lettura figcaption { color: #6d6152; }
+body.fuori #t4-lettura .cit { color: #221b14; }
+body.fuori #t4-lettura .firma, body.fuori #t4-lettura .firma + .fonte { color: #3b3026; }
+body.fuori #t4-lettura .cifra { background: repeating-linear-gradient(115deg, rgba(46, 34, 22, 0.82) 0 1.1px, rgba(46, 34, 22, 0) 1.1px 3.6px);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 0.7px rgba(46, 34, 22, 0.5); }
+body.fuori #t4-lettura .cerniera .frase { border-bottom-color: rgba(60, 46, 32, 0.22); }
+body.fuori #t4-lettura .cerniera .frase:hover, body.fuori #t4-lettura .cerniera .frase:focus-visible { border-bottom-color: rgba(60, 46, 32, 0.6); }
+body.fuori #t4-lettura .cerniera .acc { color: #0e1430; }
+body.fuori #t4-lettura .cerniera .margine { color: #8a7b68; }
+body.fuori #t4-lettura .accanto button { color: #3b3026; text-decoration-color: rgba(60, 46, 32, 0.3); }
+body.fuori #t4-lettura .accanto button:hover, body.fuori #t4-lettura .accanto button:focus-visible { color: #140f0a; text-decoration-color: rgba(20, 15, 10, 0.7); }
+body.fuori #t4-lettura .passi button { color: #5a4c3d; }
+body.fuori #t4-lettura .passi button:hover, body.fuori #t4-lettura .passi button:focus-visible { color: #140f0a; }
+body.fuori #t4-lettura .chiudi { color: #2b241c; background: rgba(250, 245, 236, 0.75); border-color: rgba(60, 46, 32, 0.35); }
+body.fuori #t4-lettura figure canvas { box-shadow: 0 1px 10px rgba(60, 40, 20, 0.16); }
+body.fuori #t4-lettura .trasparenza { color: rgba(60, 46, 32, 0.1); }
 .t4-voce, .t4-confine { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; opacity: 0; will-change: transform, opacity;
   font: italic 15px/1.45 Georgia, 'Times New Roman', serif; color: #1d1813; text-align: center; max-width: 24em;
   text-shadow: 0 0 5px rgba(246, 239, 225, 1), 0 0 12px rgba(246, 239, 225, 0.95), 0 0 22px rgba(246, 239, 225, 0.8); }
@@ -2844,14 +3011,16 @@ function apriScheda(i) {
   if (i < 0 || i >= SEZ.length) return;
   const giaAperta = scheda.classList.contains('aperta');
   if (!giaAperta) { const [ox, oy] = origineCella(i); scheda.style.setProperty('--ox', `${ox}px`); scheda.style.setProperty('--oy', `${oy}px`); }
+  if (giaAperta && corrente >= 0) SEZ[corrente].punto = scheda.scrollTop;
   corrente = i; FACCE_M.uniforms.cor.value = i;
   riempi(i); segna(i); volgiti(i);
-  scheda.scrollTop = 0;
+  // 223 §4 («uscendo, la pagina torna alla sua geometria e conserva la posizione di lettura»): si riprende dov'eri
+  scheda.scrollTop = SEZ[i].punto || 0;
   if (!giaAperta) { scheda.classList.add('aperta'); qs('.chiudi').focus({ preventScroll: true }); }
 }
 function chiudiScheda() {
   if (!scheda.classList.contains('aperta')) { corrente = -1; FACCE_M.uniforms.cor.value = -1; return; }
-  if (corrente >= 0) { ULTIMA = corrente; const [ox, oy] = origineCella(corrente); scheda.style.setProperty('--ox', `${ox}px`); scheda.style.setProperty('--oy', `${oy}px`); }
+  if (corrente >= 0) { SEZ[corrente].punto = scheda.scrollTop; ULTIMA = corrente; const [ox, oy] = origineCella(corrente); scheda.style.setProperty('--ox', `${ox}px`); scheda.style.setProperty('--oy', `${oy}px`); }
   scheda.classList.remove('aperta'); corrente = -1; FACCE_M.uniforms.cor.value = -1;
   for (const z of SEZ) if (z.voceIndice) z.voceIndice.classList.remove('corrente');
 }
