@@ -3769,6 +3769,7 @@ body.t4-indice #tasti.quieto ~ #t4-indice { opacity: 0.62; }   /* fermi, i numer
 #t4-lettura .pagina { position: relative; max-width: 36em; margin: 0 auto; padding: 9vh 28px 14vh; color: #c9ced6; font: 17px/1.62 Georgia, 'Times New Roman', serif; }
 #t4-lettura .pagina > *, #t4-lettura .corpo > * { transition: opacity 0.45s; }
 #t4-lettura .pagina.svanisce > :not(.corpo), #t4-lettura .pagina.svanisce .corpo > :not(.cerniera) { opacity: 0; }
+#t4-lettura .pagina.volta > * { opacity: 0; transition-duration: 0.2s; }   /* 283: da una sezione all'altra */
 #t4-lettura .cifra { font: 118px/0.86 Georgia, 'Times New Roman', serif; height: 0.9em; margin: 0 0 12px -5px; color: transparent;
   background: repeating-linear-gradient(115deg, rgba(214, 220, 230, 0.9) 0 1.1px, rgba(214, 220, 230, 0) 1.1px 3.6px);
   -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 0.7px rgba(214, 220, 230, 0.62); }
@@ -4043,9 +4044,8 @@ function riempi(i) {
   P.classList.toggle('oltre', z.id === '32'); P.style.paddingTop = ''; qs('.coda').style.height = '0px';
   qs('.cifra').textContent = NUMERO(z); qs('.parte').textContent = PARTE(z); qs('h2').textContent = z.titolo;
   const corpo = qs('.corpo'); corpo.innerHTML = '';
-  let tavola = false;
   for (const b of z.blocchi || []) {
-    if (b.t === 'tavola') { corpo.appendChild(tavolaSeiGiri()); tavola = true; continue; }
+    if (b.t === 'tavola') { corpo.appendChild(tavolaSeiGiri()); continue; }
     const el = document.createElement(b.t === 'sotto' ? 'h3' : 'p'); if (b.t !== 'p' && b.t !== 'sotto') el.className = b.t;
     const altro = CERNIERE[z.id];
     if (b.t === 'cit' && altro && String(b.x).includes(FRASE_CERNIERA)) {
@@ -4062,7 +4062,10 @@ function riempi(i) {
     } else testoIn(el, b.x);
     corpo.appendChild(el);
   }
-  if (!tavola) infografica(z, corpo);
+  // 283 e 284 (18/12 notte, l'autore: «si ripete lo stesso grafico»; «è utile in tutti i punti, anche quando non c'è la
+  // riga che indica il momento?»): stava in fondo a trentatre' sezioni, e in ventitre' era lo stesso disegno senza la riga.
+  // Resta soltanto dove la riga segna il momento del film di cui la sezione parla; i sei giri restano nella 32
+  if (ANCORA[z.id] != null) infografica(z, corpo);
   // accanto, nell'ipersfera: le sezioni che hanno una faccia in comune con questa
   const acc = qs('.accanto'); acc.innerHTML = '';
   const vic = [...ADIACENTI[i]].sort((a, b) => a - b);
@@ -4148,31 +4151,42 @@ function passoMeta(dt) {
   META.sosta += dt; if (META.sosta < 0.3) return;
   const i = META.i; META = null; apriScheda(i, true);
 }
+let VOLTA = 0;                                                           // il passaggio di pagina in corso
+function fermaVolta() { clearTimeout(VOLTA); VOLTA = 0; qs('.pagina').classList.remove('volta', 'svanisce'); }
 function apriScheda(i, volato) {
   if (i < 0 || i >= SEZ.length) return;
   if (!volato) META = null;
-  const giaAperta = scheda.classList.contains('aperta');
+  const giaAperta = scheda.classList.contains('aperta'), inCambio = !!VOLTA, P = qs('.pagina');
   if (!giaAperta) { const [ox, oy] = origineCella(i); scheda.style.setProperty('--ox', `${ox}px`); scheda.style.setProperty('--oy', `${oy}px`); }
-  if (giaAperta && corrente >= 0) SEZ[corrente].punto = scheda.scrollTop;
-  corrente = i; FACCE_M.uniforms.cor.value = i;
+  if (giaAperta && corrente >= 0 && !inCambio) SEZ[corrente].punto = scheda.scrollTop;
+  fermaVolta(); corrente = i; FACCE_M.uniforms.cor.value = i;
+  if (giaAperta) {
+    // 283 (18/12 notte, l'autore: «la successione non è fluida»): passando da una sezione all'altra il testo cambiava di
+    // colpo, e una sezione gia' aperta ricompariva dov'era stata lasciata, anche in fondo. Ora la pagina si spegne, cambia
+    // mentre e' spenta (con lei il calcolo della veduta, che bloccava il gesto) e la seguente comincia dal principio
+    const volta = () => { VOLTA = 0; riempi(i); segna(i); if (!volato) volgiti(i); scheda.scrollTop = 0; void P.offsetWidth; P.classList.remove('volta'); };
+    if (RIDUCI()) { volta(); return; }
+    P.classList.add('volta'); VOLTA = setTimeout(volta, 210); return;
+  }
   riempi(i); segna(i); if (!volato) volgiti(i);
-  // 223 §4 («uscendo, la pagina torna alla sua geometria e conserva la posizione di lettura»): si riprende dov'eri
-  scheda.scrollTop = SEZ[i].punto || 0;
-  if (!giaAperta) { scheda.classList.add('aperta'); qs('.chiudi').focus({ preventScroll: true }); }
+  // 223 §4 («uscendo, la pagina torna alla sua geometria e conserva la posizione di lettura»): si riprende dov'eri; una
+  // sezione letta fino in fondo, invece, ricomincia
+  const p = SEZ[i].punto || 0; scheda.scrollTop = p < scheda.scrollHeight - scheda.clientHeight - 40 ? p : 0;
+  scheda.classList.add('aperta'); qs('.chiudi').focus({ preventScroll: true });
 }
 function chiudiScheda() {
   if (!scheda.classList.contains('aperta')) { corrente = -1; FACCE_M.uniforms.cor.value = -1; return; }
-  if (corrente >= 0) { SEZ[corrente].punto = scheda.scrollTop; ULTIMA = corrente; const [ox, oy] = origineCella(corrente); scheda.style.setProperty('--ox', `${ox}px`); scheda.style.setProperty('--oy', `${oy}px`); }
-  scheda.classList.remove('aperta'); corrente = -1; FACCE_M.uniforms.cor.value = -1;
+  if (corrente >= 0) { if (!VOLTA) SEZ[corrente].punto = scheda.scrollTop; ULTIMA = corrente; const [ox, oy] = origineCella(corrente); scheda.style.setProperty('--ox', `${ox}px`); scheda.style.setProperty('--oy', `${oy}px`); }
+  fermaVolta(); scheda.classList.remove('aperta'); corrente = -1; FACCE_M.uniforms.cor.value = -1;
   for (const z of SEZ) if (z.voceIndice) z.voceIndice.classList.remove('corrente');
 }
 // attraverso la frase: resta ferma, il testo cambia attorno a lei; l'accento scivola dal «Tu» a «un tu» (o all'inverso)
 function attraversaFrase(idA) {
-  const iA = SEZ.findIndex((z) => z.id === idA); if (iA < 0) return;
+  const iA = SEZ.findIndex((z) => z.id === idA); if (iA < 0 || VOLTA) return;
   const P = qs('.pagina'), f0 = P.querySelector('.cerniera .frase'); if (!f0) { apriScheda(iA); return; }
   const y0 = f0.getBoundingClientRect().top, prima = f0.querySelector('.acc') && f0.querySelector('.acc').classList.contains('w1') ? 'w1' : 'w2';
   const fai = () => {
-    corrente = iA; FACCE_M.uniforms.cor.value = iA; riempi(iA); segna(iA); volgiti(iA);
+    VOLTA = 0; corrente = iA; FACCE_M.uniforms.cor.value = iA; riempi(iA); segna(iA); volgiti(iA);
     const f1 = P.querySelector('.cerniera .frase');
     if (f1) {
       let d = f1.getBoundingClientRect().top - y0, s = scheda.scrollTop + d;
@@ -4189,10 +4203,10 @@ function attraversaFrase(idA) {
     void P.offsetWidth; P.classList.remove('svanisce');                  // il resto della pagina torna, per gradi
   };
   if (RIDUCI()) { fai(); return; }
-  P.classList.add('svanisce'); setTimeout(fai, 470);
+  P.classList.add('svanisce'); VOLTA = setTimeout(fai, 470);
 }
-// una sola infografica, coi dati della pagina: dove sta nella relazione fra le bobine il punto del film di cui la sezione
-// parla (ancore verificate nel bozzetto del 17/12); per le altre, il primo giro intero. La 32 ha la tavola dei sei giri
+// l'infografica del primo giro, coi dati della pagina: dove sta nella relazione fra le bobine il punto del film di cui la
+// sezione parla (ancore verificate nel bozzetto del 17/12). Solo per le sezioni che ne hanno uno (284); la 32 ha i sei giri
 const ANCORA = { prologo: 157, '2': 404, '4': 422, '8': 857, '9': 1749, '10': 740, '12': 4, '13': 1470, '28': 234, '31': 1694 };
 // 255.4, la scala lenta: una membrana prende corpo quando il presente del film passa il punto di cui parla la sua sezione
 // (le ancore qui sopra) e lo perde con la memoria lunga della sfera nel sito (τ 70 s), solo mentre il film scorre. Dopo
@@ -4207,7 +4221,7 @@ function vive(dt) {
   fVive = f;
 }
 function infografica(z, corpo) {
-  const f = ANCORA[z.id] ?? null, fig = document.createElement('figure'), c = document.createElement('canvas'), W = 680, H = 210;
+  const f = ANCORA[z.id], fig = document.createElement('figure'), c = document.createElement('canvas'), W = 680, H = 210;
   c.width = W * 2; c.height = H * 2; const x = c.getContext('2d'); x.scale(2, 2);
   const re = RE6[0];
   x.fillStyle = '#e9e7e5'; x.fillRect(0, 0, W, H);
@@ -4224,13 +4238,12 @@ function infografica(z, corpo) {
   x.fillText('lontano', 2, Y(1)); x.fillText('parete', 2, Y(0)); x.fillText('centro', 2, Y(-1));
   x.textBaseline = 'alphabetic'; x.font = '11px Georgia, serif';
   for (const s of [0, 10, 20, 30, 40, 50, 60, 70]) x.fillText(`${s}″`, X(Math.min(NF - 1, s * FPS)) - 6, H - 22);
-  if (f != null) {
-    x.strokeStyle = '#11141a'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(X(f), y0 - 6); x.lineTo(X(f), Y(-1) + 4); x.stroke();
-    x.beginPath(); x.arc(X(f), Y(re[f]), 4.5, 0, 2 * Math.PI); x.fillStyle = '#11141a'; x.fill();
-  }
+  x.strokeStyle = '#11141a'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(X(f), y0 - 6); x.lineTo(X(f), Y(-1) + 4); x.stroke();
+  x.beginPath(); x.arc(X(f), Y(re[f]), 4.5, 0, 2 * Math.PI); x.fillStyle = '#11141a'; x.fill();
   const cap = document.createElement('figcaption');
-  const base = 'Il primo giro della relazione fra le bobine. In basso il centro della stanza, dove le due immagini coincidono; in alto il punto più lontano, dove coincidono dopo un giro intero; la riga è la parete.';
-  cap.textContent = f != null ? `${base} Il punto: ${(f / FPS).toFixed(1).replace('.', ',')} secondi, il momento di cui parla questa sezione.` : base;
+  // prima cio' che cambia da una sezione all'altra, poi come si legge
+  cap.textContent = `${(f / FPS).toFixed(1).replace('.', ',')} secondi: il momento del film di cui parla questa sezione, sul primo giro della relazione fra le bobine. `
+    + 'In basso il centro della stanza, dove le due immagini coincidono; in alto il punto più lontano, dove coincidono dopo un giro intero; la linea orizzontale è la parete.';
   fig.append(c, cap); corpo.appendChild(fig);
 }
 function cliccaEtichetta(px, py, giu) {
@@ -4801,7 +4814,7 @@ function prima() {
 // ================================================================== NERA: le due letture e il confronto
 // Lo stesso stato, la stessa camera, lo stesso fotogramma: si ridisegna la stessa scena con l'altra ottica. Nel confronto
 // la tela e' divisa da un confine: a sinistra il campo chiaro, a destra il campo scuro, nello stesso quadro.
-// Nella versione pubblicata c'e' la sola lettura in campo scuro (276): il confronto resta nella pagina di lavoro
+// Nella versione pubblicata c'e' la sola lettura in campo scuro (278): il confronto resta nella pagina di lavoro
 const OTT = { modo: 'nera', x: 0.5, prima: 'nera' };
 const SIGILLO = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true,   // alla fine l'alfa torna 1
   vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }',
