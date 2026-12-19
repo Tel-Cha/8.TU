@@ -813,7 +813,7 @@ void main(){
   }
   TU4.avorio = { studio: AVORIO, UA, avA, avB, campo };
 }
-const atl = new THREE.TextureLoader().load('fermi_hd.jpg' + VER, () => { preparaTutto(); setTimeout(() => { try { if (!COLF) lumFermi(); } catch (e) { console.warn('tu4: luminanze', e); } }, 60); });
+const atl = window.__tu4trama(new THREE.Texture(), 'fermi_hd.jpg' + VER, () => { preparaTutto(); setTimeout(() => { try { if (!COLF) lumFermi(); } catch (e) { console.warn('tu4: luminanze', e); } }, 60); });
 atl.generateMipmaps = true; atl.minFilter = THREE.LinearMipmapLinearFilter; atl.anisotropy = 8; atl.colorSpace = THREE.NoColorSpace;
 const U_ATL = { uAtl: { value: atl }, uNero: U.uNero };
 const ECO = { K: 2.2, W: PICCOLO ? 256 : 1024, cur: 0, n: -1, timbri: [], lavori: [], nati: 0, voce: FRASI.map(() => false),
@@ -2061,9 +2061,13 @@ function etichetta(testo, px = 40) {
 let CELLE = null;
 {
   const lun = SEZ.map((z) => (z.blocchi || []).reduce((t, b) => t + String(b.x || '').length, 0) + 1);
-  const wk = new Worker(new URL('./tu4_celle.js' + VER, import.meta.url), { type: 'module' });
-  wk.onerror = (e) => console.error('tu4: celle', e.message || e);
-  wk.onmessage = (ev) => {
+  let wk = null, volte = 0;
+  const avvia = () => {
+    wk = new Worker(new URL('./tu4_celle.js' + VER + (volte ? `${VER ? '&' : '?'}r=${volte}` : ''), import.meta.url), { type: 'module' });
+    wk.onerror = (e) => { wk.terminate(); if (volte++ < 4) setTimeout(avvia, 600 * volte); else console.error('tu4: celle', e.message || e); };
+    wk.onmessage = riceve; manda();
+  };
+  const riceve = (ev) => {
     const { S, A, F, FC, SG, ms } = ev.data;
     SEZ.forEach((z, i) => { z.Y = S[i]; Object.assign(z, etichetta(/^\d+$/.test(z.id) ? `${z.id} · ${z.titolo}` : z.titolo)); });
     S.forEach((v, i) => FACCE_M.uniforms.uSemi.value[i].set(v[0], v[1], v[2], v[3])); FACCE_M.uniforms.uPesi.value.set(A);
@@ -2085,7 +2089,8 @@ let CELLE = null;
     CELLE = { ms, facce: F.length / 12, spigoli: SG.length / 8 }; console.log('tu4: celle del testo', CELLE); wk.terminate();
     preparaTutto(); if (TU4.riscaldato != null) TU4.daRiscaldare = true;
   };
-  wk.postMessage({ lun, liv: 4 });
+  const manda = () => wk.postMessage({ lun, liv: 4 });
+  avvia();
 }
 const PIEGA_U = { tu4M: { value: IM }, tu4On: { value: 0 }, tu4C: { value: SCw }, tu4R: { value: SR } };
 const PIEGA_GLSL = `

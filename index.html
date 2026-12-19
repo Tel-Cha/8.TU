@@ -395,7 +395,12 @@
     else if (!detto) { detto = true; st.textContent = s; new MutationObserver(function () { if (st.textContent && st.textContent !== s) st.textContent = s; }).observe(st, { childList: true }); }
   };
   var pronta = function () { var b = document.querySelector('#t4-vie button'); return b && !b.disabled; };
-  var manca = function () { if (!pronta() && !document.body.classList.contains('dentro')) su('Qualcosa non è arrivato. Ricarica la pagina.'); };
+  var manca = function () {
+    if (pronta() || document.body.classList.contains('dentro') || detto) return;
+    try { var k = 'tu-riprova', u = +sessionStorage.getItem(k) || 0; if (Date.now() - u > 120000) { sessionStorage.setItem(k, Date.now()); detto = true; setTimeout(function () { location.reload(); }, 900); return; } } catch (e) {}
+    su('Qualcosa non è arrivato. Ricarica la pagina.');
+  };
+  window.tuManca = manca;
   window.tuAvviso = su;
   var gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) {}
   if (!gl || !(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) su('Questo browser non può mostrare l’opera. Serve una versione recente di Chrome, Edge, Firefox o Safari.');
@@ -409,8 +414,8 @@
   document.addEventListener('webglcontextlost', function (e) { if (e.target && e.target.isConnected) { detto = false; su('La scheda grafica si è fermata. Ricarica la pagina.'); } }, true);
 })();
 </script>
-<script type="module" src="tu4_pre.js?v=83"></script>
-<script type="module" src="app.js?v=83"></script>
-<script type="module" src="tu4.js?v=83"></script>
+<script type="module" src="tu4_pre.js?v=84"></script>
+<script type="module" src="app.js?v=84"></script>
+<script type="module" src="tu4.js?v=84"></script>
 </body>
 </html>

@@ -12,7 +12,8 @@ dice('caricamento dei dati');
 const M = await (await fetch('meta.json')).json();
 const fine_ = (o) => Math.max(...Object.values(o).map((d) => d.offset + d.shape.reduce((p, q) => p * q, 1) * { float32: 4, uint16: 2, uint8: 1 }[d.dtype]));
 const PESO_ = fine_(M.DATI) + fine_(M.STATICO); let letti_ = 0;
-async function scarica(u) {
+const scarica = (u) => window.__tu4ritenta(() => scaricaUna(u));
+async function scaricaUna(u) {
   const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); if (!r.body) return r.arrayBuffer();
   const pezzi = [], R = r.body.getReader(); let n = 0;
   for (;;) { const { done, value } = await R.read(); if (done) break; pezzi.push(value); n += value.length; letti_ += value.length; dice(`caricamento dei dati, ${Math.min(99, Math.floor(100 * letti_ / PESO_))} per cento`); }
@@ -98,7 +99,7 @@ async function memoria() {
   const data = new Uint8Array(mw * mh * 4 * n);
   let fatti = 0;
   await Promise.all(Array.from({ length: n }, async (_, L) => {
-    const im = new Image(); im.src = `memoria/m_${String(L).padStart(2, '0')}.jpg`; await im.decode();
+    const im = await window.__tu4ritenta(async (k) => { const q = new Image(); q.src = `memoria/m_${String(L).padStart(2, '0')}.jpg${k ? '?r=' + k : ''}`; await q.decode(); return q; });
     x.drawImage(im, 0, 0, mw, mh); data.set(x.getImageData(0, 0, mw, mh).data, L * mw * mh * 4);
     dice(`memoria del film, ${++fatti} di ${n}`);
   }));
@@ -228,7 +229,7 @@ void main(){
   gl_FragColor = vec4(c * min(1.0 / max(cn, 1e-3), 2.0) * gain * bordo * vic * (1.0 + 0.6 * scarica.x), 1.0);
 }`;
 const camOff = new THREE.Vector3();
-const etich = new THREE.TextureLoader().load('etichette.png');
+const etich = window.__tu4trama(new THREE.Texture(), 'etichette.png');
 etich.minFilter = etich.magFilter = THREE.NearestFilter; etich.generateMipmaps = false; etich.colorSpace = THREE.NoColorSpace;
 const bumpC = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, -1));
 const bumpT = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, -1));
