@@ -1,5 +1,3 @@
-// Tu · fuori (18/12/2026). Prima di app.js: permette di far avanzare la pagina a passi fissi durante la cattura del
-// video (orologio virtuale e quadri chiamati a mano). Senza cattura non cambia nulla: tutto passa al browser.
 const rafOrig = window.requestAnimationFrame.bind(window), cafOrig = window.cancelAnimationFrame.bind(window);
 const ora0 = performance.now.bind(performance);
 const R = { manuale: false, coda: [], attesa: new Map() };

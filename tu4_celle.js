@@ -1,9 +1,3 @@
-// Tu · fuori (18/12/2026): le celle del testo lungo nella meta' di luce dell'ipersfera, calcolate a parte (worker).
-// Diagramma di Voronoi pesato in S3 (coordinate della carta: x, y, z, w; luce = w > 0). Cella i: dove x·S_i + A_i e' il
-// massimo, con w >= 0. Le facce sono pezzi di 2-sfere (x·(S_i - S_j) = A_j - A_i), ritagliate dagli altri semi e dalla
-// parete (w = 0); gli spigoli sono i bordi dei ritagli. Stesso calcolo del bozzetto «fuori» del 17/12.
-// Semi: la prima sezione accanto alla parete (si esce dalla stanza e il testo comincia), le ultime verso il «solo»
-// (il punto all'infinito della carta); ogni seme a una distanza che racchiude la sua parte del volume; piu' testo, piu' spazio.
 const dot4 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
 function fib(n, i, off) { const y = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(Math.max(0, 1 - y * y)), p = i * 2.399963 + off; return [r * Math.cos(p), y, r * Math.sin(p)]; }
 function icosfera(liv) {
@@ -79,13 +73,10 @@ function costruisciCelle(S, A, liv) {
   }
   return { facce, fC, seg };
 }
-
 self.onmessage = (ev) => {
   const t0 = performance.now(), { lun, liv } = ev.data, n = lun.length;
   const med = [...lun].sort((a, b) => a - b)[n >> 1], S = [], A = [];
   for (let i = 0; i < n; i++) {
-    // distanza dal «solo» (polo di luce, w = 1) che racchiude la frazione q del volume della meta' di luce; la prima
-    // sezione (i = 0) e' la piu' lontana dal «solo», cioe' accanto alla parete
     const q = 1 - (i + 0.5) / n; let lo = 0, hi = Math.PI / 2;
     for (let t = 0; t < 50; t++) { const m = (lo + hi) / 2; if ((2 * m - Math.sin(2 * m)) / Math.PI < q) lo = m; else hi = m; }
     const b = Math.min(lo, 1.48), v = fib(n, (i * 13) % n, 0.4);

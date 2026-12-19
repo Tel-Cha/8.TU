@@ -1,32 +1,27 @@
-// Tu: pagina dell'opera (16 dicembre 2026, Claude). Deriva da WEB/app.js (seconda versione) con le correzioni dell'autore:
-// film intero in ciclo; nessun segno della bobina sulla parete; nessuna parte privilegiata; sfera perfetta, senza incavi.
-// La parete (rifatta la sera del 16/12, vedi «la sfera: superficie fosforescente»): il presente del film, sdoppiato
-// dallo scarto fra le bobine, percorre un'elica di uguale area; la sfera ne trattiene la luce con tre tempi e tiene
-// anche la luce della struttura (cattura cubica dal centro); il corpo del fruitore spinge la rete in tempo reale
-// (linearizzazione attorno all'equilibrio calcolato per ogni fotogramma) e getta un'ombra che la memoria conserva.
-// Versioni precedenti della parete in _varianti/.
-// Navigazione (17/12, terza versione): volo libero in tutte le direzioni con la ghiera e la barra in basso a sinistra,
-// sei modi (segui il film, giro, verso il presente, dentro, volo col mouse, voltati, inizio), tastiera, doppio clic;
-// vedi «navigazione: volo libero». Barra spaziatrice: pausa.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-
-THREE.ColorManagement.enabled = false;           // i valori dei pixel passano come nel bozzetto, senza conversioni
+THREE.ColorManagement.enabled = false;
 const statoEl = document.getElementById('stato');
 const dice = (s) => { statoEl.textContent = s; };
 const piccolo = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
 dice('caricamento dei dati');
 const M = await (await fetch('meta.json')).json();
-const [BUF, SBUF] = await Promise.all(['dati.bin', 'statico.bin'].map((u) => fetch(u).then((r) => r.arrayBuffer())));
-// dove sta il testo della frase di Sinossi in ogni fotogramma, [x0, x1] nella riga 1024 x 54, senza l'etichetta del film
-// (es. «T.11») ne' i segni tenui residui: frase_estensione.py (17/12 notte; prima sinossi.json, larghezza con etichetta)
+const fine_ = (o) => Math.max(...Object.values(o).map((d) => d.offset + d.shape.reduce((p, q) => p * q, 1) * { float32: 4, uint16: 2, uint8: 1 }[d.dtype]));
+const PESO_ = fine_(M.DATI) + fine_(M.STATICO); let letti_ = 0;
+async function scarica(u) {
+  const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); if (!r.body) return r.arrayBuffer();
+  const pezzi = [], R = r.body.getReader(); let n = 0;
+  for (;;) { const { done, value } = await R.read(); if (done) break; pezzi.push(value); n += value.length; letti_ += value.length; dice(`caricamento dei dati, ${Math.min(99, Math.floor(100 * letti_ / PESO_))} per cento`); }
+  const B = new Uint8Array(n); let k = 0; for (const p of pezzi) { B.set(p, k); k += p.length; } return B.buffer;
+}
+const [BUF, SBUF] = await Promise.all(['dati.bin', 'statico.bin'].map(scarica));
 const paginaEl = document.getElementById('testo');
 const FRX = await (await fetch('frase.json')).json(), FRMAX = Math.max(...FRX.map((e) => e[1] - e[0])) + 8;
-const [CTJ, CTB] = await Promise.all([fetch('contatori.json').then((r) => r.json()), fetch('contatori.bin').then((r) => r.arrayBuffer())]);   // contatori
+const [CTJ, CTB] = await Promise.all([fetch('contatori.json').then((r) => r.json()), fetch('contatori.bin').then((r) => r.arrayBuffer())]);
 const lettore = (buf, idx) => (k) => {
   const d = idx[k];
   const T = { float32: Float32Array, uint16: Uint16Array, uint8: Uint8Array }[d.dtype];
@@ -43,35 +38,27 @@ const NR = M.NODI.anelli, NS = M.NODI.sfera;
 const SC = M.SFERA.C, SR = M.SFERA.R;
 const TFILM = NF / FPS;
 const f = (x) => Number(x).toFixed(6);
-
-// numeri della presentazione presi dai dati
 {
   const it = (x) => x.toLocaleString('it-IT');
   const val = { fotogrammi: it(NF), cavi: it(NC), istanti: it(M.ISTANTI.length) };
   for (const el of document.querySelectorAll('[data-n]')) if (val[el.dataset.n]) el.textContent = val[el.dataset.n];
 }
-
-// ------------------------------------------------------------------ resa
-const L_PAGINA = 2, L_CUBO = 3;                  // strati: 0 comune; 2 solo la vista; 3 solo la cattura della luce
+const L_PAGINA = 2, L_CUBO = 3;
 const cv = document.getElementById('gl'), hud = document.getElementById('hud');
 const hx = hud.getContext('2d');
-const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
 let maxDpr = piccolo ? 1.25 : 1.5;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxDpr));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setClearColor(0x000000, 1);
 const scene = new THREE.Scene();
-// Il bozzetto calcolava con l'asse x orientato come l'immagine della coltura vista dall'alto; three.js ha l'orientamento
-// opposto: lo specchio riporta coltura, film e scritte nel loro verso.
 const mondo = new THREE.Group(); mondo.scale.set(-1, 1, 1); scene.add(mondo);
 const off = (v) => new THREE.Vector3(-v[0], v[1], v[2]);
 const SCw = off(SC);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.02, 60);
-camera.rotation.order = 'YXZ';                                  // prima si gira, poi si alza o abbassa lo sguardo
+camera.rotation.order = 'YXZ';
 camera.layers.enable(L_PAGINA);
-
-// ------------------------------------------------------------------ atlante video
 const video = document.getElementById('atl');
 const atl = new THREE.VideoTexture(video);
 atl.minFilter = atl.magFilter = THREE.LinearFilter; atl.generateMipmaps = false; atl.colorSpace = THREE.NoColorSpace;
@@ -80,16 +67,12 @@ const V4 = (r) => new THREE.Vector4(r[0], r[1], r[2], r[3]);
 const ATL = `uniform sampler2D atl;
 vec3 atlante(vec4 r, vec2 t){ t = clamp(t, 0.5 / r.zw, 1.0 - 0.5 / r.zw);
   return texture2D(atl, vec2((r.x + t.x * r.z) / ${f(AW)}, 1.0 - (r.y + t.y * r.w) / ${f(AH)})).rgb; }`;
-
 const anis = renderer.capabilities.getMaxAnisotropy();
 const rtMip = (w, h, type = THREE.UnsignedByteType) => {
   const rt = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
                                                  magFilter: THREE.LinearFilter, depthBuffer: false, type });
   rt.texture.anisotropy = anis; rt.texture.colorSpace = THREE.NoColorSpace; return rt;
 };
-// banda e «tu» (1024) e l'immagine del film (il presente sulla parete) copiati a ogni fotogramma in tessiture con mipmap
-// il film alla risoluzione della sorgente (1572 px; prima ridotto a 1024: sulla parete, da vicino, perdeva nitidezza;
-// revisione del 17/12 notte). Sui telefoni resta 1024.
 const FWV = piccolo ? 1024 : Math.min(M.FOTO[2], 2048), FHV = Math.round(FWV * M.FOTO[3] / M.FOTO[2]);
 const RT = { lace: rtMip(1024, 1024), tu: rtMip(1024, 1024), film: rtMip(FWV, FHV) };
 const qScene = new THREE.Scene(), qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -107,9 +90,6 @@ function copia() {
   }
   renderer.setRenderTarget(null);
 }
-
-// ------------------------------------------------------------------ memoria: fermi del film (stessa immagine, senza perdita)
-// servono solo a ricostruire, prima dell'ingresso, il giro di storia che la sfera ha gia' (vedi riscalda)
 async function memoria() {
   const { w, h, n } = M.MEMORIA;
   const mw = 512, mh = Math.round(h * mw / w);
@@ -120,7 +100,7 @@ async function memoria() {
   await Promise.all(Array.from({ length: n }, async (_, L) => {
     const im = new Image(); im.src = `memoria/m_${String(L).padStart(2, '0')}.jpg`; await im.decode();
     x.drawImage(im, 0, 0, mw, mh); data.set(x.getImageData(0, 0, mw, mh).data, L * mw * mh * 4);
-    dice(`memoria del film ${++fatti}/${n}`);
+    dice(`memoria del film, ${++fatti} di ${n}`);
   }));
   const t = new THREE.DataArrayTexture(data, mw, mh, n);
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.NoColorSpace;
@@ -128,8 +108,6 @@ async function memoria() {
   t.anisotropy = anis; t.needsUpdate = true;
   return t;
 }
-
-// ------------------------------------------------------------------ tessiture di dati
 const tex = (data, w, h, fmt = THREE.RGBAFormat) => {
   const t = new THREE.DataTexture(data, w, h, fmt, THREE.FloatType);
   t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
@@ -159,8 +137,6 @@ const comp = new Array(10).fill(0);
 const tinta = new THREE.Vector3(0.6, 0.6, 0.6);
 const nCurU = { value: 0 };
 const res = new THREE.Vector2(1, 1), pxs = { value: 1 };
-// scarica dei colpi (tamburi, tuoni; vedi «la scossa»): x = intensita' della luce, y = fronte lungo i cavi (1 all'asta, 0 al
-// capo opposto: velo o parete; < 0 nessun fronte)
 const scaricaU = { value: new THREE.Vector2(0, -1) };
 const COMUNI = { nodi: { value: nodiTex }, perc: { value: percTex }, res: { value: res }, pxs, nCur: nCurU,
                  tinta: { value: tinta }, lace: { value: RT.lace.texture }, tu: { value: RT.tu.texture }, scarica: scaricaU };
@@ -177,7 +153,7 @@ vec4 nastro(vec3 P, vec3 dir, float w, float side, out float k){
   q0.xy += vec2(-d.y, d.x) * side * h * 2.0 / res * q0.w;
   return q0;
 }
-// grafici delle aste (17/12 notte, «ricontrolla i grafici»): il valore sposta la linea nel piano dello schermo,
+
 // perpendicolare all'asta, con i valori alti verso l'alto (a sinistra se l'asta e' verticale sullo schermo). Prima lo
 // spostamento stava su un piano fisso e, visto di taglio, il grafico diventava una riga.
 vec3 versoGrafico(vec3 a){
@@ -207,8 +183,6 @@ function nastroGeo(seg, ids) {
   return g;
 }
 const additivo = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide };
-
-// ------------------------------------------------------------------ veli (4 della coltura, 4 del «tu»)
 const VELO_V = `
 uniform sampler2D alt; uniform vec4 K0, K1, K2; uniform float fam, idx; uniform vec4 bump[10];
 varying vec2 vF; varying vec3 vP; varying vec3 vN;
@@ -264,8 +238,7 @@ const K = {
   K2: { value: new THREE.Vector4(M.NAG, NSAMP, 2 * (M.SIGB * M.UNIT) ** 2, 1) },
 };
 const gVelo = new THREE.PlaneGeometry(2 * RX, 2 * RZ, 255, 255).rotateX(-Math.PI / 2);
-const gVeloCubo = new THREE.PlaneGeometry(2 * RX, 2 * RZ, 63, 63).rotateX(-Math.PI / 2);   // per la luce sulla parete
-// guadagno: coltura 0,8 come nella seconda versione; «tu» raddoppiato (1,6), scelta di resa perche' si legga accanto alla coltura
+const gVeloCubo = new THREE.PlaneGeometry(2 * RX, 2 * RZ, 63, 63).rotateX(-Math.PI / 2);
 for (const [fam, n, gain] of [[0, M.K, 0.8], [1, M.JT, 1.6]]) {
   for (let i = 0; i < n; i++) {
     const mat = new THREE.ShaderMaterial({
@@ -277,8 +250,6 @@ for (const [fam, n, gain] of [[0, M.K, 0.8], [1, M.JT, 1.6]]) {
     const basso = new THREE.Mesh(gVeloCubo, mat); basso.frustumCulled = false; basso.layers.set(L_CUBO); mondo.add(basso);
   }
 }
-
-// ------------------------------------------------------------------ cavi: neuriti tracciati, tesi fra i nodi
 const cavi = new THREE.Mesh(nastroGeo(40, Array.from({ length: NC }, (_, i) => i).filter((i) => CAVI[i * 7 + 6] !== 2)), new THREE.ShaderMaterial({
   uniforms: { ...COMUNI, cab: { value: cabTex }, ten: { value: tenTex } },
   vertexShader: `${GL_COMUNE}
@@ -297,14 +268,6 @@ void main(){
   vCol = (L * 1.25 + tinta * 0.08) * kT * k * (1.0 + scarica.x * (0.9 + 3.2 * fronte)); vSide = aSide;
 }`, fragmentShader: NASTRO_F, ...additivo }));
 cavi.frustumCulled = false; mondo.add(cavi);
-
-// ------------------------------------------------------------------ i terminali verso la parete: fasci di neuriti, non cavi
-// L'autore (16/12): i collegamenti con la parete devono essere parte del gruppo sinaptico stesso, «non... cavi». La linea
-// della forza resta quella del cavo (la fisica non cambia), ma non si disegna: si disegna un fascio di NT fibre che
-// seguono la forma vera del neurite tracciato assegnato al collegamento (lo scarto del percorso dalla sua corda, come
-// nelle fibre delle aste), ciascuna su un tratto diverso dello stesso neurite. Stretto all'estremita' dell'asta, il fascio
-// si apre verso la parete in una piccola arborizzazione terminale, come le terminazioni di un nervo; la luce dice la
-// tensione e la scarica dei colpi corre lungo le fibre fino alla parete.
 const NT = 5, idsT = [];
 const piega = Array.from({ length: Math.max(1, NS) }, () => new THREE.Vector3(0, 1, 0)), termC = Array.from({ length: Math.max(1, NS) }, () => new THREE.Vector3());
 for (let c = 0; c < NC; c++) if (CAVI[c * 7 + 6] === 2) for (let k = 0; k < NT; k++) idsT.push(c * NT + k);
@@ -340,8 +303,6 @@ const terminali = new THREE.Mesh(nastroGeo(48, idsT), new THREE.ShaderMaterial({
   uniforms: { ...COMUNI, cab: { value: cabTex }, ten: { value: tenTex }, termC: { value: termC } }, defines: { SEG: '48.0' },
   vertexShader: TERMINALE, fragmentShader: NASTRO_F, ...additivo }));
 terminali.frustumCulled = false; mondo.add(terminali);
-
-// ------------------------------------------------------------------ aste: fasci di neuriti; nelle sei misure una fibra e' il grafico
 const FIBRA = `${GL_COMUNE}
 uniform sampler2D fib, curve, fcol, lace, tu; uniform float astaW[10], comp[10];
 attribute float aS, aSide, iId; varying vec3 vCol; varying float vSide;
@@ -375,7 +336,7 @@ void main(){
     vCol = fc * (fr <= nCur ? 1.15 : 0.22) * (0.85 + 0.3 * max(lc.r, max(lc.g, lc.b))) * ora;
     gl_Position = nastro(P, P1 - P0, 0.024, aSide, k);
   } else {
-    vCol = (mix(tc, lc + 0.35 * tc, aS) * 1.2 + tinta * 0.10) * kc;            // in cima la coltura, in fondo il «tu»
+    vCol = (mix(tc, lc + 0.35 * tc, aS) * 1.2 + tinta * 0.10) * kc;
     gl_Position = nastro(P, P1 - P0, 0.011, aSide, k);
   }
   vCol *= k * (1.0 + 1.4 * scarica.x); vSide = aSide;
@@ -389,14 +350,13 @@ for (const [ids, seg] of [[idsDritte, 48], [idsGrafici, NF - 1]]) {
     uniforms: fibreU, defines: { SEG: `${seg}.0` }, vertexShader: FIBRA, fragmentShader: NASTRO_F, ...additivo }));
   mesh.frustumCulled = false; mondo.add(mesh);
 }
-
-// attacchi dei linguaggi: punti di contatto accesi sulla fibra del grafico (o sull'asse delle aste del testo)
 {
   const fr = [], st = [], amp = [], cu = [], col = [];
   const maxAmp = [1e-9, 1e-9, 1e-9];
-  for (let e = 0; e < NE; e++) maxAmp[EV[e * 8 + 1]] = Math.max(maxAmp[EV[e * 8 + 1]], Math.abs(EV[e * 8 + 2]));
+  const SEV = M.STATICO.eventi.shape[1];
+  for (let e = 0; e < NE; e++) maxAmp[EV[e * SEV + 1]] = Math.max(maxAmp[EV[e * SEV + 1]], Math.abs(EV[e * SEV + 2]));
   for (let e = 0; e < NE; e++) {
-    const r = EV.subarray(e * 8, e * 8 + 8);
+    const r = EV.subarray(e * SEV, (e + 1) * SEV);
     for (let i = 0; i < 10; i++) {
       if (ASTE[i * 4 + 1] !== r[1]) continue;
       fr.push(r[0]); st.push(i); amp.push(Math.abs(r[2]) / maxAmp[r[1]]); cu.push(ASTE[i * 4 + 3]); col.push(r[3], r[4], r[5]);
@@ -433,8 +393,6 @@ void main(){
     ...additivo }));
   punti.frustumCulled = false; mondo.add(punti);
 }
-
-// aste del testo: le scritte del film come luce lungo l'asta, sempre leggibili da sinistra a destra
 const SCRITTA_V = `${GL_COMUNE}
 uniform float strut, w; varying vec2 vT; varying float vVic;
 void main(){
@@ -458,9 +416,8 @@ for (let i = 0; i < 10; i++) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 8, 1), mat); mesh.frustumCulled = false; mondo.add(mesh);
   scritte.push([i, mat]);
 }
-// nomi delle misure: piccole luci alla base del fascio (solo nella vista)
 const nomi = [];
-let zone = [], rettiCss = [], isola = null;                     // contatori: zone da toccare, pannelli disegnati, blocco isolato
+let zone = [], rettiCss = [], isola = null;
 for (let i = 0; i < 10; i++) {
   const j = ASTE[i * 4 + 3]; if (j < 0) continue;
   const c = document.createElement('canvas'); c.width = 256; c.height = 48;
@@ -470,24 +427,16 @@ for (let i = 0; i < 10; i++) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   sp.scale.set(0.56, 0.105, 1); sp.layers.set(L_PAGINA); scene.add(sp); nomi.push([i, sp, tw, { off: 0 }]);
 }
-
-// ------------------------------------------------------------------ la rete in tempo reale: equilibrio del fotogramma + corpo del fruitore
-// Le 20 estremita' delle aste si muovono; i punti d'anello sui veli e gli attacchi alla sfera restano fermi.
-// Forze come nel calcolo per fotogramma (esporta.py, rilassa): f = EA (L - L0) / L0, cavi solo tesi, aste solo compresse;
-// L0 dei cavi fissa, L0 delle aste dalla compressione del fotogramma. Si toglie la forza residua dell'equilibrio
-// calcolato, cosi' senza corpo la rete resta esattamente quella del fotogramma.
 const NM = 10 + NC, EA_S = M.RETE.EA_aste;
 const mA = new Int32Array(NM), mB = new Int32Array(NM), mEA = new Float64Array(NM), mL0 = new Float64Array(NM), mCavo = new Uint8Array(NM);
 for (let i = 0; i < 10; i++) { mA[i] = 2 * i; mB[i] = 2 * i + 1; mEA[i] = EA_S; }
 for (let c = 0; c < NC; c++) {
   mA[10 + c] = CAVI[c * 7]; mB[10 + c] = CAVI[c * 7 + 1]; mEA[10 + c] = M.RETE.EA_cavi[c]; mL0[10 + c] = M.RETE.riposo_cavi[c]; mCavo[10 + c] = 1;
 }
-const ancCavo = new Int32Array(NS).fill(-1);                    // cavo che tira ciascun attacco della sfera
+const ancCavo = new Int32Array(NS).fill(-1);
 for (let c = 0; c < NC; c++) if (CAVI[c * 7 + 6] === 2) { const k = CAVI[c * 7] - 20 - NR; if (k >= 0 && k < NS) ancCavo[k] = c; }
 const P0 = new Float64Array(NN * 3), U = new Float64Array(60), Vel = new Float64Array(60), Fv = new Float64Array(60),
       F0 = new Float64Array(60), fVivo = new Float64Array(NM), fBase = new Float64Array(NM);
-// corpo del fruitore: sfera di raggio R; dentro, una spinta K*(R - d). Con K alto il corpo e' quasi impenetrabile:
-// le aste vengono spostate, non attraversate (fino a MAX, oltre il quale la rete non cede piu')
 const CORPO = { R: 0.9, K: 60.0, MAX: 1.2 };
 function forze(out, conU, fout) {
   out.fill(0);
@@ -516,7 +465,7 @@ function base(n) {
   }
   forze(F0, false, fBase);
 }
-const occhio = new THREE.Vector3();                             // il fruitore, nelle coordinate del calcolo
+const occhio = new THREE.Vector3();
 let spintaMax = 0;
 function corpo(F) {
   const px = occhio.x, py = occhio.y, pz = occhio.z, R = CORPO.R; let smax = 0;
@@ -534,29 +483,15 @@ function corpo(F) {
   }
   spintaMax = smax;
 }
-// ------------------------------------------------------------------ la scossa: i colpi del suono (tamburi, tuoni)
-// L'autore (16/12): «quando ci sono i colpi di tamburo e tuono tutto un po' si scuote e s'illumina come con una scarica
-// di corrente elettrica». Dato: i colpi trovati nel suono della pagina (colpi.py -> colpi.json: parte percussiva sotto
-// i 160 Hz; tempo e forza). Resa (scelte mie):
-// - la struttura trema davvero: una spinta radiale dal suo centro, oscillante a 7 Hz e spenta in ~0,25 s, entra nella
-//   stessa fisica del corpo del fruitore; ogni estremita' si muove quanto i suoi cavi glielo permettono, le tensioni
-//   cambiano e gli attacchi lo dicono sulla parete (luce e parete tirata);
-// - la scarica corre lungo i neuriti dei cavi, dall'asta al capo opposto (velo o parete), in 0,28 s, come un impulso
-//   lungo un assone fino al terminale; quando arriva, l'attacco si accende e la parete si tende verso di lui;
-// - un solo lampo per colpo (sale in 25 ms, si spegne in ~0,2 s), non uno sfarfallio: luci che lampeggiano piu' di tre
-//   volte al secondo possono scatenare crisi nelle persone fotosensibili. I colpi distano almeno 0,5 s.
 const COLPI = (await fetch('colpi.json').then((r) => (r.ok ? r.json() : { colpi: [] })).catch(() => ({ colpi: [] }))).colpi;
-// G: spinta per forza 1. Tarata il 16/12 sul fotogramma 1000: con G = 2 le estremita' si spostano in media di 0,08
-// (al piu' ~0,2 quella tenuta piu' debolmente), circa il 2% della lunghezza di un'asta; finito il colpo la rete torna
-// esattamente all'equilibrio del fotogramma
 const SCOSSA = { f: 7, tau: 0.25, G: 2, corsa: 0.28 };
 const scossa = { t0: -1e9, forza: 0, a: 0, arrivo: 0 };
 const radiale = new Float64Array(60);
 let tColpo = null;
-function colpi(tm, ora) {                                          // un colpo quando il tempo del film lo attraversa
+function colpi(tm, ora) {
   if (video.paused || tColpo === null) { tColpo = tm; return; }
   const giroNuovo = tm < tColpo - 0.5 * TFILM;
-  if (!giroNuovo && (tm < tColpo || tm - tColpo > 0.5)) { tColpo = tm; return; }   // salto o ritorno: nessun colpo
+  if (!giroNuovo && (tm < tColpo || tm - tColpo > 0.5)) { tColpo = tm; return; }
   for (const c of COLPI) if (giroNuovo ? c.t > tColpo || c.t <= tm : c.t > tColpo && c.t <= tm) { scossa.t0 = ora; scossa.forza = c.forza; }
   tColpo = tm;
 }
@@ -575,7 +510,7 @@ let rStruttura = 6;
 function fisica(dt) {
   const vicino = occhio.distanceTo(new THREE.Vector3(SC[0], SC[1], SC[2])) < rStruttura + CORPO.R + 0.5;
   let quiete = !vicino && scossa.a === 0;
-  if (scossa.a !== 0) {                                            // direzioni radiali dal baricentro delle estremita'
+  if (scossa.a !== 0) {
     let cx = 0, cy = 0, cz = 0;
     for (let e = 0; e < 20; e++) { cx += P0[3 * e]; cy += P0[3 * e + 1]; cz += P0[3 * e + 2]; }
     cx /= 20; cy /= 20; cz /= 20;
@@ -610,8 +545,6 @@ function fisica(dt) {
   tenTex.needsUpdate = true;
   for (let i = 0; i < 10; i++) comp[i] = -fVivo[i];
 }
-
-// ------------------------------------------------------------------ luce della struttura: cattura cubica dal centro della sfera
 const CUBO = piccolo ? 64 : 128;
 const cuboRT = new THREE.WebGLCubeRenderTarget(CUBO, { type: THREE.HalfFloatType, generateMipmaps: true,
   minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
@@ -626,50 +559,14 @@ function cattura() {
   cuboCam.update(renderer, scene);
   res.copy(resVista); pxs.value = p0; camOff.set(-camera.position.x, camera.position.y, camera.position.z);
 }
-
-// ------------------------------------------------------------------ la sfera: superficie fosforescente
-// Criteri dell'autore che la sfera deve tenere insieme (16/12): nessun vero vuoto, «meno vuoti possibili», mai nero o
-// fisso; il film su tutta la sfera in varianti; gli effetti pensati per le pareti (il bordo come lavoro: la luce che
-// arriva al limite si allarga e si spegne lentamente; ogni superficie trattiene la luce con un suo ritmo); niente parti
-// privilegiate, sfera perfetta e continua, qualcosa di elicoidale, il fruitore che provoca qualcosa fra parete e
-// struttura; il film riconoscibile, «la solitudine inquietante e la dilacerazione», non un «guazzabuglio».
-// Resa (scelte mie, dichiarate):
-// - IL PRESENTE: un'immagine sola, grande e nitida, del fotogramma corrente. Si sdoppia quanto si scostano le due
-//   bobine del film (dato: scansione.py di Video_Tu, frame_data dx, dy, in scarto.json; zero sul «noi.» f392-416 e
-//   su «solo.» f710-771): due copie del fotogramma intero (non le bobine separate, che il film contiene gia'
-//   sovrapposte), lontane fino agli antipodi allo scarto massimo, e una sola dove le bobine coincidono.
-// - L'ELICA: il presente percorre la sfera da polo a polo e ritorno in un giro del film; al ritorno su un'elica
-//   spostata di 150 gradi; theta = acos(1 - 2u): ogni parte della sfera ha lo stesso tempo. L'immagine e'
-//   trasportata parallelamente (non ruota mai su se stessa); a ogni giro torna allo stesso punto ruotata di 60 gradi.
-// - LE DUE BOBINE PICCOLE (richiesta dell'autore, 16/12: le grandi sono troppo ampie per vedere l'immagine intera):
-//   lo stesso presente, intero e leggibile (~42 x 30 gradi), sopra le grandi. Corrono sulla stessa elica, ciascuna
-//   col tempo di una delle due viste dello stato del modello (P1:2 e P3:4, come nel contatore; volo.py, volo.json):
-//   avanzano quanto lo stato si sposta in quella vista, quindi restano indietro o passano avanti al presente e lo
-//   ritrovano all'inizio di ogni giro. Le grandi: le due bobine del film, alla scala in cui si sta dentro l'immagine;
-//   le piccole: le due viste del modello, alla scala in cui l'immagine si vede intera. Armonizzate col resto (l'autore:
-//   «niente bordi troppo netti o effetti posticci… devono dialogare con la struttura»): il margine si scioglie nella
-//   loro luce sfocata, dove il fotogramma e' buio lasciano trasparire la parete, si raddrizzano verso chi guarda.
-// - LA PARETE TIRATA: attorno a ogni attacco dei cavi la superficie (immagini e memoria) si tende verso il punto, in
-//   proporzione alla tensione viva che accende il punto; la spinta del fruitore sulla struttura la fa tendere di piu'.
-// - LA MEMORIA: la sfera trattiene cio' che la raggiunge con tre ritmi (quelli del video: consolidamento 1,5 s;
-//   traccia della relazione 6 s, con l'ingresso pesato dalla serie `rel` del modello; e il giro del film, scritto
-//   solo agli istanti reali della coltura). Il ritmo lungo copre la sfera col palinsesto di dove il film e' passato.
-// - LA LUCE DELLA STRUTTURA e degli attacchi dei cavi resta sulla sfera e si spegne in 6 s.
-// - L'OMBRA del fruitore toglie luce anche alla memoria: chi si muove lascia una traccia che il presente ricopre.
-// Le costanti (grandezza delle immagini, passo dell'elica, guadagni) sono scelte di resa.
 const SCARTO = await (await fetch('scarto.json')).json();
-const PRIMO = M.F0;                                               // primo fotogramma del film nella pagina
-// phi = c*theta: 1,5 giri da polo a polo. Il ritorno corre su un'elica spostata di 150 gradi: con 180 andata e ritorno
-// racchiuderebbero mezza sfera e l'olonomia del giro sarebbe nulla (verificato numericamente il 16/12: 0,1 gradi);
-// con 150 l'immagine torna ruotata di 60 gradi a ogni giro (2 x area racchiusa) e ogni punto resta entro 33 gradi
-// dal percorso, cioe' dentro l'immagine.
+const PRIMO = M.F0;
 const ELICA = { c: 3.0, ritorno: 5 * Math.PI / 6 };
-const KXI = 1.3, KYI = KXI * M.FOTO[3] / M.FOTO[2];               // mezza larghezza ~52 gradi, mezza altezza ~43
-const KXP = 0.38, KYP = KXP * M.FOTO[3] / M.FOTO[2];              // bobine piccole: mezza larghezza ~21 gradi, mezza altezza ~15
+const KXI = 1.3, KYI = KXI * M.FOTO[3] / M.FOTO[2];
+const KXP = 0.38, KYP = KXP * M.FOTO[3] / M.FOTO[2];
 const VOLO = await (await fetch('volo.json')).json();
 const VISTE = VOLO.F0 === M.F0 && VOLO.NF === NF ? [VOLO.viste.P12, VOLO.viste.P34]
   : (console.warn('volo.json non corrisponde a meta.json: le bobine piccole seguono il tempo del film'), [null, null]);
-// quota del giro percorsa da una vista al fotogramma fr (frazionario, 0..NF)
 function tempoVista(v, fr) {
   if (!v) return fr / NF;
   const i = Math.min(Math.max(Math.floor(fr), 0), NF - 1), a = Math.min(Math.max(fr - i, 0), 1);
@@ -680,19 +577,17 @@ const REL = S('rel'), ISTANTI = new Set(M.ISTANTI);
 const TAU = { breve: 1.5, medio: 6.0, lungo: TFILM };
 const cA = new THREE.Vector3(0, 1, 0), uA = new THREE.Vector3(1, 0, 0), cB = new THREE.Vector3(0, 1, 0), uB = new THREE.Vector3(1, 0, 0);
 const _P = new THREE.Vector3(), _R = new THREE.Vector3(), _S = new THREE.Vector3(), _K = new THREE.Vector3(), _X = new THREE.Vector3();
-function ruota(v, k, s, c) {                                       // Rodrigues: v ruotato attorno a k (unitario)
+function ruota(v, k, s, c) {
   const kv = k.dot(v); _K.copy(k).cross(v);
   return v.multiplyScalar(c).addScaledVector(_K, s).addScaledVector(k, kv * (1 - c));
 }
-// s in giri del film: andata nord -> sud nella prima meta', ritorno sud -> nord sull'elica spostata
 function puntoElica(s, out) {
   const q = s - Math.floor(s), U = q < 0.5 ? 2 * q : 2 - 2 * q;
   const th = Math.acos(1 - 2 * U), ph = ELICA.c * th + (q < 0.5 ? 0 : ELICA.ritorno);
   return out.set(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
 }
-// trasporto parallelo discreto: a ogni passo 'su' viene proiettato sul piano tangente del nuovo punto
 const nuovo = () => ({ s: 0, P: new THREE.Vector3(0, 1, 0), U: new THREE.Vector3(1, 0, 0), V: new THREE.Vector3(1, 0, 0) });
-const pres = nuovo(), piccole = [nuovo(), nuovo()];                // il presente; le bobine piccole (P1:2, P3:4)
+const pres = nuovo(), piccole = [nuovo(), nuovo()];
 function trasporta(o, s) {
   const ds = s - o.s, k = Math.min(2000, Math.max(1, Math.ceil(Math.abs(ds) * 900)));
   for (let i = 1; i <= k; i++) {
@@ -702,8 +597,6 @@ function trasporta(o, s) {
   o.s = s;
 }
 function piccoleA(gr, fr) { piccole.forEach((o, j) => trasporta(o, gr + tempoVista(VISTE[j], fr))); }
-// le piccole si volgono verso chi guarda: il loro 'su' (V) ruota attorno al centro dell'immagine verso l'alto dello
-// sguardo, in ~0,35 s (subito se dt = 0). Le grandi restano trasportate lungo l'elica (e ruotano a ogni giro).
 const _SU = new THREE.Vector3(), _W = new THREE.Vector3();
 function volgi(o, dt) {
   o.V.addScaledVector(o.P, -o.V.dot(o.P));
@@ -711,14 +604,11 @@ function volgi(o, dt) {
   o.V.normalize();
   _SU.set(0, 1, 0).applyQuaternion(camera.quaternion);
   _SU.addScaledVector(o.P, -_SU.dot(o.P));
-  if (_SU.lengthSq() < 0.02) return;                               // la bobina e' proprio sopra o sotto lo sguardo: resta com'e'
+  if (_SU.lengthSq() < 0.02) return;
   _SU.normalize();
   const ang = Math.atan2(_W.copy(o.V).cross(_SU).dot(o.P), o.V.dot(_SU)), q = dt > 0 ? 1 - Math.exp(-dt / 0.35) : 1;
   ruota(o.V, o.P, Math.sin(ang * q), Math.cos(ang * q)).normalize();
 }
-// le bobine piccole si sdoppiano anche loro (l'autore, 16/12: «servono altre due coppie di bobine sdoppiate»): con lo
-// stesso scarto delle bobine del film, nella loro scala (separazione ridotta come la loro grandezza, KXP/KXI: allo scarto
-// massimo le due copie si staccano del tutto, come le grandi agli antipodi); il verso segue il loro 'su' (V)
 const coppie = piccole.map(() => [[new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)], [new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)]]);
 let nScarto = 0;
 function sdoppia() {
@@ -742,7 +632,7 @@ function posizioni(n) {
   const k = Math.min(Math.max(PRIMO + n, 0), SCARTO.dx.length - 1), dx = SCARTO.dx[k], dy = SCARTO.dy[k];
   const m = Math.hypot(dx, dy), sig = Math.PI * m / SCARTO.max;
   if (m < 1e-6) { cA.copy(pres.P); uA.copy(pres.U); cB.copy(pres.P); uB.copy(pres.U); return; }
-  _S.copy(_R).multiplyScalar(dx / m).addScaledVector(pres.U, -dy / m);   // verso dello scarto: dx a destra, dy in basso
+  _S.copy(_R).multiplyScalar(dx / m).addScaledVector(pres.U, -dy / m);
   _X.copy(pres.P).cross(_S).normalize();
   for (const [c, uu, al] of [[cA, uA, -0.5 * sig], [cB, uB, 0.5 * sig]]) {
     const s = Math.sin(al), co = Math.cos(al);
@@ -754,8 +644,6 @@ function presente(tm, n) {
   if (tm < tmPrec - 0.5 * TFILM) giro++; tmPrec = tm;
   trasporta(pres, giro + tm / TFILM); posizioni(n); piccoleA(giro, tm / TFILM * NF);
 }
-
-// GLSL comune: una copia del presente e l'ombra del fruitore
 const GLSL_COPIA = `
 const float PI = 3.14159265;
 const vec2 KG = vec2(${f(KXI)}, ${f(KYI)}), KP = vec2(${f(KXP)}, ${f(KYP)});
@@ -809,8 +697,6 @@ const UF = {
 const UNI = `uniform sampler2D vivo; uniform mediump sampler2DArray memo; uniform samplerCube cubo;
 uniform float daMemo, strato, filmOn, fondoK, glowK, sR, ombraR;
 uniform vec4 anc[${NSA}]; uniform vec3 ancCol, occhio, sC, cA, uA, cB, uB, cC, uC, cD, uD, cE, uE, cF, uF;`;
-
-// memoria della sfera: tre tessiture equirettangolari (meta' precisione), a coppie per scrivere l'una dall'altra
 const EW = piccolo ? 512 : 1024, EH = EW / 2;
 const rtE = () => {
   const rt = new THREE.WebGLRenderTarget(EW, EH, { type: THREE.HalfFloatType, generateMipmaps: true, depthBuffer: false,
@@ -854,7 +740,6 @@ function deposita(k, a, n) {
   qMesh.material = DEP; renderer.setRenderTarget(y); renderer.render(qScene, qCam); fCur[k] = 1 - fCur[k]; nDep++;
 }
 function legaFos() { for (const k in FOS) SF.uniforms['fos_' + k].value = FOS[k][fCur[k]].texture; }
-// dal vivo: breve e medio a ogni quadro, lungo agli istanti reali della coltura
 let ultimoN = -1, attesaL = 0;
 function fosforo(dt, n) {
   if (video.paused || !(dt > 0)) return;
@@ -865,25 +750,22 @@ function fosforo(dt, n) {
   if (n !== ultimoN) {
     let ist = false;
     if (n > ultimoN) { for (let m = ultimoN + 1; m <= n; m++) if (ISTANTI.has(m)) ist = true; }
-    else for (let m = 0; m <= n; m++) if (ISTANTI.has(m)) ist = true;           // ritorno all'inizio del giro
+    else for (let m = 0; m <= n; m++) if (ISTANTI.has(m)) ist = true;
     if (ist) { deposita('lungo', 1 - Math.exp(-attesaL / TAU.lungo), n); attesaL = 0; }
     ultimoN = n;
   }
   renderer.setRenderTarget(null); legaFos();
 }
-// prima dell'ingresso: la sfera ha gia' un giro di storia (la pagina gira in loop; si entra in un punto della sua
-// storia). Il giro precedente si ricostruisce dai fermi esportati del film, ai loro tempi e posti sull'elica.
-const SU0 = new THREE.Vector3(-3.2, 0, -5.2).normalize();          // allo zenit, 'su' verso dove guarda la vista d'inizio
-function riscalda(sFine = 0) {                                    // sFine in [0, 1): punto del primo giro
+const SU0 = new THREE.Vector3(-3.2, 0, -5.2).normalize();
+function riscalda(sFine = 0) {
   sFine = Math.min(Math.max(sFine, 0), 1 - 1e-6);
   const t0 = performance.now(), FR = M.MEMORIA.fotogrammi;
   const strato = (n) => { let b = 0; for (let i = 1; i < FR.length; i++) if (Math.abs(FR[i] - n) < Math.abs(FR[b] - n)) b = i; return b; };
   pulisci(); dopoFisica(); cattura();
-  // orientamento iniziale scelto in modo che al tempo 0 l'immagine sia dritta per la vista d'inizio
   pres.s = -1; pres.P.set(0, 1, 0); pres.U.set(1, 0, 0); trasporta(pres, 0);
   const ang = Math.atan2(_X.copy(pres.U).cross(SU0).dot(pres.P), pres.U.dot(SU0));
   pres.s = -1; pres.P.set(0, 1, 0); pres.U.set(1, 0, 0); ruota(pres.U, pres.P, Math.sin(ang), Math.cos(ang));
-  for (const o of piccole) { o.s = -1; o.P.copy(pres.P); o.U.copy(pres.U); o.V.copy(pres.U); }   // all'inizio del giro coincidono
+  for (const o of piccole) { o.s = -1; o.P.copy(pres.P); o.U.copy(pres.U); o.V.copy(pres.U); }
   const passi = Math.round((sFine - pres.s) * NF);
   UF.daMemo.value = 1; let attesa = 0;
   for (let i = 1; i <= passi; i++) {
@@ -898,7 +780,6 @@ function riscalda(sFine = 0) {                                    // sFine in [0
   giro = Math.floor(sFine); tmPrec = (sFine - giro) * TFILM; ultimoN = Math.round((sFine - giro) * NF); attesaL = 0;
   return { ms: Math.round(performance.now() - t0), passi, depositi: nDep };
 }
-
 const SF = new THREE.ShaderMaterial({
   uniforms: { ...UF, fos_breve: { value: null }, fos_medio: { value: null }, fos_lungo: { value: null },
               luce: { value: 0.85 }, ginocchio: { value: 0.52 }, kB: { value: 0.55 }, kM: { value: 0.45 }, kL: { value: 2.4 }, kF: { value: 0.8 }, kA: { value: 0.45 },
@@ -949,11 +830,7 @@ void main(){
 }`,
   side: THREE.BackSide, depthWrite: false });
 SF.uniforms.diag = { value: 0 };
-// parete buia (prova del 16/12 su domanda dell'autore «se mettessimo tutto nero?»; scelta dall'autore: «la variante buia
-// e' la migliore»): la base e' il nero del film. La memoria lunga non copre piu' la sfera (resta una traccia debole), il
-// nero dentro le immagini resta nero, aloni e memoria media piu' bassi; restano il presente, le sue copie, la scia breve,
-// la struttura e la sua luce. La versione precedente, per confronto, con ?chiaro nell'indirizzo.
-const BUIO = !new URLSearchParams(location.search).has('chiaro');
+const BUIO = true;
 if (BUIO) {
   Object.assign(SF.uniforms, { kL: { value: 0.45 }, kF: { value: 0 }, kM: { value: 0.3 }, kA: { value: 0.18 } });
   UF.fondoK.value = 0.2;
@@ -961,8 +838,6 @@ if (BUIO) {
 const sfera = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 80), SF);
 sfera.position.copy(SCw); sfera.scale.setScalar(SR);
 sfera.frustumCulled = false; sfera.renderOrder = -1; sfera.layers.set(L_PAGINA); scene.add(sfera);
-
-// ------------------------------------------------------------------ aggiornamento per fotogramma
 let nCur = -1;
 const vA = new THREE.Vector3(), vB = new THREE.Vector3();
 function aggiorna(n) {
@@ -978,16 +853,6 @@ function aggiorna(n) {
   tinta.set(MISC[n * 4 + 1], MISC[n * 4 + 2], MISC[n * 4 + 3]);
   SF.uniforms.ancCol.value.set(0.45 + 0.4 * tinta.x, 0.45 + 0.4 * tinta.y, 0.47 + 0.4 * tinta.z);
 }
-// i terminali tengono le immagini (l'autore, 16/12: «i terminali sulla parete dovrebbero seguire le immagini»; «migliora»):
-// un terminale vicino a un'immagine del presente (le due grandi, le quattro piccole) va a prenderla sul bordo, dove
-// l'immagine sfuma, come una tela tesa sul telaio: nel piano della parete scivola lungo la sua direzione fino al margine
-// (80% della mezza grandezza per le grandi, 100% per le piccole, cioe' dentro la loro sfumatura). La presa e' piena fino a
-// 1,6 volte il margine e si scioglie piano fino a 2,8 volte; un terminale gia' sotto l'immagine resta dov'e' finche'
-// l'immagine non lo supera, e allora la trattiene dal bordo che si allontana. Ognuno tiene una sola immagine e la cambia
-// solo se un'altra tira almeno un terzo di piu' (niente sfarfallio fra due immagini); quando il presente si sdoppia i
-// terminali si dividono fra le copie. Segue col ritardo del consolidamento (TAU.breve, 1,5 s). Il punto dove la forza si
-// applica resta fisso (fisica invariata); si spostano la terminazione visibile, il suo punto di luce e la tensione della
-// parete attorno, che stira l'immagine verso chi la tiene. Col film spento le immagini non ci sono e i terminali tornano.
 const _Y = new THREE.Vector3(), _Rt = new THREE.Vector3(), presa = new Int8Array(Math.max(1, NS)).fill(-1);
 let piegaPronta = false, dtPiega = 0;
 const IMMAGINI = () => [[cA, uA, KXI, KYI, 0.8], [cB, uB, KXI, KYI, 0.8],
@@ -1000,27 +865,25 @@ function piegaTerminale(d0, k) {
     const [c, u, kx, ky, eB] = im[i], z = d0.dot(c); T.push(null); if (z < 0.15) continue;
     _Rt.copy(c).cross(u);
     const sx = d0.dot(_Rt) / z / kx, sy = d0.dot(u) / z / ky, e = Math.hypot(sx, sy);
-    if (e <= eB) { G[i] = 1; continue; }                                 // gia' sotto l'immagine: la presa c'e', resta dov'e'
+    if (e <= eB) { G[i] = 1; continue; }
     G[i] = 1 - THREE.MathUtils.smoothstep(e, 1.6 * eB, 2.8 * eB);
-    if (G[i] > 0) T[i] = [sx * eB / e * kx, sy * eB / e * ky];         // il punto del bordo nel piano della parete
+    if (G[i] > 0) T[i] = [sx * eB / e * kx, sy * eB / e * ky];
   }
   for (let i = 0; i < 6; i++) if (G[i] > 0 && (bi < 0 || G[i] > G[bi])) bi = i;
-  const p = presa[k]; if (p >= 0 && G[p] > 0 && G[p] * 1.33 >= G[bi]) bi = p;   // si tiene l'immagine che ha gia'
+  const p = presa[k]; if (p >= 0 && G[p] > 0 && G[p] * 1.33 >= G[bi]) bi = p;
   presa[k] = bi;
   const g = bi >= 0 && T[bi] ? UF.filmOn.value * G[bi] : 0;
   if (g > 0) {
     const [c, u] = im[bi]; _Rt.copy(c).cross(u);
-    _Y.copy(c).addScaledVector(_Rt, T[bi][0]).addScaledVector(u, T[bi][1]).normalize();   // il punto del bordo
+    _Y.copy(c).addScaledVector(_Rt, T[bi][0]).addScaledVector(u, T[bi][1]).normalize();
     _Y.multiplyScalar(g).addScaledVector(d0, 1 - g).normalize();
   } else _Y.copy(d0);
   const q = dtPiega > 0 && piegaPronta ? 1 - Math.exp(-dtPiega / TAU.breve) : 1;
   piega[k].lerp(_Y, q).normalize();
-}// dopo la fisica: nomi, scritte, attacchi, centro e raggio della struttura per l'ombra
+}
 const Tref = Math.max(M.RETE.T_rif_sfera, 1e-6);
 const _nP = new THREE.Vector3(), _nU = new THREE.Vector3(), _nQ = new THREE.Vector3();
 function dopoFisica() {
-  // nome all'inizio del grafico (l'estremita' da cui parte il tempo), sotto di essa sullo schermo; da lontano non scende
-  // sotto ~26 px di altezza (prima, a 8-10 di distanza, le lettere erano di 5-9 px)
   const tanM = Math.tan(camera.fov * Math.PI / 360); _nU.set(0, 1, 0).applyQuaternion(camera.quaternion);
   const sch = [];
   for (const [i, sp, tw, st] of nomi) {
@@ -1034,8 +897,6 @@ function dopoFisica() {
                               w: tw * h * 0.56 / 0.105 * ppu + 20, t: 0.5 * h * ppu + 4 });
     else st.off = 0;
   }
-  // nomi vicini sullo schermo non si sovrappongono (revisione del 17/12 notte: «mutamento», «acuti», «bassi» si
-  // coprivano): dall'alto in basso, chi tocca un nome gia' messo scende quanto basta; lo spostamento e' graduale
   sch.sort((a, b) => a.y - b.y);
   for (let j = 0; j < sch.length; j++) {
     const b = sch[j]; b.yy = b.y;
@@ -1049,8 +910,6 @@ function dopoFisica() {
     }
     const meta = (b.yy - b.y) / b.ppu; b.st.off += (meta - b.st.off) * 0.25;
     b.sp.position.addScaledVector(_nU, -b.st.off);
-    // un nome che finisce sotto un pannello dei contatori si spegne piano (proposta di Codex accolta dall'autore, 17/12
-    // notte: «eliminare le sovrapposizioni fra nomi delle aste e pannelli»); prima le scritte si accavallavano
     const sotto = rettiCss.some((r) => b.x + b.w / 2 > r[0] && b.x - b.w / 2 < r[2] && b.yy + b.t > r[1] && b.yy - b.t < r[3]);
     b.st.op = (b.st.op ?? 1) + ((sotto ? 0 : 1) - (b.st.op ?? 1)) * 0.2; b.sp.material.opacity = b.st.op;
   }
@@ -1063,27 +922,19 @@ function dopoFisica() {
     termC[k].set(-(SCw.x + SR * vA.x), SCw.y + SR * vA.y, SCw.z + SR * vA.z);
     const T = c >= 0 ? fVivo[10 + c] : 0, Tb = c >= 0 ? fBase[10 + c] : 0;
     anc[k].set(vA.x, vA.y, vA.z, 0.2 + 0.6 * Math.min(Math.max(T / Tref, 0), 1.6) + 3.0 * Math.min(Math.abs(T - Tb) / Tref, 1.5)
-      + 1.6 * scossa.arrivo);                                    // la scarica arrivata al terminale
+      + 1.6 * scossa.arrivo);
   }
   let cx = 0, cy = 0, cz = 0;
   for (let e = 0; e < 20; e++) { cx += nodiData[e * 4]; cy += nodiData[e * 4 + 1]; cz += nodiData[e * 4 + 2]; }
   cx /= 20; cy /= 20; cz /= 20; let r2 = 0;
   for (let e = 0; e < 20; e++) r2 = Math.max(r2, (nodiData[e * 4] - cx) ** 2 + (nodiData[e * 4 + 1] - cy) ** 2 + (nodiData[e * 4 + 2] - cz) ** 2);
   rStruttura = Math.sqrt(r2); piegaPronta = true;
-  // sorgente dell'ombra: il nucleo della struttura (raggio 0,6 attorno al baricentro delle aste), non tutta la sua
-  // estensione: con la struttura intera come sorgente il corpo darebbe solo una penombra larga e invisibile (provato
-  // il 16/12). Scelta di resa: l'ombra ha un bordo morbido ma riconoscibile.
   SF.uniforms.sC.value.set(-cx - SCw.x, cy - SCw.y, cz - SCw.z); SF.uniforms.sR.value = 0.6;
   SF.uniforms.occhio.value.copy(camera.position).sub(SCw);
 }
-
-// ------------------------------------------------------------------ luce e tono, come nel bozzetto
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.6, 0.25, 120 / 255);
-// il bagliore nasce dalla luce della struttura, non dalle immagini: la parete, dopo il suo ginocchio, non supera 0,74, e
-// fino a li' entra nel bagliore appena (0,15). Prima le parti chiare del film, grandi, ricevevano un velo lattiginoso che le
-// rendeva bianche e piatte, piu' chiare della sorgente (vista «presente», revisione del 17/12 notte: p90 213 -> 163)
 bloom.materialHighPassFilter.fragmentShader = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; varying vec2 vUv;
   void main(){ vec3 t = texture2D(tDiffuse, vUv).rgb;
     vec3 p = 0.15 * clamp(t - vec3(luminosityThreshold), 0.0, 0.74 - luminosityThreshold) + max(t - vec3(0.74), 0.0) * 1.3;
@@ -1097,49 +948,14 @@ composer.addPass(new ShaderPass({
     void main(){ vec3 x = texture2D(tDiffuse, vUv).rgb; vec3 k = 0.686 + 0.314 * (1.0 - exp(-(x - 0.686) / 0.314));
       gl_FragColor = vec4(mix(x, k, step(vec3(0.686), x)), 1.0); }` }));
 composer.addPass(new OutputPass());
-
-// ------------------------------------------------------------------ sovraimpressione: contatori e frase di Sinossi
-let filmOn = true, contOn = true, fraseOn = true, fraseCentro = true;   // la frase parte al centro (l'autore, 17/12 notte)
+let filmOn = true, contOn = true, fraseOn = true, fraseCentro = true;
 const sinC = document.createElement('canvas'); sinC.width = 1024; sinC.height = 54;
 const sx = sinC.getContext('2d');
-// la frase di Sinossi. L'autore, 17/12, dopo le prove di colore: «togli per il testo qualunque scelta cromatica.
-// riportalo bianco»; e tre tasti al posto di «film e frase»: la frase al centro, la frase accesa o spenta, il film
-// separato dalla frase. La frase e' bianca; sta su un suo strato a fusione normale (non piu' in «schiarire» sopra la
-// scena, che sulle parti chiare la cancellava) e un'ombra scura e morbida, senza colore, la stacca dal fondo.
-// Al centro: stessa grandezza, a meta' altezza dello schermo.
-// ------------------------------------------------------------------ i contatori, disegnati dal vivo
-// L'autore, 17/12 notte: «rendi più leggibili i contatori portandoli fino alla base (ma sempre sopra i tasti)», poi
-// «approfittiamone per aggiornare, integrare e migliorare i contatori». Prima erano le immagini di pannelli_tcs.py
-// incollate nell'atlante video a 256 x 691 px: ingranditi si sfocavano, e sulle parti chiare della parete la fusione
-// «schiarire» li sbiadiva. Ora la pagina li disegna con le stesse serie del film intero (contatori.bin, esportate da
-// esporta_contatori.py senza ricalcolo), nitidi a ogni grandezza, su uno strato a fusione normale con un velo scuro morbido,
-// senza colore e senza bordi. Ciascun pannello scende fin sopra i tasti che ha sotto (a sinistra la ghiera e i modi, a
-// destra i tasti): largo al piu' un quarto dello schermo (meno di un terzo sui piccoli), riempie l'altezza allungando i
-// grafici, non le scritte. Colori come nella v7: solo il rosso e il blu del film, la posizione fra i due segue la tinta di
-// ogni fotogramma; in blu cio' che passa (accesso, trasporto, capacita', traccia, traiettoria), in rosso cio' che resiste o
-// costa (inibizione, carico, residuo, perdita); titoli bianchi.
-// Aggiornati sulla ricomposizione estesa TCS0 v0.5 (TCS0_RICOMPOSIZIONE_ESTESA_v0_5.md, l'ultima):
-// - «C · CARICO  T · CAPACITÀ» al posto di «ρ = C/T»: C e T sono profili situati e «non esiste qui un rapporto C/T
-//   universale» (riga 82); il loro rapporto resta come numero di questo modello, senza soglia;
-// - «H · MEMORIA CONFIGURAZIONALE»: H e' «la storia che modifica le prosecuzioni» (§2.7, riga 120); la prova
-//   controfattuale lo mostra: con la traccia azzerata a f417 la prosecuzione e' uguale fino a f421 e diverge da f422;
-// - «Ω · RESIDUO» resta: un residuo relativo a un'articolazione (§2.4, riga 94), qui ai canali del modello.
-// Integrati:
-// - TENSEGRITÀ (a sinistra), dal vivo, dalla fisica della pagina. «La tensegrità interroga il modo in cui una tenuta è
-//   distribuita tra relazioni e portatori» (riga 124): le aste (portatori) e quanto ciascuna e' compressa; i cavi
-//   (relazioni) e quanti portano davvero il carico (numero effettivo, come per W); la parte del carico ridistribuita dal
-//   corpo di chi guarda e dai colpi del suono, negli ultimi 10 s. E' la struttura dell'opera, non il modello del cervello.
-// - Ψ · SINTESI DI SCALA (a destra; l'autore: «a destra c'è ancora spazio per aggiungere qualcosa di fondamentale per la
-//   TCS, forse dalle sue ultime versioni»). §3.4 e A.1: una dinamica macro autonoma esiste solo se stati con la stessa
-//   sintesi hanno, dopo l'aggiornamento, ancora la stessa sintesi; A.4: aggiungere coordinate puo' ridurre una perdita
-//   che dipende dalla grana. Ψ porta gli 82 canali di accesso al solo n_eff: in rosso quanto il passo successivo resta
-//   imprevedibile dalla sola sintesi (a parita' di ingresso), in blu quanto resta aggiungendo le quattro coordinate dello
-//   spazio degli stati. Prova empirica approssimata, calcolata in esporta_contatori.py; il resto non prova un Ω_rac.
 const CTD = lettore(CTB, CTJ.indice), Q = {};
 for (const k of Object.keys(CTJ.indice)) Q[k] = CTD(k);
 const NQ = CTJ.NF, VW = 520, PAD = 16;
 const R0c = [1, 0.65, 0.71], B0c = [0.62, 0.71, 1];
-function col7(m, sat, fam, k = 1) {                              // come colore7 di pannelli_tcs.py
+function col7(m, sat, fam, k = 1) {
   if (fam != null) m = 0.4 * m + 0.6 * fam;
   const b = [0, 1, 2].map((i) => m * R0c[i] + (1 - m) * B0c[i]), mx = Math.max(b[0], b[1], b[2]);
   const a = Math.min(0.72, Math.max(0.42, 0.42 + sat));
@@ -1153,11 +969,8 @@ const FONT = (px) => `${px}px Consolas, "Courier New", monospace`;
 const xf = (f) => (f / (NQ - 1)) * VW;
 const lim01 = (v) => Math.min(1.05, Math.max(0, v));
 const EVL = [0, 1, 2].map((e) => CTJ.eventi.filter((k) => k.l === e).sort((a, b) => a.f - b.f));
-// la parola «tu» sopra gli attacchi rivolti al tu: solo dove non si sovrappone alla precedente (prima si accavallavano)
 for (const l of EVL) { let ux = -1e9; for (const k of l) { k.scritta = k.tu && xf(k.f) - ux >= 30; if (k.scritta) ux = xf(k.f); } }
 const EVC = EVL.map((l) => { const c = new Int16Array(NQ); for (const k of l) c[k.f]++; for (let f = 1; f < NQ; f++) c[f] += c[f - 1]; return c; });
-// ISTANTI (gli istanti reali della coltura) e' gia' definito sopra, da M.ISTANTI: sono gli stessi di CTJ.istanti
-// ---- impaginazione elastica: a allunga i grafici (non le scritte) perche' il pannello arrivi fin sopra i tasti
 function impagina(j, a) {
   const P = { a, curve: [], titoli: [], basi: [] }; let y = 0;
   const tit = (t, x, yy) => P.titoli.push([t, x, yy, 30, C_BIANCO]), lab = (t, x, yy) => P.titoli.push([t, x, yy, 24, C_LAB]);
@@ -1169,7 +982,7 @@ function impagina(j, a) {
       P.curve.push({ x: 0, y: cy, w: VW, h: ch, v: (f) => Q.lang[f * 3 + e], c: FILM, lw: 3 });
       P.ling.push({ y, ty, th, cy, ch }); y = cy + ch + 20;
     });
-    P.blocchi = P.ling.map((L, e) => [['testo', 'musica', 'immagini'][e], L.y, L.cy + L.ch + 20]);   // blocchi da isolare
+    P.blocchi = P.ling.map((L, e) => [['testo', 'musica', 'immagini'][e], L.y, L.cy + L.ch + 20]);
     P.tempi = y; tit('TEMPI', 0, y + 26);
     const sh = 24 * a; P.sh = sh;
     P.righe = [0, 1, 2, 3].map((k) => y + 64 + k * (38 + sh));
@@ -1216,7 +1029,6 @@ const LAY = [impagina(0, 1), impagina(1, 1)];
 const ELAST = [0, 1].map((j) => { const h1 = impagina(j, 1).H, h2 = impagina(j, 2).H; return { H0: 2 * h1 - h2, Hs: h2 - h1 }; });
 const pTraj = (t, f) => [t.x + ((t.q[2 * f] - t.lim[0][0]) / Math.max(t.lim[1][0] - t.lim[0][0], 1e-12)) * t.w,
                          t.y + t.h - ((t.q[2 * f + 1] - t.lim[0][1]) / Math.max(t.lim[1][1] - t.lim[0][1], 1e-12)) * t.h];
-// ---- tratti incrementali: il passato non cambia, si aggiunge solo il pezzo nuovo
 function tratta(g, c, f0, f1) {
   g.lineWidth = c.lw; g.lineJoin = 'round'; g.lineCap = 'round';
   let col = null, aperto = false;
@@ -1232,7 +1044,7 @@ function tratta(g, c, f0, f1) {
   }
   if (aperto) g.stroke();
 }
-function aggiungi(j, g, f0, f1) {                                 // tutto cio' che si accumula da f0 (escluso) a f1
+function aggiungi(j, g, f0, f1) {
   const P = LAY[j];
   for (const c of P.curve) tratta(g, c, f0, f1);
   if (j === 0) {
@@ -1249,7 +1061,7 @@ function aggiungi(j, g, f0, f1) {                                 // tutto cio' 
     }
   }
 }
-function tacca(g, L, k, kk) {                                    // attacco di un linguaggio: colore del film all'attacco
+function tacca(g, L, k, kk) {
   const x = xf(k.f), hh = L.th * (0.45 + (0.45 * k.a) / 1.3), c = css(col7(k.m, k.s, null, kk));
   g.strokeStyle = c; g.lineWidth = 4; g.lineCap = 'butt'; g.beginPath(); g.moveTo(x, L.ty + L.th - hh); g.lineTo(x, L.ty + L.th); g.stroke();
   if (k.scritta) { g.fillStyle = c; g.font = FONT(18); g.fillText('tu', x + 5, L.ty + L.th - hh + 2); }
@@ -1262,7 +1074,7 @@ function statico(j, g) {
     if (i < 0) { g.font = FONT(px); g.fillText(t, x, y); continue; }
     g.font = FONT(px); const a = t.slice(0, i); g.fillText(a, x, y); let xx = x + g.measureText(a).width;
     g.font = FONT(Math.round(px * 0.62)); g.fillText(t[i + 1], xx + 1, y - px * 0.42); xx += g.measureText(t[i + 1]).width + 3;
-    g.font = FONT(px); g.fillText(t.slice(i + 2), xx, y);                // esponente vero (ℓ con Σ in alto), non «^»
+    g.font = FONT(px); g.fillText(t.slice(i + 2), xx, y);
   }
   g.strokeStyle = C_DIM; g.lineWidth = 1;
   for (const c of P.curve) { g.beginPath(); g.moveTo(c.x, c.y + c.h + 0.5); g.lineTo(c.x + c.w, c.y + c.h + 0.5); g.stroke(); }
@@ -1274,7 +1086,6 @@ function statico(j, g) {
     g.lineWidth = 1; g.beginPath(); g.moveTo(0, P.strisce[1] + P.sh / 2 + 6.5); g.lineTo(VW, P.strisce[1] + P.sh / 2 + 6.5); g.stroke();
   }
 }
-// ---- dal vivo: valori, barre, punto presente, tensegrita'
 const STORIA = new Float32Array(250); let storiaI = 0, storiaT = 0;
 function ultimo(g, c, n) {
   const v = c.v(n); if (!Number.isFinite(v)) return;
@@ -1312,7 +1123,6 @@ function vivo(j, g, n) {
     const d = Q.cfd_raw[n];
     tst(g, `differenza ${Number.isFinite(d) ? d.toFixed(3) : '—'}`, 262, P.mem + 56, 24, C_VAL); campione(g, 262, 420, P.mem + 66, cb, true);
     tst(g, Q.res_raw[n].toFixed(2), 262, P.om + 26, 26, C_VAL);
-    // oltre 1 i vicini divergono piu' della media dei passi: la sintesi non dice nulla, come a 1 (la curva e' tagliata li')
     const pcs = (x) => x > 1 ? '>100%' : `${(100 * x).toFixed(0)}%`;
     tst(g, `n_eff ${pcs(Q.psi1[n])}`, 0, P.psi + 56, 24, C_VAL); campione(g, 0, 150, P.psi + 66, cr);
     tst(g, `+ P1:4 ${pcs(Q.psi4[n])}`, 262, P.psi + 56, 24, C_VAL); campione(g, 262, 450, P.psi + 66, cb);
@@ -1325,7 +1135,7 @@ function tensegrita(g, T, n) {
   let car = 0; for (let i = 0; i < 10; i++) if (comp[i] >= 0.5) car++;
   tst(g, `${car}/10 caricate`, 230, T.l1, 24, C_VAL);
   const bw = VW / 10;
-  for (let i = 0; i < 10; i++) {                                 // compressione di ciascuna asta (11,8 la massima del calcolo)
+  for (let i = 0; i < 10; i++) {
     const h = Math.min(1, comp[i] / 12) * T.h1, x0 = i * bw + bw * 0.22;
     if (comp[i] >= 0.5) { g.fillStyle = cr; g.fillRect(x0, T.b1 - h, bw * 0.56, h); }
     else { g.strokeStyle = C_DIM; g.lineWidth = 1.5; g.strokeRect(x0 + 0.75, T.b1 - 5.25, bw * 0.56 - 1.5, 4.5); }
@@ -1336,7 +1146,7 @@ function tensegrita(g, T, n) {
   for (let m = 0; m < 10 + NC; m++) { dif += Math.abs(fVivo[m] - fBase[m]); base += Math.abs(fBase[m]); }
   tst(g, `n_eff ${Math.exp(E).toFixed(0)} / ${NC}`, 230, T.l2, 24, C_VAL);
   g.fillStyle = cb; const cw = VW / NC;
-  for (let c = 0; c < NC; c++) {                                 // tensione di ciascun cavo (radice: poche tirano molto)
+  for (let c = 0; c < NC; c++) {
     const h = Math.sqrt(Math.min(1, Math.max(0, fVivo[10 + c]) / 28)) * T.h2; g.fillRect(c * cw, T.b2 - h, cw * 0.6, h);
   }
   g.strokeStyle = C_DIM; g.lineWidth = 1; g.beginPath(); g.moveTo(0, T.b2 + 0.5); g.lineTo(VW, T.b2 + 0.5); g.stroke();
@@ -1347,21 +1157,15 @@ function tensegrita(g, T, n) {
   let mx = 0.1; for (let i = 0; i < STORIA.length; i++) mx = Math.max(mx, STORIA[i]);
   const y0 = T.y3, h = T.h3;
   g.strokeStyle = C_DIM; g.beginPath(); g.moveTo(0, y0 + h + 0.5); g.lineTo(VW, y0 + h + 0.5); g.stroke();
-  g.fillStyle = cb; g.beginPath(); g.moveTo(0, y0 + h);              // area piena: a riposo non resta una riga chiara
+  g.fillStyle = cb; g.beginPath(); g.moveTo(0, y0 + h);
   for (let i = 0; i < STORIA.length; i++) {
     const v = STORIA[(storiaI + i) % STORIA.length]; g.lineTo((i / (STORIA.length - 1)) * VW, y0 + h - (v / mx) * h);
   }
   g.lineTo(VW, y0 + h); g.closePath(); g.fill();
 }
-// ---- composizione: velo, pannelli (memoria dei tratti + parte viva), frase
 const frase = document.getElementById('frase'), fx = frase.getContext('2d'), guidaEl = document.getElementById('guida'), tastiEl = document.getElementById('tasti');
 const PANC = [0, 1].map(() => ({ cv: document.createElement('canvas'), s: 0, a: 0, n: -1 }));
 const veloC = document.createElement('canvas'); let veloK = '';
-// la frase sulla scheda grafica (17/12 notte). Prima la pagina la rileggeva dal video sul processore a ogni fotogramma
-// (12-15 ms ciascuna): con la frase accesa scendeva a 19-26 quadri al secondo, spenta a 60, e abbassava la risoluzione
-// credendo lenta la scena. Ora la disegna uno shader dalla tessitura del video che la scena ha gia': le lettere bianche
-// con la loro trasparenza ((m - 22) * 1,6 su 255: prima 1,3, e le righe che nel film sono grigie, ~160, restavano grigie) e la stessa ombra scura e morbida, senza colore (sfocatura
-// gaussiana di raggio bl, due passate a 0,9).
 let frN = -2;
 const frScene = new THREE.Scene(), frCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const frU = { atl: { value: atl }, rA: { value: V4(M.REG.sinA) }, rB: { value: V4(M.REG.sinB) }, box: { value: new THREE.Vector4() },
@@ -1389,7 +1193,7 @@ const frMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMat
     }`,
 }));
 frMesh.frustumCulled = false; frScene.add(frMesh);
-function pannello(j, s, a, n) {                                  // la memoria dei tratti di un pannello, fino a n
+function pannello(j, s, a, n) {
   const p = PANC[j], g = p.cv.getContext('2d');
   if (p.s !== s || p.a !== a || n < p.n) {
     if (p.a !== a) LAY[j] = impagina(j, a);
@@ -1404,14 +1208,12 @@ function sovra(forza) {
   fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, 0, W, H);
   const gb = guidaEl.getBoundingClientRect(), tb = tastiEl.getBoundingClientRect(), dpr = W / innerWidth;
   const basso = gb.height ? Math.max(110, innerHeight - gb.top + 14) : 110;
-  const k = Math.min(H / 1080, (W / 1920) * 1.25, (H - (basso * W) / innerWidth) / 960);   // misura della frase
+  const k = Math.min(H / 1080, (W / 1920) * 1.25, (H - (basso * W) / innerWidth) / 960);
   const larg = [0, 0]; zone = []; rettiCss = []; let fondoP = 0;
   if (contOn) {
     const mg = 12 * dpr, cima = fraseOn && !fraseCentro ? Math.max(mg, 60 * k) : mg, quota = innerWidth < 900 ? 0.3 : 0.25;
     const fondo = [(gb.height ? gb.top : innerHeight - 110) * dpr - mg, (tb.height ? tb.top : innerHeight - 60) * dpr - mg];
     let rett = [0, 1].map((j) => {
-      // larghezza al piu' quota dello schermo; i grafici si allungano (a fino a 2,4) o si accorciano (fino a 0,45)
-      // perche' il pannello occupi l'altezza disponibile; le scritte restano della stessa misura
       const hAv = fondo[j] - cima, sw = (W * quota) / (VW + 2 * PAD), E = ELAST[j];
       let a = (hAv / sw - 2 * PAD - E.H0) / E.Hs;
       a = Math.round(Math.min(2.4, Math.max(0.45, a)) * 50) / 50;
@@ -1419,20 +1221,16 @@ function sovra(forza) {
       const s = Math.max(0.05, Math.min(sw, hAv / (E.H0 + a * E.Hs + 2 * PAD)));
       return { j, X: j === 0 ? mg - PAD * s * 0.5 : W - mg - (VW + 2 * PAD) * s + PAD * s * 0.5, s, a, y0: -PAD, y1: LAY[j].H + PAD, hAv };
     });
-    // un contatore isolato (proposta di Codex accolta dall'autore, 17/12 notte: «conservare tutti i contatori, ma permettere
-    // di isolarne uno», e la leggibilita' sul telefono): resta il solo blocco toccato, ingrandito quanto consentono l'altezza
-    // e al piu' due quinti della larghezza (la meta' sugli schermi piccoli, dove i pannelli interi si leggono a fatica);
-    // l'altro pannello si spegne. Un secondo tocco, o Esc, li riporta tutti.
     const bi = isola && LAY[isola.j].blocchi.find((q) => q[0] === isola.key);
     if (bi) {
       const r = rett[isola.j], qI = innerWidth < 900 ? 0.5 : 0.4;
       const s = Math.max(r.s, Math.min((W * qI) / (VW + 2 * PAD), r.hAv / (bi[2] - bi[1] + 2 * PAD), 2.8 * r.s));
-      rett = [{ j: r.j, X: r.j === 0 ? mg - PAD * s * 0.5 : W - mg - (VW + 2 * PAD) * s + PAD * s * 0.5, s, a: r.a, y0: bi[1] - PAD, y1: bi[2] - 4, k: bi[0] }];   // -4: non il titolo che segue
+      rett = [{ j: r.j, X: r.j === 0 ? mg - PAD * s * 0.5 : W - mg - (VW + 2 * PAD) * s + PAD * s * 0.5, s, a: r.a, y0: bi[1] - PAD, y1: bi[2] - 4, k: bi[0] }];
     }
     const chiave = `${W}x${H}|${Math.round(cima)}|` + rett.map((q) => `${Math.round(q.X)},${q.s.toFixed(4)},${q.a},${q.y0},${q.y1}`).join('|');
-    if (chiave !== veloK) {                                      // il velo si ridisegna solo se cambiano le misure
+    if (chiave !== veloK) {
       veloK = chiave; veloC.width = W; veloC.height = H; const vx = veloC.getContext('2d'), F = 1e5;
-      vx.shadowColor = 'rgba(0, 0, 0, 0.7)'; vx.shadowBlur = 30 * dpr; vx.shadowOffsetX = F;   // solo l'ombra, sfumata
+      vx.shadowColor = 'rgba(0, 0, 0, 0.7)'; vx.shadowBlur = 30 * dpr; vx.shadowOffsetX = F;
       for (const q of rett) vx.fillRect(q.X - F + 6 * q.s, cima + 6 * q.s, (VW + 2 * PAD - 12) * q.s, (q.y1 - q.y0 - 12) * q.s);
     }
     fx.drawImage(veloC, 0, 0);
@@ -1448,13 +1246,9 @@ function sovra(forza) {
       else for (const b of LAY[q.j].blocchi) zone.push({ j: q.j, key: b[0], r: [X / dpr, (Y + (b[1] + PAD) * q.s) / dpr, (X + c.width) / dpr, (Y + (b[2] + PAD) * q.s) / dpr] });
     }
   }
-  // con la pagina di testo aperta la frase non passa sotto le righe da leggere
   if (!fraseOn || video.readyState < 2 || paginaEl.classList.contains('aperto')) return;
-  // al centro la frase sta fra i due pannelli: stessa grandezza per tutte le righe, ridotta (al piu' del 40%) quanto serve
-  // perche' la riga piu' lunga (FRMAX, ~673 px) non copra i contatori. Si centra il solo testo.
   const ex = FRX[Math.min(n, FRX.length - 1)]; if (!ex || ex[1] <= ex[0]) return;
-  const spazio = W - 2 * Math.max(larg[0], larg[1]) - 48 * dpr;    // e un po' d'aria fra frase e pannelli
-  // si riduce solo se i pannelli scendono fino all'altezza della frase (un contatore isolato resta in alto e non la tocca)
+  const spazio = W - 2 * Math.max(larg[0], larg[1]) - 48 * dpr;
   const sc = fraseCentro && contOn && fondoP > (H - 54 * 1.5 * k) / 2 - 8 * dpr ? Math.min(1.5 * k, Math.max(0.9 * k, spazio / FRMAX)) : 1.5 * k;
   const x0 = Math.max(0, ex[0] - 4), w = Math.min(1024, ex[1] + 4) - x0, bl = Math.max(4, 9 * k), mg = Math.ceil(bl * 2.5);
   const X = Math.round((W - w * sc) / 2), Y = Math.round(fraseCentro ? (H - 54 * sc) / 2 : 14 * k);
@@ -1462,33 +1256,6 @@ function sovra(forza) {
   frU.x0.value = x0; frU.w.value = w; frU.sc.value = sc; frU.bl.value = bl; frU.mg.value = mg / sc;
   const ac = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(null); renderer.render(frScene, frCam); renderer.autoClear = ac;
 }
-
-// ------------------------------------------------------------------ navigazione: volo libero, con «segui il film»
-// L'autore, 17/12: «una navigazione ancora più facile, intuitiva»; poi, sul giro attorno a un perno: «così non ci si
-// può spostare più in verticale ... devi rendere la navigazione molto più figa», tenendo il tasto «segui il film».
-// - Si vola liberamente in tutte le direzioni. Trascinare guarda (si afferra la stanza); W A S D o le frecce portano
-//   avanti, indietro e di lato (avanti va dove si guarda, anche in alto o in basso); E e Q, o Pagina su e giu', salgono
-//   e scendono in verticale; la rotella o due dita che si allargano avanzano; il tasto destro o due dita che si
-//   spostano insieme fanno scivolare di lato, in alto e in basso.
-// - Tenendo premuto un tasto di moto si accelera: da 3,4 a circa 8,5 in 1,6 s (sul telefono non c'e' il Maiuscolo).
-// - Doppio clic o doppio tocco su un'asta o sulla parete: si vola li' con una curva, guardando il punto.
-// - «Segui il film», acceso all'ingresso: lo sguardo tiene davanti il presente (la copia piu' vicina quando si sdoppia)
-//   e ci si puo' muovere lo stesso; trascinare per guardare lo spegne, l'occhio lo riaccende; la casa riporta alla
-//   vista d'ingresso (la struttura in mezzo, il presente dietro).
-// Resa, scelte dichiarate: la velocita' allarga un poco il campo visivo (60 -> 70 gradi); gli spostamenti laterali e le
-// curve in moto inclinano lo sguardo di pochi gradi, come in volo; da fermi si galleggia appena (pochi centimetri della
-// stanza, periodi di 9, 11 e 13 s), cosi' la parallasse fa leggere la profondita' della struttura anche senza muoversi.
-// Sguardo, passo e inclinazione inseguono il comando con molle smorzate; vicino alla parete si scivola lungo di essa.
-// Poi (17/12 notte): «la navigazione continua a non funzionare. più creatività ... i movimenti possibili devono essere
-// quelli e anche di più ma serve un'interfaccia più bella». Al posto dei tasti da tenere premuti:
-// - la ghiera: un disco da trascinare; il pomo si sposta, un filo di luce lo lega al centro, e si vola in quella
-//   direzione (su = avanti, giu' = indietro, lati = di lato), tanto piu' veloci quanto piu' lontano dal centro; lasciato,
-//   il pomo torna al centro; accanto, una barra da trascinare in su o in giu' per salire e scendere;
-// - sei modi: segui il film; giro (si gira da soli attorno alla struttura, guardandola, salendo e scendendo piano; la
-//   rotella o due dita stringono e allargano il giro); verso il presente (si vola davanti all'immagine sulla parete);
-//   dentro (nel cuore della struttura, col film davanti); voltati (mezzo giro dello sguardo); torna all'inizio.
-// - quando nulla si muove per 4 s i tasti si attenuano, e tornano al primo gesto.
-// molla a smorzamento critico (forma stabile per ogni passo di tempo): insegue il bersaglio con velocita' continua
 function molla(x, bersaglio, v, tau, dt) {
   const w = 2 / tau, a = w * dt, e = 1 / (1 + a + 0.48 * a * a + 0.235 * a * a * a), d = x - bersaglio, q = (v + w * d) * dt;
   return [bersaglio + (d + q) * e, (v - w * q) * e];
@@ -1498,7 +1265,6 @@ const nav = { yaw: 0, pitch: 0, yawT: 0, pitchT: 0, vY: 0, vP: 0, wY: 0, wP: 0, 
               tasti: new Set(), tTenuto: 0, quiete: 0, segui: true, copia: 0, volo: null, prima: new THREE.Vector3(), vVolo: 0,
               leva: { x: 0, y: 0 }, quota: 0, giro: null, mouseVolo: false };
 const PMAX = 1.5, LIM = SR - 0.7, MORBIDO = SR - 2.4, FOV0 = 60, PASSO = 3.4, D_CENTRO = 7.5;
-// centro della struttura: media delle estremita' delle aste su tutto il film (coordinate del calcolo -> mondo)
 const CENTRO = (() => {
   let x = 0, y = 0, z = 0;
   for (let n = 0; n < NF; n++) for (let e = 0; e < 20; e++) { const o = (n * NN + e) * 3; x += NODI[o]; y += NODI[o + 1]; z += NODI[o + 2]; }
@@ -1507,23 +1273,20 @@ const CENTRO = (() => {
 const _f = new THREE.Vector3(), _g = new THREE.Vector3(), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(),
       _r = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3(), SU = new THREE.Vector3(0, 1, 0);
 const clampP = (p) => THREE.MathUtils.clamp(p, -PMAX, PMAX);
-const angolo = (a) => Math.atan2(Math.sin(a), Math.cos(a));                    // in (-pi, pi]
+const angolo = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const liscio = (x) => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const avanti = (yaw, pitch, out) => out.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 const destra = (yaw, out) => out.set(Math.cos(yaw), 0, -Math.sin(yaw));
 const yawDi = (d) => Math.atan2(-d.x, -d.z), pitchDi = (d) => clampP(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
 function tieniDentro(v, r = LIM) { _o.copy(v).sub(SCw); if (_o.length() > r) v.copy(SCw).addScaledVector(_o.normalize(), r); return v; }
 function fermo() { nav.vel.set(0, 0, 0); nav.acc.set(0, 0, 0); nav.sposta.set(0, 0, 0); nav.spinta = 0; nav.vY = nav.vP = nav.wY = nav.wP = 0; }
-// camera in da, sguardo verso a
 function guarda(da, a) {
   const d = _g.copy(a).sub(da).normalize();
   nav.yaw = nav.yawT = yawDi(d); nav.pitch = nav.pitchT = pitchDi(d);
   nav.pos.copy(da); tieniDentro(nav.pos); nav.prima.copy(nav.pos); fermo(); nav.volo = null;
 }
-// vista d'ingresso: dal centro della struttura, all'indietro rispetto al presente (che all'inizio e' al polo nord)
 function puntoIngresso(dirPresente) { return tieniDentro(CENTRO.clone().addScaledVector(dirPresente, -D_CENTRO), LIM - 0.4); }
 { const d0 = _a.set(0, SR, 0).add(SCw).sub(CENTRO).normalize(); guarda(puntoIngresso(d0), CENTRO); }
-// volo verso P1 guardando X: curva di Bezier (il punto di controllo e' spostato di lato e in alto), lo sguardo arriva prima
 function viaggio(P1, X) {
   const P0 = nav.pos.clone(); P1 = tieniDentro(P1.clone(), LIM - 0.2);
   const fw = _g.copy(X).sub(P1).normalize(), L = P0.distanceTo(P1);
@@ -1533,55 +1296,50 @@ function viaggio(P1, X) {
                Y0: nav.yaw, Pi0: nav.pitch, Y1: nav.yaw + angolo(yawDi(fw) - nav.yaw), Pi1: pitchDi(fw) };
   fermo();
 }
-function interrompi() {                                           // un gesto durante un volo: si resta dove si e'
+function interrompi() {
   if (!nav.volo) return;
   nav.volo = null; nav.yawT = nav.yaw; nav.pitchT = nav.pitch; fermo();
 }
 const bSegui = document.getElementById('segui'), bGiro = document.getElementById('giro');
 function smettiGiro() { if (!nav.giro) return; nav.giro = null; bGiro.classList.remove('attivo'); nav.yawT = nav.yaw; nav.pitchT = nav.pitch; }
 function segui(si) { nav.segui = si; bSegui.classList.toggle('attivo', si); if (si) smettiGiro(); }
-function avviaGiro() {                                            // giro attorno alla struttura, dal punto in cui si e'
+function avviaGiro() {
   interrompi(); segui(false);
   const d = _g.copy(nav.pos).sub(CENTRO);
   nav.giro = { ang: Math.atan2(d.x, d.z), r: THREE.MathUtils.clamp(Math.hypot(d.x, d.z), 3.2, 7.5), h: THREE.MathUtils.clamp(d.y, -2.5, 2.5), t: 0 };
   nav.vel.set(0, 0, 0); nav.acc.set(0, 0, 0); bGiro.classList.add('attivo');
 }
-// direzione (dal punto p) dell'immagine del presente piu' vicina allo sguardo
 function versoPresente(p, out) {
   const fT = avanti(nav.yaw, nav.pitch, _s);
   const dA = _a.copy(cA).multiplyScalar(SR).add(SCw).sub(p).normalize(), dB = _b.copy(cB).multiplyScalar(SR).add(SCw).sub(p).normalize();
   return out.copy(fT.dot(dB) > fT.dot(dA) + 0.02 ? cB : cA).normalize();
 }
-function torna() {                                                // alla vista d'ingresso, col film davanti
+function torna() {
   smettiGiro(); segui(true);
   const d = _a.copy(nav.copia ? cB : cA).multiplyScalar(SR).add(SCw).sub(CENTRO).normalize();
   viaggio(puntoIngresso(d), CENTRO);
 }
-function alPresente() {                                           // davanti all'immagine del presente, sulla parete
+function alPresente() {
   smettiGiro(); segui(true);
   const u = versoPresente(nav.pos, new THREE.Vector3());
   viaggio(SCw.clone().addScaledVector(u, SR - 3.4), SCw.clone().addScaledVector(u, SR));
 }
-function dentro() {                                               // nel cuore della struttura, col film davanti
+function dentro() {
   smettiGiro(); segui(true);
   const d = versoPresente(CENTRO, new THREE.Vector3()).multiplyScalar(SR).add(SCw).sub(CENTRO).normalize();
   viaggio(CENTRO.clone().addScaledVector(d, -0.7), CENTRO.clone().addScaledVector(d, 5));
 }
 function voltati() {
-  // con la struttura davanti: le si danno le spalle, lungo la linea che va dal suo nucleo attraverso chi guarda, dove
-  // cade la sua ombra (17/12 notte; prima il mezzo giro all'orizzonte la lasciava quasi sempre fuori campo). Altrimenti
-  // mezzo giro dello sguardo, all'orizzonte
   smettiGiro(); segui(false);
   const fw = avanti(nav.yaw, nav.pitch, _f), d = _g.copy(SF.uniforms.occhio.value).sub(SF.uniforms.sC.value);
   if (d.length() > 0.9 && fw.dot(d) < 0) { viaggio(nav.pos.clone(), nav.pos.clone().add(d.normalize())); return; }
   viaggio(nav.pos.clone(), nav.pos.clone().add(_g.set(-fw.x, 0, -fw.z).normalize()));
 }
-function scivola(dx, dy) {                                        // il tasto destro o due dita: si afferra e si sposta
+function scivola(dx, dy) {
   smettiGiro();
   const s = 12 / innerHeight, fw = avanti(nav.yaw, nav.pitch, _f), rg = destra(nav.yaw, _r), up = _s.crossVectors(rg, fw);
   nav.sposta.addScaledVector(rg, -dx * s).addScaledVector(up, dy * s);
 }
-// doppio clic: il punto piu' vicino lungo il raggio fra le dieci aste e la parete
 const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _A = new THREE.Vector3(), _B = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3();
 function vaiA(x, y) {
   _ray.setFromCamera(_ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
@@ -1607,16 +1365,12 @@ let prec = null, tocco = null, ultimoTocco = null;
 const centro = () => { const p = [...puntatori.values()]; return p.length < 2 ? null :
   { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2, d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) }; };
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
-// volo col mouse (l'autore, 17/12 notte: «tra i tasti di navigazione metti anche quello che permetta a uno di spostarsi
-// col mouse»): col tasto acceso si preme e si trascina nella direzione in cui si vuole andare (su = avanti, giu' =
-// indietro, lati = di lato), tanto piu' veloci quanto piu' ci si allontana dal punto premuto; un filo di luce va dal
-// punto premuto al puntatore; la rotella sale e scende; il tasto destro guarda. Vale anche per un dito.
 const bMouse = document.getElementById('mouse'), scia = document.getElementById('scia'), sciaL = scia.querySelector('line'), sciaC = scia.querySelector('circle');
-function guardaDi(dx, dy) {                                       // guardare: si afferra la stanza
+function guardaDi(dx, dy) {
   const k = 3.1 * (FOV0 * Math.PI / 180) / innerHeight, aY = dx * k, aP = dy * k;
   smettiGiro(); nav.yawT += aY; nav.pitchT = clampP(nav.pitchT + aP); if (nav.segui) segui(false);
   const ora = performance.now(), dtm = Math.max(8, ora - nav.tMossa) / 1000; nav.tMossa = ora;
-  nav.wY = 0.6 * nav.wY + 0.4 * aY / dtm; nav.wP = 0.6 * nav.wP + 0.4 * aP / dtm;   // velocita' per l'inerzia
+  nav.wY = 0.6 * nav.wY + 0.4 * aY / dtm; nav.wP = 0.6 * nav.wP + 0.4 * aP / dtm;
 }
 function volaDi(p, x, y) {
   const R = Math.min(innerWidth, innerHeight) * 0.2;
@@ -1642,15 +1396,14 @@ cv.addEventListener('pointermove', (e) => {
   if (puntatori.size === 1) {
     const sinistro = p.b === 0 && !p.sh;
     if (p.vola) volaDi(p, e.clientX, e.clientY);
-    else if (sinistro || nav.mouseVolo) { if (tocco && tocco.mosso < 4) return; guardaDi(dx, dy); }   // un tocco fermo non sposta lo sguardo
-    else scivola(dx, dy);                                         // tasto destro o centrale, o Maiuscolo
-  } else {                                                        // due dita: spostarle insieme sposta, allargarle avanza
+    else if (sinistro || nav.mouseVolo) { if (tocco && tocco.mosso < 4) return; guardaDi(dx, dy); }
+    else scivola(dx, dy);
+  } else {
     const c = centro(); if (!c || !prec) { prec = c; return; }
     scivola(c.x - prec.x, c.y - prec.y); nav.spinta += (c.d - prec.d) * 0.035;
     nav.wY = nav.wP = 0; prec = c;
   }
 });
-// un tocco su un contatore lo isola; un secondo tocco li riporta tutti (sopra i contatori il puntatore diventa una mano)
 const zonaA = (x, y) => zone.find((z) => x >= z.r[0] && x <= z.r[2] && y >= z.r[1] && y <= z.r[3]);
 function toccaContatore(x, y) {
   const z = zonaA(x, y); if (!z) return false;
@@ -1661,7 +1414,7 @@ const fine = (e) => {
   const p = puntatori.get(e.pointerId);
   if (p && p.vola) { nav.leva.x = nav.leva.y = 0; scia.style.display = 'none'; }
   puntatori.delete(e.pointerId); prec = centro();
-  if (performance.now() - nav.tMossa > 70) nav.wY = nav.wP = 0;        // fermo prima di lasciare: nessuna inerzia
+  if (performance.now() - nav.tMossa > 70) nav.wY = nav.wP = 0;
   const ora = performance.now();
   if (tocco && puntatori.size === 0 && e.type === 'pointerup' && tocco.mosso < 10 && ora - tocco.t < 350) {
     if (toccaContatore(e.clientX, e.clientY)) ultimoTocco = null;
@@ -1674,8 +1427,8 @@ const fine = (e) => {
 cv.addEventListener('pointerup', fine); cv.addEventListener('pointercancel', fine);
 cv.addEventListener('wheel', (e) => {
   e.preventDefault(); interrompi(); nav.quiete = 0;
-  const q = THREE.MathUtils.clamp(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY, -240, 240);   // righe -> pixel
-  if (nav.mouseVolo && !nav.giro) { smettiGiro(); nav.sposta.addScaledVector(SU, -q * 0.008); }  // col volo col mouse: sale e scende
+  const q = THREE.MathUtils.clamp(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY, -240, 240);
+  if (nav.mouseVolo && !nav.giro) { smettiGiro(); nav.sposta.addScaledVector(SU, -q * 0.008); }
   else nav.spinta += -q * 0.008;
 }, { passive: false });
 const testo = document.getElementById('testo');
@@ -1693,8 +1446,6 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => nav.tasti.delete(e.code));
 addEventListener('blur', () => nav.tasti.clear());
-// la ghiera (volo) e la barra (quota): si trascina il pomo; la risposta e' morbida vicino al centro (zona morta 12%,
-// poi potenza 1,4), piena al bordo
 function leva(el, scrivi) {
   const pomo = el.querySelector('.pomo'), filo = el.querySelector('.filo'), soloY = el.id === 'quota';
   let id = null, c = null;
@@ -1714,7 +1465,7 @@ function leva(el, scrivi) {
   };
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault(); e.stopPropagation(); if (id !== null) return;
-    interrompi(); smettiGiro(); id = e.pointerId; try { el.setPointerCapture(id); } catch (_) { /* vale lo stesso */ }
+    interrompi(); smettiGiro(); id = e.pointerId; try { el.setPointerCapture(id); } catch (_) {   }
     const b = el.getBoundingClientRect(); c = { x: b.left + b.width / 2, y: b.top + b.height / 2 }; el.classList.add('attiva'); muovi(e);
   });
   el.addEventListener('pointermove', (e) => { if (e.pointerId === id) muovi(e); });
@@ -1729,33 +1480,23 @@ modo('mouse', () => { nav.mouseVolo = !nav.mouseVolo; bMouse.classList.toggle('a
 modo('giro', () => { if (nav.giro) smettiGiro(); else avviaGiro(); });
 modo('presente', alPresente); modo('dentro', dentro); modo('voltati', voltati); modo('centro', torna);
 segui(true);
-// i tasti si attenuano dopo 4 s senza gesti e tornano al primo movimento
 const quieti = [document.getElementById('guida'), document.getElementById('tasti')];
 let tGesto = performance.now();
 const sveglia = () => { tGesto = performance.now(); for (const q of quieti) q.classList.remove('quieto'); };
 for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, sveglia, { passive: true });
 setInterval(() => { if (performance.now() - tGesto > 4000 && !aperto()) for (const q of quieti) if (!q.querySelector('.richiama')) q.classList.add('quieto'); }, 500);
-// «segui il film» riparte da solo (l'autore, 17/12 notte: «fai partire in automatico anche quello del segui filmato»):
-// all'ingresso e' acceso; se un gesto lo ha spento (guardarsi intorno, il doppio clic), torna dopo 12 s senza gesti.
-// Non torna se lo si e' spento col suo tasto, ne' durante il giro.
 setInterval(() => {
   if (!nav.segui && !nav.seguiTolto && !nav.giro && !nav.volo && !puntatori.size && !nav.tasti.size && !aperto()
       && performance.now() - tGesto > 12000) segui(true);
 }, 500);
-// l'ombra di chi guarda (proposta di Codex accolta dall'autore, 17/12 notte: «farei in modo che lo spettatore abbia
-// occasione di scoprire spontaneamente, voltandosi, la propria assenza ancora presente»). L'ombra cade sulla parete dalla
-// parte opposta alla struttura, quasi sempre alle spalle di chi la guarda. Nessuna scritta: quando e' netta e alle
-// spalle, e chi guarda sta fermo da cinque secondi, il tasto «voltati» respira piano tre volte; al piu' una volta al minuto.
-// L'ombra si vede solo dove la parete e' illuminata (con la parete scura, all'ingresso cade quasi sempre sul nero: provato
-// il 17/12 notte): il richiamo scatta solo quando cade su una delle immagini, di solito l'altra bobina, alle spalle.
 const bVolt = document.getElementById('voltati'), _oD = new THREE.Vector3(), _oF = new THREE.Vector3(), _oW = new THREE.Vector3(), _oR = new THREE.Vector3();
 let ultimoRichiamo = performance.now();
-function suCopia(w, c, up, kx, ky, e) {                           // w dentro l'immagine di centro c (come copia() nello shader)
+function suCopia(w, c, up, kx, ky, e) {
   const z = w.dot(c); if (z <= 0.05) return false;
   _oR.copy(c).cross(up); const sx = Math.abs(w.dot(_oR) / z / kx), sy = Math.abs(w.dot(up) / z / ky);
   return Math.pow(sx ** e + sy ** e, 1 / e) < (e === 4 ? 0.8 : 1.0);
 }
-function ombraAlleSpalle() {                                      // stessa geometria dello shader (ombra), al centro dell'ombra
+function ombraAlleSpalle() {
   const sc = SF.uniforms.sC.value, oc = SF.uniforms.occhio.value, Uf = SF.uniforms;
   _oD.copy(oc).sub(sc); const dist = _oD.length(); if (dist < 0.9) return 0; _oD.multiplyScalar(1 / dist);
   const b = oc.dot(_oD), t = -b + Math.sqrt(Math.max(0, b * b - (oc.lengthSq() - SR * SR)));
@@ -1778,9 +1519,9 @@ setInterval(() => {
 const premuto = (lista) => lista.some((k) => nav.tasti.has(k));
 function vola(dt) {
   const ora = performance.now();
-  if (nav.volo) {                                                 // volo: curva e sguardo interpolati
+  if (nav.volo) {
     const v = nav.volo, u = Math.min(1, (ora - v.t0) / v.dur), e = u * u * (3 - 2 * u);
-    const g = 1 - Math.pow(1 - Math.min(1, u * 1.4), 3);          // lo sguardo arriva prima del corpo
+    const g = 1 - Math.pow(1 - Math.min(1, u * 1.4), 3);
     const a = (1 - e) * (1 - e), b = 2 * (1 - e) * e, c = e * e;
     nav.pos.set(a * v.P0.x + b * v.M.x + c * v.P1.x, a * v.P0.y + b * v.M.y + c * v.P1.y, a * v.P0.z + b * v.M.z + c * v.P1.z);
     nav.yaw = nav.yawT = v.Y0 + (v.Y1 - v.Y0) * g; nav.pitch = nav.pitchT = v.Pi0 + (v.Pi1 - v.Pi0) * g;
@@ -1788,7 +1529,6 @@ function vola(dt) {
     nav.quiete = 0;
   } else {
     const t = nav.tasti;
-    // tastiera, ghiera e barra si sommano (la ghiera e la barra danno valori intermedi: si va piano o forte)
     const f = (premuto(AVANTI) ? 1 : 0) - (premuto(INDIETRO) ? 1 : 0) + nav.leva.y,
           l = (premuto(DESTRA) ? 1 : 0) - (premuto(SINISTRA) ? 1 : 0) + nav.leva.x,
           h = (premuto(SALI) ? 1 : 0) - (premuto(SCENDI) ? 1 : 0) + nav.quota;
@@ -1801,30 +1541,28 @@ function vola(dt) {
     _v.set(0, 0, 0).addScaledVector(fw, f).addScaledVector(rg, l).addScaledVector(SU, h);
     const mag = _v.length(); if (mag > 1) _v.multiplyScalar(1 / mag);
     _v.multiplyScalar(PASSO * corsa);
-    if (dt > 0) { const tau = muove ? 0.16 : 0.3;                 // parte in ~0,3 s, plana ~0,6 s dopo il rilascio
+    if (dt > 0) { const tau = muove ? 0.16 : 0.3;
       for (const c of ['x', 'y', 'z']) [nav.vel[c], nav.acc[c]] = molla(nav.vel[c], _v[c], nav.acc[c], tau, dt); }
-    if (nav.giro) {                                               // giro: attorno alla struttura, guardandola
+    if (nav.giro) {
       const G = nav.giro; G.t += dt; G.ang += dt * 0.17;
-      if (nav.spinta) { G.r = THREE.MathUtils.clamp(G.r - nav.spinta, 2.2, 8.2); nav.spinta = 0; }   // rotella: giro piu' stretto o largo
+      if (nav.spinta) { G.r = THREE.MathUtils.clamp(G.r - nav.spinta, 2.2, 8.2); nav.spinta = 0; }
       nav.sposta.set(0, 0, 0);
       const T = _o.set(CENTRO.x + Math.sin(G.ang) * G.r, CENTRO.y + G.h + Math.sin(G.t * 0.23) * 1.2, CENTRO.z + Math.cos(G.ang) * G.r);
       tieniDentro(T, LIM - 0.3); nav.pos.lerp(T, 1 - Math.exp(-dt / 0.9));
       const d = _a.copy(CENTRO).sub(nav.pos).normalize();
       nav.yawT = nav.yaw + angolo(yawDi(d) - nav.yaw); nav.pitchT = pitchDi(d); nav.quiete = 0;
     } else {
-      // vicino alla parete la componente verso di essa si smorza: si scivola lungo la sfera
       const r = _g.copy(nav.pos).sub(SCw), L = r.length();
       if (L > MORBIDO) { const nr = r.normalize(), vn = nav.vel.dot(nr);
         if (vn > 0) nav.vel.addScaledVector(nr, -vn * Math.min(1, (L - MORBIDO) / (LIM - MORBIDO))); }
       nav.pos.addScaledVector(nav.vel, dt);
-      if (nav.spinta) {                                           // rotella e due dita: avanti/indietro, smorzato
+      if (nav.spinta) {
         const q = nav.spinta * (1 - Math.exp(-dt * 8)); nav.pos.addScaledVector(fw, q); nav.spinta -= q;
         if (Math.abs(nav.spinta) < 1e-4) nav.spinta = 0;
       }
       if (nav.sposta.lengthSq() > 1e-10) { const q = 1 - Math.exp(-dt * 12); nav.pos.addScaledVector(nav.sposta, q); nav.sposta.multiplyScalar(1 - q); }
     }
     tieniDentro(nav.pos);
-    // segui il film: il presente davanti (la copia piu' vicina allo sguardo, con isteresi), al piu' ~40 gradi al secondo
     if (nav.segui && filmOn && dt > 0) {
       const dA = _a.copy(cA).multiplyScalar(SR).add(SCw).sub(nav.pos).normalize(), dB = _b.copy(cB).multiplyScalar(SR).add(SCw).sub(nav.pos).normalize();
       const fT = avanti(nav.yawT, nav.pitchT, _s);
@@ -1835,7 +1573,6 @@ function vola(dt) {
       if (arco > cap) { gy *= cap / arco; gp *= cap / arco; }
       nav.yawT += gy; nav.pitchT = clampP(nav.pitchT + gp);
     }
-    // inerzia dello sguardo dopo il rilascio (o, se il puntatore resta fermo premuto, si azzera)
     if (puntatori.size === 0 && (nav.wY || nav.wP)) {
       const cap = 6.0; nav.wY = THREE.MathUtils.clamp(nav.wY, -cap, cap); nav.wP = THREE.MathUtils.clamp(nav.wP, -cap, cap);
       nav.yawT += nav.wY * dt; nav.pitchT = clampP(nav.pitchT + nav.wP * dt);
@@ -1845,7 +1582,6 @@ function vola(dt) {
     } else if (puntatori.size === 1 && ora - nav.tMossa > 70) nav.wY = nav.wP = 0;
     if (dt > 0) { [nav.yaw, nav.vY] = molla(nav.yaw, nav.yawT, nav.vY, 0.06, dt); [nav.pitch, nav.vP] = molla(nav.pitch, nav.pitchT, nav.vP, 0.06, dt); }
   }
-  // resa del volo: velocita' (anche dei voli e della rotella), inclinazione, campo visivo, galleggiamento da fermi
   if (dt > 0) {
     const vel = nav.pos.distanceTo(nav.prima) / dt; nav.vVolo += (vel - nav.vVolo) * (1 - Math.exp(-dt / 0.15));
     const lat = _g.copy(nav.pos).sub(nav.prima).dot(destra(nav.yaw, _r)) / dt;
@@ -1862,19 +1598,19 @@ function vola(dt) {
   camera.rotation.set(nav.pitch, nav.yaw, nav.roll);
   occhio.set(-camera.position.x, camera.position.y, camera.position.z);
 }
-
-// ------------------------------------------------------------------ tasti: musica; film e frase; presentazione
 const bMus = document.getElementById('musica'), bFilm = document.getElementById('film'), bLeggi = document.getElementById('leggi');
-bMus.addEventListener('click', () => { video.muted = !video.muted; bMus.classList.toggle('spento', video.muted); bMus.blur(); });
+let mutoTra = 0;
+bMus.addEventListener('click', () => {
+  const spegne = !bMus.classList.contains('spento'), V = window.__tu4 && window.__tu4.volume; clearTimeout(mutoTra);
+  if (spegne && V && V(0)) mutoTra = setTimeout(() => { video.muted = true; }, 90); else { video.muted = spegne; if (!spegne && V) V(1); }
+  bMus.classList.toggle('spento', spegne); bMus.setAttribute('aria-pressed', String(!spegne)); bMus.blur();
+});
 bFilm.addEventListener('click', () => {
   filmOn = !filmOn; SF.uniforms.filmOn.value = filmOn ? 1 : 0; bFilm.classList.toggle('spento', !filmOn); bFilm.blur();
 });
-// la frase separata dal film (l'autore, 17/12 notte): accesa o spenta, e in alto o al centro dello schermo
 const bFrase = document.getElementById('tasto-frase'), bFraseC = document.getElementById('tasto-centro');
 bFrase.addEventListener('click', () => { fraseOn = !fraseOn; bFrase.classList.toggle('spento', !fraseOn); bFrase.blur(); sovra(true); });
 bFraseC.addEventListener('click', () => { fraseCentro = !fraseCentro; bFraseC.classList.toggle('attivo', fraseCentro); bFraseC.blur(); sovra(true); });
-// istruzioni d'ingresso (l'autore, 17/12 notte: «aggiorna anche le istruzioni all'inizio»): solo navigazione; le icone
-// sono copiate dai tasti veri, cosi' la legenda resta uguale ai tasti
 {
   const L = document.getElementById('legenda'), SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">';
   const colonna = (titolo) => { const c = document.createElement('div'); c.className = 'col'; c.innerHTML = `<h3>${titolo}</h3>`; L.appendChild(c); return c; };
@@ -1895,10 +1631,9 @@ bFraseC.addEventListener('click', () => { fraseCentro = !fraseCentro; bFraseC.cl
     const s = document.createElement('span'); s.className = 'chiosa'; s.textContent = t; d.appendChild(s);
   }
 }
-// contatori in sovraimpressione (l'autore, 17/12: «un tasto che permetta anche di accendere o spegnere i contatori»)
 const bCont = document.getElementById('contatori');
 bCont.addEventListener('click', () => { contOn = !contOn; bCont.classList.toggle('spento', !contOn); bCont.blur(); sovra(true); });
-let ritorno = null;                                               // il punto della lettura lasciato per una porta
+let ritorno = null;
 function leggi(si) {
   testo.classList.toggle('aperto', si); testo.setAttribute('aria-hidden', si ? 'false' : 'true');
   if (si) { testo.scrollTop = ritorno ?? 0; ritorno = null; bLeggi.classList.remove('attivo'); nav.tasti.clear(); }
@@ -1906,13 +1641,8 @@ function leggi(si) {
 bLeggi.addEventListener('click', () => { leggi(!aperto()); bLeggi.blur(); });
 document.getElementById('chiudi').addEventListener('click', () => leggi(false));
 document.getElementById('leggiPrima')?.addEventListener('click', (e) => { e.preventDefault(); leggi(true); });
-// il testo come seconda porta (proposta di Codex accolta dall'autore, 17/12 notte: «toccando "noi" si entra nella
-// configurazione corrispondente; toccando "bassi" si raggiunge la fibra che ne disegna l'andamento. Tornando alla lettura
-// si ritrova il punto lasciato»). Le parole sottolineate portano a un istante del film (data-f), a una vista (il presente,
-// le immagini piccole, dentro la struttura), a un'asta o a un contatore isolato. La pagina si chiude; il tasto della
-// presentazione resta acceso finche' non la si riapre, e riaprendola si torna al punto in cui si era.
 const ASTA_DI = {}; for (const [i] of nomi) ASTA_DI[M.NOMI[ASTE[i * 4 + 3]]] = i;
-function versoAsta(i) {                                           // di fianco all'asta, dal lato esterno della struttura
+function versoAsta(i) {
   smettiGiro(); segui(false);
   const A = new THREE.Vector3(-nodiData[8 * i], nodiData[8 * i + 1], nodiData[8 * i + 2]);
   const B = new THREE.Vector3(-nodiData[8 * i + 4], nodiData[8 * i + 5], nodiData[8 * i + 6]);
@@ -1920,27 +1650,25 @@ function versoAsta(i) {                                           // di fianco a
   fuori.addScaledVector(u, -fuori.dot(u)); if (fuori.lengthSq() < 1e-4) fuori.copy(u).cross(SU); fuori.normalize();
   viaggio(mid.clone().addScaledVector(fuori, Math.max(2.2, 0.9 * A.distanceTo(B))).addScaledVector(SU, 0.3), mid);
 }
-function versoPiccole() {                                         // davanti alle due immagini piccole, abbastanza lontano da vederle insieme
+function versoPiccole() {
   smettiGiro(); segui(false);
   const a = piccole[0].P, b = piccole[1].P, mid = a.clone().add(b);
   if (mid.lengthSq() < 1e-6) mid.copy(a); mid.normalize();
-  // distanza dalla parete: 8 quando quasi si coprono (al «noi»), fino a 15, oltre il centro, quando sono lontane (al «solo»)
   const D = THREE.MathUtils.clamp(8 + 12 * a.angleTo(b), 8, 15);
   viaggio(SCw.clone().addScaledVector(mid, SR - D), SCw.clone().addScaledVector(mid, SR));
 }
-function dopoSalto(fn) {                                          // le immagini si spostano al fotogramma nuovo, poi si vola
+function dopoSalto(fn) {
   let fatto = false; const via = () => { if (fatto) return; fatto = true; requestAnimationFrame(() => requestAnimationFrame(fn)); };
   video.addEventListener('seeked', via, { once: true }); setTimeout(via, 700);
 }
 function porta(el) {
   const d = el.dataset; ritorno = testo.scrollTop; leggi(false); bLeggi.classList.add('attivo');
-  tGesto = performance.now() + 18000;                            // si resta dove porta la parola: «segui» riparte dopo 30 s, non 12
+  tGesto = performance.now() + 18000;
   const azione = () => {
     if (d.cont) { if (!contOn) bCont.click(); isola = { j: LAY[0].blocchi.some((q) => q[0] === d.cont) ? 0 : 1, key: d.cont }; }
     if (d.vista === 'presente') alPresente(); else if (d.vista === 'piccole') versoPiccole(); else if (d.vista === 'dentro') dentro();
     if (d.asta && ASTA_DI[d.asta] != null) versoAsta(ASTA_DI[d.asta]);
   };
-  // l'istante indicato dura poco (il «noi» un secondo): il film resta fermo li' finche' non si e' arrivati, poi riparte
   if (d.f != null) { video.pause(); vai(+d.f); dopoSalto(() => { azione(); arrivato(() => video.play()); }); } else azione();
 }
 function arrivato(fn) {
@@ -1953,8 +1681,6 @@ testo.addEventListener('keydown', (e) => {
   const el = e.target.closest && e.target.closest('.porta');
   if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); porta(el); }
 });
-
-// ------------------------------------------------------------------ tempo, avvio, ciclo
 let mediaT = 0, ultimoRVFC = -1e9, copiato = -1;
 if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
   const cb = (now, md) => { mediaT = md.mediaTime; ultimoRVFC = performance.now(); video.requestVideoFrameCallback(cb); };
@@ -1964,7 +1690,8 @@ const tempo = () => (video.paused || performance.now() - ultimoRVFC < 250 ? (vid
 const indice = () => Math.min(NF - 1, Math.max(0, Math.floor(tempo() * FPS + 1e-3)));
 const avvioEl = document.getElementById('avvio'), entra = document.getElementById('entra');
 let memoTex = null, videoPronto = video.readyState >= 3;
-const forsePronto = () => { if (memoTex && videoPronto) { dice(''); entra.disabled = false; } else if (memoTex) dice('caricamento del film'); };
+const forsePronto = () => { if (memoTex && videoPronto) { entra.disabled = false; } else if (memoTex) dice('caricamento del film'); };
+const attendeGesto = setInterval(() => { if (videoPronto) clearInterval(attendeGesto); else if (memoTex && video.readyState >= 1 && video.networkState === 1) { videoPronto = true; forsePronto(); } }, 1000);
 if (!videoPronto) video.addEventListener('canplay', () => { videoPronto = true; forsePronto(); }, { once: true });
 memoria().then((t) => { memoTex = t; UF.memo.value = t; console.log('riscalda', JSON.stringify(riscalda(0))); forsePronto(); });
 entra.addEventListener('click', () => {
@@ -1972,29 +1699,28 @@ entra.addEventListener('click', () => {
   document.body.classList.add('dentro');
   video.play();
 });
-
 function misura() {
   const dpr = renderer.getPixelRatio();
-  renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight, false); composer.setPixelRatio(dpr); composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   hud.width = frase.width = Math.round(innerWidth * dpr); hud.height = frase.height = Math.round(innerHeight * dpr); frN = -2;
   res.set(innerWidth * dpr, innerHeight * dpr);
   pxs.value = res.y * camera.projectionMatrix.elements[5] / 2;
 }
 addEventListener('resize', misura); misura();
-
-// qualita': se la scena e' lenta si abbassa la risoluzione e si cattura la luce meno spesso
 let tPrec = performance.now(), quadri = 0, tMis = performance.now(), passoCubo = 2, ultimaCattura = -1;
 const prestazioni = { fps: 0 };
+const luogo = () => (document.body.classList.contains('fuori') ? 1 : 0), DPR = [renderer.getPixelRatio(), renderer.getPixelRatio()]; let lente = 0;
 function qualita(ora) {
-  quadri++;
+  quadri++; const qui = luogo();
+  if (Math.abs(renderer.getPixelRatio() - DPR[qui]) > 1e-3) { renderer.setPixelRatio(DPR[qui]); misura(); quadri = 0; tMis = ora; lente = 0; return; }
   if (ora - tMis < 2500) return;
   prestazioni.fps = quadri * 1000 / (ora - tMis); const n = quadri; quadri = 0; tMis = ora;
-  // si misura solo a pagina visibile e in movimento (una scheda nascosta rallenta i quadri senza che la scena sia lenta)
-  if (document.visibilityState !== 'visible' || n < 20 || video.paused) return;
+  if (document.visibilityState !== 'visible' || n < 5 || video.paused) return;
   if (avvioEl.style.display === 'none' && prestazioni.fps < 38 && renderer.getPixelRatio() > 1) {
-    maxDpr = Math.max(1, renderer.getPixelRatio() - 0.25); renderer.setPixelRatio(maxDpr); misura();
-  } else if (prestazioni.fps < 30) passoCubo = 4;
+    if (++lente < 2) return;
+    lente = 0; DPR[qui] = Math.max(1, DPR[qui] - 0.25); renderer.setPixelRatio(DPR[qui]); misura();
+  } else { lente = 0; if (prestazioni.fps < 30) passoCubo = 4; }
 }
 let fotogrammi = 0;
 renderer.setAnimationLoop(() => {
@@ -2006,21 +1732,18 @@ renderer.setAnimationLoop(() => {
   aggiorna(n);
   const tm = tempo();
   colpi(tm, ora);
-  const lampo = scossaOra(ora);                                  // la scarica: la parete appena, la luce un po' di piu'
+  const lampo = scossaOra(ora);
   SF.uniforms.luce.value = 0.85 * (1 + 0.1 * lampo); bloom.strength = 0.6 + 0.3 * lampo;
   fisica(dt);
   dtPiega = dt; dopoFisica(); dtPiega = 0;
-  // il tempo del film avanza a 25 quadri al secondo; il moto delle immagini sulla parete segue un tempo continuo
-  // (ultimo quadro + tempo trascorso, al piu' 80 ms), cosi' non procede a scatti di 40 ms sullo schermo a 60 Hz
   const tL = !video.paused && ora - ultimoRVFC < 250 ? mediaT + Math.min((ora - ultimoRVFC) / 1000 * video.playbackRate, 0.08) : tm;
   presente(Math.min(tL, TFILM - 1e-3), n); for (const o of piccole) volgi(o, dt); sdoppia();
   fosforo(dt, n);
   if (video.readyState >= 2 && tm !== copiato) { copia(); copiato = tm; }
   if (fotogrammi++ % passoCubo === 0 || ultimaCattura < 0) { cattura(); ultimaCattura = ora; }
   composer.render();
-  sovra();
+  if (!(window.__tu4 && window.__tu4.velato)) sovra();
 });
-// per le prove: istantanea della vista (scena + sovraimpressione) salvata dal server locale in _catture/
 async function foto(nome) {
   vola(0); camOff.set(-camera.position.x, camera.position.y, camera.position.z);
   presente(Math.min(video.currentTime, TFILM - 1e-3), indice()); for (const o of piccole) volgi(o, 0); sdoppia(); legaFos();
